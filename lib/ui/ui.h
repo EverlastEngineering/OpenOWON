@@ -133,6 +133,10 @@ typedef struct { const char *label, *value; bool off; } softkey_t;
  * every 10% (longer at 50%); past full scale the bar turns th->warn. */
 void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, bool bipolar);
 
+/* Where screen_measure draws character i of `reading` (tab as there): its
+ * cell, the glyph's advance by the font's height. Nothing outside it is
+ * drawn for that character. False if the character draws nothing. */
+bool screen_measure_cell(const char *reading, int i, bool tab, int *x, int *y, int *w, int *h);
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
                     const char *unit, const char *mode,
                     const softkey_t *keys, int nkeys,

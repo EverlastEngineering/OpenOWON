@@ -1939,17 +1939,20 @@ static uint32_t fnv1a(const rgb565_t *px, size_t n)
     return fnv1a_more(2166136261u, px, n * sizeof *px);
 }
 
-/* A fingerprint of everything app_draw reads: the view (cleared before each
- * build, so its bytes are stable), the theme, which screen and menu row,
- * and for the graph screens the trace and its scale. About 1 KB to hash,
- * against 300 KB of pixels for a full compose. */
-static uint32_t frame_key(const app_t *a)
+/* A fingerprint of everything app_draw reads except the reading: the rest
+ * of the view (cleared before each build, so its bytes are stable), the
+ * theme, which screen and menu row, and for the graph screens the trace and
+ * its scale. About 1 KB to hash, against 300 KB of pixels for a full
+ * compose. frame_key adds the reading. */
+static uint32_t frame_rest_key(const app_t *a)
 {
-    uint32_t h = fnv1a_more(2166136261u, &a->view, sizeof a->view);
+    const size_t at = offsetof(app_view_t, reading), after = at + sizeof a->view.reading;
+    uint32_t h = fnv1a_more(2166136261u, &a->view, at);
+    h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;
-        bool menu_open, graph_fixed, graph_hist, rel;
+        bool menu_open, graph_fixed, graph_hist, rel, fixed_digits;
         uint8_t mini, cal_sel;
         bool cal_page, wifi_page;
         int16_t save_sel;
@@ -1965,6 +1968,7 @@ static uint32_t frame_key(const app_t *a)
     s.graph_fixed = a->graph_fixed;
     s.graph_hist = a->graph_hist;
     s.rel = a->rel;
+    s.fixed_digits = a->fixed_digits;
     s.mini = a->mini;
     s.cal_page = a->cal_page;
     s.wifi_page = a->wifi_page;
@@ -1979,6 +1983,54 @@ static uint32_t frame_key(const app_t *a)
     return h;
 }
 
+static uint32_t frame_key(const app_t *a, uint32_t rest)
+{
+    return fnv1a_more(rest, a->view.reading, sizeof a->view.reading);
+}
+
+/* Only digits of the big reading changed, nothing else on the screen, and
+ * each changed digit's cell is where the old one was (always with FIXED
+ * digits; with STOCK only when the new digit is as wide as the old):
+ * compose and send just those cells, each in one burst. Sending the reading
+ * band by band, composing each band in between, spreads a change over tens
+ * of milliseconds, and the panel's refresh scan can show it half drawn
+ * (the flicker, "tearing", of forum #334). A cell is composed by the same
+ * app_draw, clipped to it, so the panel ends up as a full frame would. */
+_Static_assert(sizeof ((app_t *)0)->drawn_reading == sizeof ((app_view_t *)0)->reading, "drawn_reading");
+static bool draw_digit_cells(app_t *a)
+{
+    const platform_t *p = a->p;
+    const char *now = a->view.reading, *was = a->drawn_reading;
+    const bool tab = a->fixed_digits;
+    if (a->menu_open || a->screen != SCREEN_MEASURE || strlen(now) != strlen(was)) return false;
+    int changed = 0;
+    for (int i = 0; now[i]; i++) {
+        if (now[i] == was[i]) continue;
+        if (now[i] < '0' || now[i] > '9' || was[i] < '0' || was[i] > '9') return false;
+        int x, y, w, h, x0, y0, w0, h0;
+        if (!screen_measure_cell(now, i, tab, &x, &y, &w, &h) ||
+            !screen_measure_cell(was, i, tab, &x0, &y0, &w0, &h0) ||
+            x != x0 || y != y0 || w != w0 || h != h0 || w * h > SCR_W * p->band_rows)
+            return false;
+        changed++;
+    }
+    if (!changed) return false;
+    for (int i = 0; now[i]; i++) {
+        if (now[i] == was[i]) continue;
+        int x, y, w, h;
+        screen_measure_cell(now, i, tab, &x, &y, &w, &h);
+        fb_t f;
+        fb_init_band(&f, p->band, w, h, x, y);
+        app_draw(a, &f);
+        lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
+        a->cells_sent++;
+        /* Those bands' hashes no longer match the panel: send them next time. */
+        for (int b = y / p->band_rows; b <= (y + h - 1) / p->band_rows && b < APP_NBANDS_MAX; b++)
+            a->band_stale |= (uint64_t)1 << b;
+    }
+    return true;
+}
+
 /* Draw the screen one band at a time and push only the bands that changed.
  * The same drawing code runs once per band, clipped to that band. Skipped
  * entirely when nothing app_draw reads has changed since the last frame;
@@ -1991,10 +2043,14 @@ void app_render(app_t *a)
     int nb = (SCR_H + rows - 1) / rows;
     if (nb > APP_NBANDS_MAX) return;
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
-    uint32_t key = frame_key(a);
+    uint32_t rest = frame_rest_key(a), key = frame_key(a, rest);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
+    bool cells = a->hash_valid && rest == a->frame_rest && draw_digit_cells(a);
     a->frame_key = key;
+    a->frame_rest = rest;
+    memcpy(a->drawn_reading, a->view.reading, sizeof a->drawn_reading);
     a->frames_drawn++;
+    if (cells) return;
     for (int b = 0; b < nb; b++) {
         /* While ranging, a frame (~150 ms on the meter) would hold up the
          * hunt: keep the front end's settle, discards and fast conversions
@@ -2029,8 +2085,10 @@ void app_render(app_t *a)
         fb_init_band(&f, p->band, SCR_W, h, 0, y);
         app_draw(a, &f);
         uint32_t hash = fnv1a(p->band, (size_t)SCR_W * h);
-        if (a->hash_valid && a->band_hash[b] == hash) continue;
+        uint64_t bit = (uint64_t)1 << b;
+        if (a->hash_valid && a->band_hash[b] == hash && !(a->band_stale & bit)) continue;
         a->band_hash[b] = hash;
+        a->band_stale &= ~bit;
         lcd_blit(0, (uint16_t)y, SCR_W, (uint16_t)h, p->band, SCR_W);
         a->bands_sent++;
     }

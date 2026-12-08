@@ -304,6 +304,10 @@ typedef struct app {
     bool      dirty;
     uint32_t  band_hash[APP_NBANDS_MAX];
     bool      hash_valid;
+    uint64_t  band_stale;             /* bands digit cells were drawn into: send them on the next full frame */
+    uint32_t  frame_rest;             /* frame_key without the reading */
+    char      drawn_reading[24];      /* the reading as last drawn */
+    uint32_t  cells_sent;             /* statistics: digit cells sent on their own */
     uint32_t  bands_sent;             /* statistics: bands pushed to the panel */
     uint32_t  frame_key;              /* fingerprint of what the last frame drew */
     uint32_t  frames_drawn;           /* statistics: frames composed */

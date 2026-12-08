@@ -561,6 +561,28 @@ static void horizon(fb_t *f, const theme_t *th, int w)
     }
 }
 
+/* The big reading: right-aligned, 6 source pixels between glyphs. */
+#define READING_GAP 6
+#define READING_Y   (BAR_H + 14)
+static int reading_x(const char *reading, bool tab)
+{
+    return SCR_W - RAIL_W - 12 - fb_stock_w(reading, READING_GAP, 1, tab);
+}
+
+bool screen_measure_cell(const char *reading, int i, bool tab, int *x, int *y, int *w, int *h)
+{
+    const stock_font_t *F = &stock_fonts[0];
+    int cx = reading_x(reading, tab);
+    for (int k = 0; reading[k]; k++) {
+        int gi = stock_index(reading[k]);
+        if (gi < 0) { if (k == i) return false; continue; }
+        int adv = stock_adv(F, reading[k], gi, tab);
+        if (k == i) { *x = cx; *y = READING_Y; *w = adv; *h = F->rows; return true; }
+        cx += adv + READING_GAP;
+    }
+    return false;
+}
+
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
                     const char *unit, const char *mode,
                     const softkey_t *keys, int nkeys,
@@ -571,8 +593,7 @@ void screen_measure(fb_t *f, const theme_t *th, const char *reading,
     fb_rect(f, 0, BAR_H, w, SCR_H - BAR_H - FOOT_H, th->bg);
     horizon(f, th, w);
     chrome(f, th, mode);
-    fb_stock_text(f, w - 12 - fb_stock_w(reading, 6, 1, tab), BAR_H + 14,
-                  reading, 6, 1, tab, th->fg);
+    fb_stock_text(f, reading_x(reading, tab), READING_Y, reading, READING_GAP, 1, tab, th->fg);
     fb_text(f, w - 12 - fb_text_w(unit, 4), BAR_H + 120, unit, 4, th->accent);
     footer(f, th, range_val, func_val);
     rail(f, th, keys, nkeys);
