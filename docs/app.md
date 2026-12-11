@@ -70,7 +70,10 @@ Every 200 ms (`APP_DISPLAY_MS`):
 1. Take the average.
 2. Overload check, using the manual's limits.
 3. Autorange: up on overload, down below 90% of the next range down.
-4. HOLD freezes the view here.
+4. HOLD freezes the view here, and the range: step 3 and the per-sample
+   ranging (hunting, overload, capacitance settling gates) are skipped, so
+   the range is the one HOLD was pressed on. Power mode keeps ranging: its
+   energy integration runs on under HOLD.
 5. REL, then low-reading suppression (ACV, ACI, capacitance), then
    min/max/avg and the trend trace. In ACV and ACI a suppressed reading
    shows LOW (`app_view_t.low`, issue #71) and min/max/avg skip it; SCPI,

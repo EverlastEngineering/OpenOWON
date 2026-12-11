@@ -1702,6 +1702,91 @@ static void test_user_calibration_over_old_log_data(void)
     TEST_ASSERT_EQUAL_INT32(1234, app.ucal.slot[MEAS_DCV][2].g_ppm);
 }
 
+/* HOLD freezes ranging, per sample as well as on the display update: with
+ * HOLD on and a part far above the range, the range stays put (before, the
+ * over-range timeouts climbed 50 nF -> 500 nF -> 5 uF -> 50 uF behind a
+ * frozen display, and a DC volts input far below the range stepped down).
+ * Released, ranging resumes. */
+static void test_hold_freezes_ranging(void)
+{
+    app_key(&app, KEY_CAP);
+    w->cap = 0.0;                                     /* open leads: down to 50 nF */
+    sim_board_run(&app, 8000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_CAP]);
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD */
+    TEST_ASSERT_TRUE(app.hold);
+    w->cap = 10e-6;
+    for (uint32_t t = 0; t < 60000; t += 50) {
+        sim_board_run(&app, 50);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.range[MEAS_CAP], "capacitance range moved under HOLD");
+    }
+    app_key(&app, KEY_RUNSTOP);                       /* auto-hold */
+    app_key(&app, KEY_RUNSTOP);                       /* run */
+    TEST_ASSERT_FALSE(app.hold || app.autohold);
+    sim_board_run(&app, 20000);
+    TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_CAP]);
+    double v = 0.0;
+    TEST_ASSERT_TRUE(app_measurement(&app, &v));
+    TEST_ASSERT_DOUBLE_WITHIN(0.2e-6, 10e-6, v);
+    /* The settling gates after a restart (the function key again) range
+     * too, when they read clearly out of the range: not under HOLD. */
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD on 50 uF */
+    w->cap = 10e-9;
+    app_key(&app, KEY_CAP);
+    TEST_ASSERT_TRUE(app.hold);
+    for (uint32_t t = 0; t < 10000; t += 50) {
+        sim_board_run(&app, 50);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(3, app.range[MEAS_CAP], "settling gate moved the range under HOLD");
+    }
+
+    setUp();                                          /* DC volts: far below, then far above the range */
+    w->dcv = 4.0;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_DCV]);
+    app_key(&app, KEY_RUNSTOP);
+    w->dcv = 0.01;
+    for (uint32_t t = 0; t < 5000; t += 10) {
+        sim_board_run(&app, 10);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "DC volts range moved under HOLD (down)");
+    }
+    w->dcv = 40.0;
+    for (uint32_t t = 0; t < 5000; t += 10) {
+        sim_board_run(&app, 10);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "DC volts range moved under HOLD (up)");
+    }
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_DCV]);
+}
+
+/* ... except in power mode (B21): the energy integrates on under HOLD, so
+ * the current keeps ranging (and the volts, on their own range). 12 V, the
+ * current steps from 20 mA to 500 mA under HOLD for a minute: 0.1 Wh. */
+static void test_hold_power_keeps_ranging(void)
+{
+    app_key(&app, KEY_I);
+    w->dci = 0.02; w->dcv = 12.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_DUAL);
+    sim_board_run(&app, 50);
+    app_key(&app, KEY_F3);
+    TEST_ASSERT_TRUE(app.power);
+    sim_board_run(&app, 15000);
+    int ir = app.range[MEAS_DCI];
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD */
+    TEST_ASSERT_TRUE(app.hold);
+    double wh = app.pw_wh;
+    w->dci = 0.5;
+    sim_board_run(&app, 60000);
+    TEST_ASSERT_GREATER_THAN_INT(ir, app.range[MEAS_DCI]);
+    TEST_ASSERT_TRUE(app.pw_have);
+    TEST_ASSERT_DOUBLE_WITHIN(0.005, 0.1, app.pw_wh - wh);
+    w->dcv = 3.7;                                     /* volts: down to 5 V under HOLD */
+    sim_board_run(&app, 15000);
+    TEST_ASSERT_EQUAL_INT(2, app.pw_vrange);
+}
+
 /* A board with rows for only some ranges (the meter's capacitance: 2-4):
  * selecting, autoranging and the range keys stay inside them. */
 static bool cap_2_to_4(meas_fn_t fn, int r) { return fn != MEAS_CAP || (r >= 2 && r <= 4); }
@@ -4823,6 +4908,8 @@ int main(void)
     RUN_TEST(test_record_settings_greyed_while_recording);
     RUN_TEST(test_capacitance_charge_slope);
     RUN_TEST(test_capacitance_autorange_fast);
+    RUN_TEST(test_hold_freezes_ranging);
+    RUN_TEST(test_hold_power_keeps_ranging);
     RUN_TEST(test_clock_and_recording_timestamps);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
     RUN_TEST(test_ac_waits_for_rms);
