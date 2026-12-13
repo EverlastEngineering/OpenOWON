@@ -190,7 +190,7 @@ static void test_acv_and_dbm(void)
     w->acv = sqrt(0.6);                          /* 0 dBm into 600 ohm */
     app_key(&app, KEY_MATH);
     app_key(&app, KEY_MATH);
-    sim_board_run(&app, 2000);
+    sim_board_run(&app, 3000);                   /* overload, the top range, then 5 V */
     TEST_ASSERT_EQUAL_STRING("0.00 dBm  REF 600 \xCE\xA9", app.view.sub);
 }
 
@@ -1024,7 +1024,7 @@ static void test_beep_tone_control(void)
 static void test_pt100_lead_correction(void)
 {
     app_key(&app, KEY_TEMP);
-    app_key(&app, KEY_F5);                                    /* SENSOR: PT100 */
+    app_key(&app, KEY_TEMP);                                  /* PT100 */
     w->temp_c = 100.0;
     w->lead_ohm = 0.8;
     sim_board_run(&app, 3000);
@@ -1133,22 +1133,22 @@ static void test_ac_band_flag(void)
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "> 500 Hz: AC reads low"), app.view.sub);
 }
 
-/* B28: PT1000 is the third sensor (TEMP and F5 cycle K -> PT100 -> PT1000),
+/* B28: PT1000 is the third sensor (TEMP cycles K -> PT100 -> PT1000),
  * read on the 5 kohm range. */
 static void test_pt1000(void)
 {
     app_key(&app, KEY_TEMP);
-    app_key(&app, KEY_F5);
-    app_key(&app, KEY_F5);
+    app_key(&app, KEY_TEMP);
+    app_key(&app, KEY_TEMP);
     w->temp_c = 100.0;
     sim_board_run(&app, 3000);
-    TEST_ASSERT_EQUAL_STRING("PT1000", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("PT1000", app.view.range);
     READS("100.0");
     TEST_ASSERT_DOUBLE_WITHIN(0.5, 1385.1, app.rtd_ohm);
     TEST_ASSERT_EQUAL_STRING("PT1000", ask("TEMP:RTD:TYP?", 5));
-    app_key(&app, KEY_F5);                                    /* back to K */
+    app_key(&app, KEY_TEMP);                                  /* back to K */
     sim_board_run(&app, 50);
-    TEST_ASSERT_EQUAL_STRING("K", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("TYPE K", app.view.range);
     ask("CONF:TEMP PT1000", 5);
     sim_board_run(&app, 3000);
     READS("100.0");
@@ -1366,7 +1366,7 @@ static void test_board_function_limits(void)
 
 /* AC waits for a fresh RMS sum (RMSF), not for AD2F, which the chip raises
  * at the AD2 rate: waiting on AD2F re-reads a stale sum (on the meter,
- * 2026-11-13). The model raises AD2F every ms and RMSF every 100 ms. */
+ * 2026-11-13). The model raises AD2F every ms and RMSF every 240 ms. */
 static uint32_t fake_ms;
 static uint32_t fake_millis(void) { return fake_ms; }
 
@@ -1380,14 +1380,14 @@ static void test_ac_waits_for_rms(void)
     w->acv = 1.0;
     int n = 0;
     acq_sample_t s;
-    for (fake_ms = 0; fake_ms < 2000; fake_ms++) {
+    for (fake_ms = 0; fake_ms < 4800; fake_ms++) {
         sim_hy3131_tick_ms();
         if (acq_poll(&a, &p, &s)) {
             n++;
             TEST_ASSERT_DOUBLE_WITHIN(0.01, 1.0, s.value);
         }
     }
-    TEST_ASSERT_INT_WITHIN(3, 18, n);          /* 20 sums in 2 s, 2 discarded */
+    TEST_ASSERT_INT_WITHIN(1, 17, n);          /* 20 sums in 4.8 s, 3 dropped (#61) */
 }
 
 /* Touching the probes: a brief low reading can send the hunt one range too
@@ -1740,6 +1740,54 @@ static void test_setreg_enum_cycle_theme(void)
     TEST_ASSERT_NOT_NULL(strstr(o, app_themes[APP_NTHEMES - 1]->name));
 }
 
+/* EEVblog #345: the Live view page's Bench theme, appended so the five
+ * stored before it keep their indices, and kept across a restart. */
+static void test_bench_theme_appended_and_persists(void)
+{
+    static const char *const before[] = { "stock", "dark", "amber", "paper", "synthwave" };
+    for (int i = 0; i < 5; i++) TEST_ASSERT_EQUAL_STRING(before[i], app_themes[i]->name);
+    TEST_ASSERT_EQUAL_STRING("bench", app_themes[5]->name);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("theme"), 5));
+    TEST_ASSERT_EQUAL_STRING("bench", app.theme->name);
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_STRING("bench", app.theme->name);
+}
+
+/* Themes are stored by index, so the list only grows at the end. Studio is
+ * the Live view page's light theme, on the meter too (EEVblog #345). */
+static void test_theme_list_append_only_studio_last(void)
+{
+    static const char *const names[] = { "stock", "dark", "amber", "paper", "synthwave", "bench",
+                                          "studio" };
+    const int n = (int)(sizeof names / sizeof names[0]);
+    TEST_ASSERT_TRUE(APP_NTHEMES >= n);
+    for (int i = 0; i < n; i++) TEST_ASSERT_EQUAL_STRING(names[i], app_themes[i]->name);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("theme"), n - 1));
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_STRING("studio", app.theme->name);
+}
+
+/* EEVblog #345: the Live view page's Phosphor theme on the meter too.
+ * Themes are stored by index, so it is appended: the first five keep
+ * their places and a saved theme keeps its look. */
+static void test_theme_phosphor_appended_and_kept(void)
+{
+    static const char *const order[] = { "stock", "dark", "amber", "paper", "synthwave", "bench",
+                                          "studio", "phosphor" };
+    TEST_ASSERT_EQUAL_INT(8, APP_NTHEMES);
+    for (int i = 0; i < APP_NTHEMES; i++) TEST_ASSERT_EQUAL_STRING(order[i], app_themes[i]->name);
+    TEST_ASSERT_EQUAL_HEX16(RGB(0x33,0xff,0x66), theme_phosphor.fg);          /* the page's accent */
+    TEST_ASSERT_TRUE(theme_phosphor.warn != theme_phosphor.fg);
+    TEST_ASSERT_TRUE(theme_phosphor.warn != theme_phosphor.accent);
+
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("theme"), 7));
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_STRING("phosphor", app.theme->name);
+}
+
 static void test_setreg_out_of_range_rejected(void)
 {
     TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, setreg_find("backlight"), 5));
@@ -1882,16 +1930,31 @@ static void test_f5_default_cycles_speed(void)
     TEST_ASSERT_TRUE(app.dirty);                                      /* saved like a menu change */
 }
 
-static void test_f5_keeps_its_own_jobs(void)
+/* Frequency (EEVblog #345): F5 does the shortcut; SHOW stays on the Freq key. */
+static void test_f5_shortcut_in_frequency(void)
 {
     app_select(&app, MEAS_FREQ);
     bool per = app.period;
     app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.period == per);
+    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[4]);
+    app_key(&app, KEY_FREQ);                                          /* SHOW: the Freq key */
     TEST_ASSERT_TRUE(app.period != per);
-    app_select(&app, MEAS_TEMP);
-    int r = app.range[MEAS_TEMP];
+    TEST_ASSERT_EQUAL_INT(MEAS_FREQ, app.fn);
+    app.f5_key = F5_OFF;
+    per = app.period;
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_INT((r + 1) % 3, app.range[MEAS_TEMP]);
+    TEST_ASSERT_TRUE(app.period == per);
+    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
+}
+
+static void test_f5_keeps_its_own_jobs(void)
+{
     app_select(&app, MEAS_DCI);
     int ri = app.range[MEAS_DCI];
     app_key(&app, KEY_F5);
@@ -1911,6 +1974,31 @@ static void test_f5_keeps_its_own_jobs(void)
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(app.graph_paused != paused);
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);                             /* none of these touched speed */
+}
+
+/* Issue #10 (forum #345): in Temperature the TEMP key already steps the
+ * sensor, so F5 takes the shortcut there too. */
+static void test_f5_shortcut_in_temperature(void)
+{
+    app_select(&app, MEAS_TEMP);
+    int r = app.range[MEAS_TEMP];
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(1, app.rate);                             /* SPEED */
+    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);                   /* sensor untouched */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+    app_key(&app, KEY_TEMP);                                          /* TEMP: K -> PT100 -> PT1000 -> K */
+    TEST_ASSERT_EQUAL_INT((r + 1) % 3, app.range[MEAS_TEMP]);
+    app_key(&app, KEY_TEMP);
+    TEST_ASSERT_EQUAL_INT((r + 2) % 3, app.range[MEAS_TEMP]);
+    app_key(&app, KEY_TEMP);
+    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
+    app.f5_key = F5_OFF;                                              /* OFF: no job here */
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
 }
 
 static void test_f5_beeper_and_theme(void)
@@ -2125,6 +2213,64 @@ static void test_menu_and_setreg_f5_key(void)
     TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, F5_N));
 }
 
+/* ---- issue #19: fewer digits of the serial number (EEVblog #342) ---------- */
+
+static void test_serial_show_menu(void)
+{
+    char b[24];
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_FULL, app.serial_show);                 /* default: as before */
+    TEST_ASSERT_EQUAL_STRING("  SHOW", menu_labels[MI_SERIAL_SHOW]);
+    menu_value(&app, MI_SERIAL_SHOW, b, sizeof b); TEST_ASSERT_EQUAL_STRING("FULL", b);
+    menu_goto(MI_SERIAL);
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(MI_SERIAL_SHOW, app.menu_sel);                     /* right under it */
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_LAST4, app.serial_show);
+    TEST_ASSERT_TRUE(app.dirty);
+    menu_value(&app, MI_SERIAL_SHOW, b, sizeof b); TEST_ASSERT_EQUAL_STRING("LAST 4", b);
+    menu_value(&app, MI_SERIAL, b, sizeof b);      TEST_ASSERT_EQUAL_STRING("****0001", b);
+    app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_SERIAL_SHOW, b, sizeof b); TEST_ASSERT_EQUAL_STRING("HIDDEN", b);
+    menu_value(&app, MI_SERIAL, b, sizeof b);      TEST_ASSERT_EQUAL_STRING("HIDDEN", b);
+    app_key(&app, KEY_RIGHT);                                                /* wraps */
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_FULL, app.serial_show);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_HIDDEN, app.serial_show);
+    /* display only: *IDN? keeps the whole number */
+    TEST_ASSERT_EQUAL_STRING("OWON,XDM1241,SIM0001," APP_VERSION, ask("*IDN?", 5));
+}
+
+static void test_serial_show_setreg_and_record(void)
+{
+    const sr_def_t *d = setreg_find("serial_show");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, APP_SERIAL_LAST4));
+    TEST_ASSERT_EQUAL_STRING("1,LAST 4", ask("SYST:SETT? serial_show", 5));
+    TEST_ASSERT_EQUAL_STRING("0,****0001", ask("SYST:SETT? serial", 5));    /* the Link page's row */
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, APP_NSERIAL));
+    char o[48];
+    setreg_options(&app, d, o, sizeof o);
+    TEST_ASSERT_EQUAL_STRING("FULL/LAST 4/HIDDEN", o);
+
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app.serial_show = APP_SERIAL_HIDDEN;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_size_t(54, n);
+    TEST_ASSERT_EQUAL_UINT8(APP_SERIAL_HIDDEN, rec[52]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_HIDDEN, fresh.serial_show);
+    rec[52] = APP_NSERIAL;
+    fresh.serial_show = APP_SERIAL_LAST4;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_LAST4, fresh.serial_show);             /* out of range: ignored */
+    fresh.serial_show = APP_SERIAL_FULL;
+    settings_apply(&fresh, rec, 52, SETTINGS_VERSION);                       /* 0.2.1's record */
+    TEST_ASSERT_EQUAL_INT(APP_SERIAL_FULL, fresh.serial_show);
+}
+
 /* ---- 0.2.0: DIGITS FIXED / STOCK (forum #327) ----------------------------- */
 
 static void test_digits_option(void)
@@ -2161,6 +2307,101 @@ static void test_digits_option(void)
     rec[49] = 0;
     settings_apply(&fresh, rec, 49, SETTINGS_VERSION);            /* an older record */
     TEST_ASSERT_TRUE(fresh.fixed_digits);
+}
+
+/* ---- issue #24: HI-RES, one digit more in DC volts (EEVblog #341) ---------- */
+
+static void test_hires_extra_digit(void)
+{
+    TEST_ASSERT_FALSE(app.hires);                                  /* off by default */
+    w->dcv = 1.23456;
+    sim_board_run(&app, 1000);
+    READS("1.2346");
+    TEST_ASSERT_FALSE(app.view.hires);
+    app.hires = true;
+    sim_board_run(&app, 1000);
+    READS("1.23456");                                              /* 5 V: 10 uV */
+    TEST_ASSERT_TRUE(app.view.hires);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.status, "HI-RES"));
+    w->dcv = 12.3456;
+    sim_board_run(&app, 3000);
+    READS("12.3456");                                              /* 50 V: 100 uV */
+    w->dcv = -0.12345;
+    sim_board_run(&app, 3000);
+    READS("-123.45");                                              /* 500 mV: noise, as before */
+    TEST_ASSERT_FALSE(app.view.hires);
+    TEST_ASSERT_NULL(strstr(app.view.status, "HI-RES"));
+    w->dcv = 1.23456;
+    app.rate = 1;                                                  /* SPEED MID: as before */
+    sim_board_run(&app, 3000);
+    READS("1.2346");
+    TEST_ASSERT_FALSE(app.view.hires);
+    app.rate = 0;
+    w->dcv = 9.0;
+    app_key(&app, KEY_DOWN);                                       /* manual: 5 V, overloaded */
+    sim_board_run(&app, 1000);
+    READS("overload");
+    TEST_ASSERT_FALSE(app.view.hires);
+    app_key(&app, KEY_V);                                          /* AC volts: as before */
+    w->acv = 1.23456;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_FALSE(app.view.hires);
+}
+
+/* The extra digit is drawn dim: the digits before it stay the reading's colour. */
+static void test_hires_digit_drawn_dim(void)
+{
+    app.hires = true;
+    w->dcv = 1.23456;
+    sim_board_run(&app, 1000);
+    READS("1.23456");
+    fb_t f;
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    const theme_t *th = app.theme;
+    const int right = SCR_W - RAIL_W - 12, x = right - fb_stock_w("6", 6, 1, app.fixed_digits);
+    int dim = 0, fg = 0, fg_before = 0;
+    for (int y = BAR_H + 14; y < BAR_H + 14 + fb_stock_h(1); y++) {
+        for (int i = x; i < right; i++) { dim += full[y * SCR_W + i] == th->dim; fg += full[y * SCR_W + i] == th->fg; }
+        for (int i = 0; i < x - 6; i++) fg_before += full[y * SCR_W + i] == th->fg;
+    }
+    TEST_ASSERT_TRUE(dim > 100);
+    TEST_ASSERT_EQUAL_INT(0, fg);
+    TEST_ASSERT_TRUE(fg_before > 500);
+}
+
+static void test_hires_setting(void)
+{
+    char b[24];
+    TEST_ASSERT_EQUAL_STRING("HI-RES", menu_labels[MI_HIRES]);
+    menu_value(&app, MI_HIRES, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    app_key(&app, KEY_UTILITY);
+    menu_goto(MI_HIRES);
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_TRUE(app.hires);
+    menu_value(&app, MI_HIRES, b, sizeof b); TEST_ASSERT_EQUAL_STRING("DC V", b);
+    const sr_def_t *d = setreg_find("hires");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(SR_BOOL, d->type);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 0));
+    TEST_ASSERT_FALSE(app.hires);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 1));
+
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 54);
+    TEST_ASSERT_EQUAL_UINT8(1, rec[53]);                           /* 52 is the serial's SHOW */
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_TRUE(fresh.hires);
+    rec[53] = 2;
+    fresh.hires = false;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_FALSE(fresh.hires);                                /* out of range: ignored */
+    rec[53] = 1;
+    settings_apply(&fresh, rec, 53, SETTINGS_VERSION);             /* an older record */
+    TEST_ASSERT_FALSE(fresh.hires);
 }
 
 /* ---- 0.2.0: WI-FI rows only with a Link fitted ------------------------------ */
@@ -2798,6 +3039,140 @@ static void test_dual_dc_and_ac_of_one_input(void)
     TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
 }
 
+/* ---- #61: AC with DC on the input (the coupling capacitor's step) ---------- */
+
+/* Run `ms`, counting the dual secondaries: how many, the longest gap
+ * between two, and the largest magnitude. */
+static int sec_watch(uint32_t ms, uint32_t *gap, double *worst)
+{
+    int n = 0;
+    uint32_t last = 0;
+    *gap = 0; *worst = 0.0;
+    for (uint32_t t = 0; t < ms; t++) {
+        sim_board_run(&app, 1);
+        if (!app.sec_have) continue;
+        app.sec_have = false;
+        if (n++ && t - last > *gap) *gap = t - last;
+        last = t;
+        if (fabs(app.sec_value) > *worst) *worst = fabs(app.sec_value);
+    }
+    printf("  dual: %d secondaries in %lu ms, longest gap %lu ms, largest %g\n",
+           n, (unsigned long)ms, (unsigned long)*gap, *worst);
+    return n;
+}
+
+/* An AA cell, DC volts with DUAL -> AC: the meter's secondary read the
+ * step, 1.33 V AC, at every update. Each secondary now waits it out: ~0,
+ * every 2-3 s, and the primary still reads. */
+static void test_dual_ac_of_a_dc_input_reads_zero(void)
+{
+    w->dcv = 1.36;
+    sim_board_run(&app, 2000);
+    TEST_ASSERT_TRUE(app_dual_on_fn(&app, MEAS_ACV));
+    uint32_t gap; double worst;
+    int n = sec_watch(15000, &gap, &worst);
+    TEST_ASSERT_EQUAL_INT(1, app.acq.range2);                 /* 5 V AC */
+    TEST_ASSERT_DOUBLE_WITHIN(5e-4, 0.0, worst);              /* a few counts of 0.1 mV */
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(4, n);                   /* 1.7 s of DC (5 readings), 1.4 s of AC */
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(3300, gap);
+    READS("1.3600");
+}
+
+/* Without DC the secondary keeps its pace and reads the AC as before. */
+static void test_dual_ac_without_dc_keeps_its_pace(void)
+{
+    w->acv = 0.12;
+    sim_board_run(&app, 2000);
+    TEST_ASSERT_TRUE(app_dual_on_fn(&app, MEAS_ACV));
+    uint32_t gap; double worst;
+    int n = sec_watch(15000, &gap, &worst);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-3, 0.12, app.sec_value);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(5, n);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(2700, gap);                /* 2.45 s before #61: one more RMS sum */
+}
+
+/* Count range changes over `ms`. */
+static int range_changes(meas_fn_t fn, uint32_t ms)
+{
+    int r = app.range[fn], n = 0;
+    for (uint32_t t = 0; t < ms; t++) {
+        sim_board_run(&app, 1);
+        if (app.range[fn] != r) { n++; r = app.range[fn]; }
+    }
+    return n;
+}
+
+/* AC volts, auto, an AA cell: the meter cycled 500 mV .. 750 V for good,
+ * ranging on the step. It settles on the lowest range at 0 and stays. */
+static void test_ac_autorange_with_a_dc_input_settles_low(void)
+{
+    w->dcv = 1.36;
+    app_select(&app, MEAS_ACV);
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, range_changes(MEAS_ACV, 12000));
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACV]);
+    TEST_ASSERT_FALSE(app.overload);
+    TEST_ASSERT_DOUBLE_WITHIN(5e-5, 0.0, app.value);
+}
+
+/* Manual 500 mV -> 5 V and back with the AA: the step is never shown (the
+ * meter showed overload, then 4.9 V, 1.09 V ...), 0 within ~1.5 s. */
+static void test_ac_manual_range_change_with_a_dc_input(void)
+{
+    w->dcv = 1.36;
+    app_select(&app, MEAS_ACV);
+    sim_board_run(&app, 6000);
+    for (int k = 0; k < 2; k++) {
+        app_key(&app, k ? KEY_DOWN : KEY_UP);
+        TEST_ASSERT_EQUAL_INT(1 - k, app.range[MEAS_ACV]);
+        double worst = 0.0;
+        for (int t = 0; t < 3000; t++) {
+            sim_board_run(&app, 1);
+            if (app.have && (app.overload || fabs(app.value) > worst)) worst = app.overload ? 1e9 : fabs(app.value);
+        }
+        TEST_ASSERT_DOUBLE_WITHIN(5e-4, 0.0, worst);
+        TEST_ASSERT_DOUBLE_WITHIN(5e-5, 0.0, app.value);
+    }
+}
+
+/* A real AC signal after a manual range change still reads at once: one
+ * RMS sum later than before #61 (4 at 240 ms, the first 3 dropped). */
+static void test_ac_range_change_without_dc_is_fast(void)
+{
+    w->acv = 0.3;
+    app_select(&app, MEAS_ACV);
+    sim_board_run(&app, 6000);
+    app_key(&app, KEY_UP);                                     /* 500 mV -> 5 V */
+    uint32_t t = 0;
+    while (t < 3000 && !(app.have && fabs(app.value - 0.3) < 1e-3 && app.range[MEAS_ACV] == 1)) {
+        sim_board_run(&app, 1);
+        t++;
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(1200, t);
+}
+
+/* AC current with a DC current (the same coupling, #61): auto settles on
+ * the lowest mA range at 0, and the dual's AC secondary reads 0. */
+static void test_aci_with_a_dc_current(void)
+{
+    w->dci = 0.02;                                             /* 20 mA DC, the mA jack */
+    app_select(&app, MEAS_ACI);
+    sim_board_run(&app, 8000);
+    TEST_ASSERT_EQUAL_INT(0, range_changes(MEAS_ACI, 12000));
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACI]);
+    TEST_ASSERT_FALSE(app.overload);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0.0, app.value);
+
+    app_select(&app, MEAS_DCI);
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_TRUE(app_dual_on_fn(&app, MEAS_ACI));
+    uint32_t gap; double worst;
+    int n = sec_watch(15000, &gap, &worst);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 0.0, worst);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(4, n);                   /* 1.7 s of DC (5 readings), 1.4 s of AC */
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(3300, gap);
+}
+
 /* B21: power on DC current. Volts alternate with the current one for
  * one, on their own range; watts big; energy and charge integrated. */
 static void test_power_and_energy(void)
@@ -3088,8 +3463,8 @@ static void test_record_stops_when_the_quantity_changes(void)
     app_rec_start(&app);
     sim_board_run(&app, 1100);
     TEST_ASSERT_TRUE(app.log.active);
-    app_key(&app, KEY_F5);                                     /* now period: another unit */
-    sim_board_run(&app, 1100);
+    app_key(&app, KEY_FREQ);                                   /* now period: another unit */
+    sim_board_run(&app, 2100);                                 /* the key restarts the gate */
     TEST_ASSERT_FALSE(app.log.active);
 }
 
@@ -3432,6 +3807,9 @@ int main(void)
     RUN_TEST(test_setreg_names_unique_and_cover_menu);
     RUN_TEST(test_setreg_set_backlight_persists);
     RUN_TEST(test_setreg_enum_cycle_theme);
+    RUN_TEST(test_bench_theme_appended_and_persists);
+    RUN_TEST(test_theme_list_append_only_studio_last);
+    RUN_TEST(test_theme_phosphor_appended_and_kept);
     RUN_TEST(test_setreg_out_of_range_rejected);
     RUN_TEST(test_setreg_readonly_rejected);
     RUN_TEST(test_scpi_setting_list_parses);
@@ -3441,7 +3819,9 @@ int main(void)
     RUN_TEST(test_menu_click_volume_steps);
     RUN_TEST(test_setreg_click_volume);
     RUN_TEST(test_f5_default_cycles_speed);
+    RUN_TEST(test_f5_shortcut_in_frequency);
     RUN_TEST(test_f5_keeps_its_own_jobs);
+    RUN_TEST(test_f5_shortcut_in_temperature);
     RUN_TEST(test_f5_beeper_and_theme);
     RUN_TEST(test_saved_f5_is_the_shortcut_until_save_key);
     RUN_TEST(test_saved_mixed_units_in_one_list);
@@ -3453,7 +3833,12 @@ int main(void)
     RUN_TEST(test_f5_off_does_nothing);
     RUN_TEST(test_settings_f5_round_trip_and_old_record);
     RUN_TEST(test_menu_and_setreg_f5_key);
+    RUN_TEST(test_serial_show_menu);
+    RUN_TEST(test_serial_show_setreg_and_record);
     RUN_TEST(test_digits_option);
+    RUN_TEST(test_hires_extra_digit);
+    RUN_TEST(test_hires_digit_drawn_dim);
+    RUN_TEST(test_hires_setting);
     RUN_TEST(test_menu_hides_wifi_without_link);
     RUN_TEST(test_menu_shows_wifi_after_link);
     RUN_TEST(test_setreg_wifi_still_by_name);
@@ -3495,6 +3880,12 @@ int main(void)
     RUN_TEST(test_dual_display);
     RUN_TEST(test_dual_display_rules);
     RUN_TEST(test_dual_dc_and_ac_of_one_input);
+    RUN_TEST(test_dual_ac_of_a_dc_input_reads_zero);
+    RUN_TEST(test_dual_ac_without_dc_keeps_its_pace);
+    RUN_TEST(test_ac_autorange_with_a_dc_input_settles_low);
+    RUN_TEST(test_ac_manual_range_change_with_a_dc_input);
+    RUN_TEST(test_ac_range_change_without_dc_is_fast);
+    RUN_TEST(test_aci_with_a_dc_current);
     RUN_TEST(test_power_and_energy);
     RUN_TEST(test_power_not_offered);
     RUN_TEST(test_power_never_moves_the_current_relay);

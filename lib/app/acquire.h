@@ -68,6 +68,11 @@ typedef enum {
 /* Capacitance, ranges 0-4: one (B60). Each is a whole ~1.2 s gate, and the
  * first gate after configuring is often empty anyway (no cycle: skipped). */
 #define ACQ_DISCARD_CAP 1
+/* AC volts and current: three, then on until a reading agrees with the one
+ * before, for up to ACQ_AC_SETTLE_MS: a DC input's step through the
+ * coupling capacitor (#61, acquire.c convert). Past that, readings pass. */
+#define ACQ_DISCARD_AC 3
+#define ACQ_AC_SETTLE_MS 2500u
 
 typedef struct {
     double value;       /* SI, or degrees C for temperature */
@@ -87,6 +92,7 @@ typedef struct {
     uint32_t    t0;
     uint8_t     flags;          /* latched INTF bits */
     uint8_t     discard;        /* samples still to drop after configuring */
+    float       ac_prev;        /* AC: the last reading in full scales, dropped or not (#61) */
     uint32_t    ct_check_at;    /* capacitance: last check that the counters stopped */
     uint32_t    ct_prev;        /* CTA at that check */
     uint32_t    ct_gate_at;     /* capacitance: when this counter reading began */

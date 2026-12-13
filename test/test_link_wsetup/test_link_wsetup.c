@@ -6,6 +6,7 @@
 
 #include "qrcodegen.h"
 #include "wsetup.h"
+#include "../../esp32/src/board.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -278,6 +279,31 @@ static void test_failed_join_in_setup_keeps_ap_after_page_idle(void)
     TEST_ASSERT_TRUE(f.ap);
 }
 
+static int file_has(const char *path, const char *s)
+{
+    FILE *f = fopen(path, "r");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, "run from the repository root");
+    char line[512];
+    int n = 0;
+    while (fgets(line, sizeof line, f)) if (strstr(line, s)) n++;
+    fclose(f);
+    return n;
+}
+
+/* The wsetup task's stack (issue #59): 548 B was the least free of 4,096
+ * on rc8 after a join. Its deepest path is the scan before a join
+ * (try_sta): twenty 92 B scan records and twenty 40 B names on the stack,
+ * a 2,720 B frame. The records now come one at a time, and the stack
+ * grows by 512 B for the paths not measured (setup mode, saving). */
+static void test_wsetup_stack_has_room(void)
+{
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(4096 + 512, LINK_WSETUP_STACK);
+    TEST_ASSERT_EQUAL_INT(1, file_has("esp32/src/wifi.c", "xTaskCreate(tick_task, \"wsetup\", LINK_WSETUP_STACK, NULL, 5, NULL);"));
+    TEST_ASSERT_EQUAL_INT(0, file_has("esp32/src/wifi.c", "wifi_ap_record_t rec[20];"));
+    TEST_ASSERT_EQUAL_INT(1, file_has("esp32/src/wifi.c", "esp_wifi_scan_get_ap_record(&rec)"));
+    TEST_ASSERT_EQUAL_INT(1, file_has("esp32/src/wifi.c", "esp_wifi_clear_ap_list();"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -300,5 +326,6 @@ int main(void)
     RUN_TEST(test_wifi_off_and_on);
     RUN_TEST(test_failed_join_while_connected_retries_then_setup);
     RUN_TEST(test_failed_join_in_setup_keeps_ap_after_page_idle);
+    RUN_TEST(test_wsetup_stack_has_room);
     return UNITY_END();
 }

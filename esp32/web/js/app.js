@@ -17,6 +17,8 @@ var yLog = false, yFitSel = false, xElapsed = false, avgW = 5, bins = 50, hLog =
 var tr = { raw: true, avg: true, band: true, env: false, fit: true, ref: false, lim: false, sec: false };
 var captures = [], recStart = null, dirty = true, cmdId = 1, pending = {};
 var clockChecked = false;                           /* the meter's clock: compared once per page load */
+var linkNtp = false;                                /* the Link keeps the meter's clock by NTP (issue #20) */
+var linkFw = '';                                    /* the Link's build at the last hello: a change is an update */
 
 /* ================= ingest ================= */
 function push(t, v, s) {
@@ -96,7 +98,15 @@ function onMessage(m) {
   case 'hello':
     if (m.meter) meter.kind = m.meter;
     if (m.idn) meter.idn = m.idn;          /* a claim's hello may not carry it: keep what we know */
-    if (m.fw) $('fw-link').textContent = m.fw + (m.node ? ' · ' + m.node + '.local' : '');
+    if (m.ntp != null) linkNtp = !!m.ntp;
+    if (m.fw) {
+      $('fw-link').textContent = m.node ? OO.linkLine({ fw: m.fw, node: m.node, backlog: linkSt.backlog }) : m.fw;
+      if (linkFw && m.fw !== linkFw) { toast('The Link now runs ' + m.fw.split('+')[0]); refreshStatus(); }   /* back from an update */
+      /* back from a restart the bar announced, same version or not, and
+       * whether or not its asking ran out meanwhile (issue #57) */
+      else if (OO.releaseJobActive(relLast.job)) { relJobPoll = 0; refreshRelease(); }
+      linkFw = m.fw;
+    }
     if (m.usb_busy) banner('An installer on USB is using the meter.', 'usb');
     else if (bannerKind === 'usb') banner('');      /* not the clock's question: that waits for an answer */
     meterInfo();
@@ -104,7 +114,7 @@ function onMessage(m) {
   case 'state': onState(m.raw); break;
   case 'settings':
     meter.settings = OO.parseSettings(m.raw); renderSettings(); meterInfo();
-    if (!clockChecked && meter.settings.some(function (d) { return d.name === 'clock'; })) { clockChecked = true; checkClock(); }
+    if (!clockChecked && meter.settings.some(function (d) { return d.name === 'clock'; })) { clockChecked = true; if (!linkNtp) checkClock(); }
     break;
   case 'disp': meter.disp = m.f; showReading(); break;
   case 'wifi': $('wifi-st').textContent = m.state + (m.ip ? ' · ' + m.ip : '') + (m.rssi ? ' · ' + m.rssi + ' dBm' : ''); break;
@@ -197,17 +207,17 @@ function wireControls() {
 }
 
 /* ================= settings drawer ================= */
-var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digits', 'batt_gauge']],
+var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digits', 'hires', 'batt_gauge']],
               ['Power', ['auto_off', 'low_batt_off', 'power_off']],
               ['Measurement', ['speed', 'f5_key', 'cont_threshold', 'diode_threshold', 'temp_unit', 'cj_offset', 'rtd_leads', 'dbm_ref']],
               ['Sound', ['beeper', 'beep_pitch', 'beep_volume', 'beep_style', 'beep_attack', 'beep_release', 'beep_glide', 'beep_pattern', 'click_len', 'click_volume']],
-              ['System', ['wifi', 'wifi_setup', 'baud', 'terminal', 'defaults', 'version', 'model', 'clock', 'serial', 'cal', 'battery']]];
-var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the meter', bargraph: 'Bar graph', fixed_digits: 'Fixed-width digits', batt_gauge: 'Battery gauge',
+              ['System', ['wifi', 'wifi_setup', 'baud', 'terminal', 'defaults', 'version', 'model', 'clock', 'serial', 'serial_show', 'cal', 'battery']]];
+var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the meter', bargraph: 'Bar graph', fixed_digits: 'Fixed-width digits', hires: 'HI-RES: one more digit in DC volts (resolution, not accuracy)', batt_gauge: 'Battery gauge',
   speed: 'Speed', cont_threshold: 'Continuity threshold (Ω)', diode_threshold: 'Diode threshold (0.1 V)', temp_unit: 'Temperature unit',
   cj_offset: 'CJ offset (0.1 °C)', rtd_leads: 'PT100 leads (mΩ)', dbm_ref: 'dBm reference', beeper: 'Beeper', beep_pitch: 'Beep pitch (Hz)',
   beep_volume: 'Beep volume (%)', beep_style: 'Beep style', beep_attack: 'Attack (ms)', beep_release: 'Release (ms)', beep_glide: 'Glide (%)',
   beep_pattern: 'Pattern', click_len: 'Click length (ms)', click_volume: 'Click volume (%, 0 = off)', f5_key: 'F5 key (shortcut)', wifi: 'Wi-Fi', wifi_setup: 'Wi-Fi setup mode', baud: 'Baud (USB side)',
-  terminal: 'Terminal mode', defaults: 'Load defaults', version: 'Firmware', model: 'Model', clock: 'Clock', serial: 'Serial number',
+  terminal: 'Terminal mode', defaults: 'Load defaults', version: 'Firmware', model: 'Model', clock: 'Clock', serial: 'Serial number', serial_show: 'Serial number shows',
   cal: 'Calibration', battery: 'Battery', auto_off: 'Switch off after (no keys)', low_batt_off: 'Switch off on an empty battery',
   power_off: 'Switch off now' };
 var esc = OO.esc;
@@ -223,19 +233,19 @@ function renderSettings() {
   $('settings').innerHTML = html || '<div class="msg">Waiting for the meter\'s settings…</div>';
 }
 function row(d) { return OO.settingRow(d, LABEL[d.name] || d.name); }
+/* The meter's clock, as y,m,d and h,m,s replies (null on a timeout). */
+function readClock(cb) { cmd('SYST:DATE?', function (dr) { cmd('SYST:TIME?', function (tr) { cb(dr, tr); }); }); }
 /* The meter's clock against this device's, once per page load: set it when
  * unset or a little out, ask when far out (another zone, daylight saving). */
 function checkClock() {
-  cmd('SYST:DATE?', function (dr) {
-    cmd('SYST:TIME?', function (tr) {
-      var a = OO.clockAction(OO.clockPlan(dr, tr, new Date()));
-      if (a.sync) syncClock(a.toast);
-      else if (a.ask) {
-        $('banner').innerHTML = esc(a.ask) + ' <button class="btn" data-clk="sync">Sync</button> <button class="btn" data-clk="leave">Leave it</button>';
-        $('banner').classList.add('on');
-        bannerKind = 'clock';
-      }
-    });
+  readClock(function (dr, tr) {
+    var a = OO.clockAction(OO.clockPlan(dr, tr, new Date()));
+    if (a.sync) syncClock(a.toast);
+    else if (a.ask) {
+      $('banner').innerHTML = esc(a.ask) + ' <button class="btn" data-clk="sync">Sync</button> <button class="btn" data-clk="leave">Leave it</button>';
+      $('banner').classList.add('on');
+      bannerKind = 'clock';
+    }
   });
 }
 function syncClock(note) {                       /* not in the last seconds of a day: two commands */
@@ -244,7 +254,16 @@ function syncClock(note) {                       /* not in the last seconds of a
     var c = OO.clockCmds(new Date(Date.now() + 20));
     cmd(c[0]); cmd(c[1]);
     if (note) toast(note);
+    clockRow();
   }, OO.clockDelay(new Date()));
+}
+/* The clock row from the meter itself: the C3 re-sends the settings list
+ * only when cfg changes, and setting the clock doesn't change it (#37). */
+function clockRow() {
+  readClock(function (dr, tr) {
+    var t = OO.clockText(dr, tr);
+    if (t) meter.settings.forEach(function (d) { if (d.name === 'clock') { d.text = t; renderSettings(); } });
+  });
 }
 function wireSettings() {
   var s = $('settings');
@@ -273,9 +292,129 @@ function refreshStatus() {
     if (s.idn && s.idn !== meter.idn) { meter.idn = s.idn; meterInfo(); }
     $('wb').textContent = s.wayback ? 'stock V4.9.1 kept ✓' : 'not yet';
     $('restore-stock').hidden = !s.wayback;
-    $('fw-link').textContent = s.fw + ' · ' + s.node + '.local';
+    $('fw-link').textContent = OO.linkLine(s);
     if (picked) fwCard();
+    if (OO.needsMet('wifi', s.caps)) { refreshNtp(); refreshRelease(); }
   }).catch(function () {});
+}
+/* ---- the meter's clock by NTP (issue #20): the Link's own setting ---- */
+var ntpPoll = 0;
+function refreshNtp() {
+  clearTimeout(ntpPoll);
+  api('/api/ntp').then(function (s) {
+    $('ntp-on').classList.toggle('on', !!s.on);
+    showTz(s.tz);
+    if (document.activeElement !== $('ntp-srv')) $('ntp-srv').value = s.server === 'pool.ntp.org' ? '' : s.server;
+    $('ntp-msg').textContent = OO.ntpText(s);
+    /* still Asking (SNTP waits up to ~5 s before its first request): look
+     * again while ⚙ is open (issue #33, found in 0.2.2-rc2 R10) */
+    if (s.on && s.running && s.sync_s < 0)
+      ntpPoll = setTimeout(function () { if (document.body.classList.contains('open')) refreshNtp(); }, 3000);
+  }).catch(function () {});
+}
+function deviceTZ() { return OO.posixTZ(new Date().getFullYear(), function (ms) { return -new Date(ms).getTimezoneOffset(); }, Date.now()); }
+/* The zone by place (issue #35): a listed one by its name, any other as
+ * Other… with the string in the box. A refresh shows the Link's zone only
+ * when it changed, so a pick stays until Save; none stored: this device's. */
+var ntpTz = null;
+function showTz(tz) { if (tz !== ntpTz) { ntpTz = tz; pickTz(tz || deviceTZ(), !tz); } }
+function pickTz(tz, dev) {
+  var i = OO.tzFind(tz);
+  $('ntp-zone').value = i < 0 ? '' : OO.TZ[i][1];
+  $('ntp-other').textContent = i < 0 && dev ? 'This device\'s: ' + OO.tzText(tz) : 'Other…';
+  if (i < 0) $('ntp-tz').value = tz;
+  $('ntp-tz').hidden = i >= 0;
+}
+function zoneVal() { return $('ntp-zone').value || $('ntp-tz').value.trim(); }
+function saveNtp(on) {
+  if (on && !zoneVal()) pickTz(deviceTZ(), true);   /* turned on with no zone: this device's */
+  api('/api/ntp', { on: on ? 1 : 0, server: $('ntp-srv').value.trim(), tz: zoneVal() }).then(function (r) {
+    if (!r.ok) { toast(r.why || 'Not saved'); refreshNtp(); return; }
+    toast(on ? 'The Link sets the meter\'s clock by NTP' : 'NTP off');
+    setTimeout(refreshNtp, 1500);
+  });
+}
+function wireNtp() {
+  $('ntp-zone').innerHTML = OO.TZ.map(function (z) { return '<option value="' + OO.esc(z[1]) + '">' + OO.esc(z[0]) + '</option>'; }).join('') +
+    '<option value="" id="ntp-other">Other…</option>';
+  $('ntp-zone').onchange = function () { if (this.value) $('ntp-other').textContent = 'Other…'; $('ntp-tz').hidden = !!this.value; };
+  $('ntp-on').onclick = function () { saveNtp(!this.classList.contains('on')); };
+  $('ntp-here').onclick = function () { pickTz(deviceTZ(), true); };
+  $('ntp-save').onclick = function () { saveNtp($('ntp-on').classList.contains('on')); };
+}
+/* ---- new releases on GitHub (issue #40): the Link checks when Check now
+ * asks it to (issue #51), the page announces.
+ * One click updates (issue #41): the Link first, then the meter (after a
+ * warning); the Link downloads, checks and installs, the page follows its
+ * progress. Nothing installs without the click. */
+var relPoll = 0, relJobPoll = 0, relLast = {};
+function refreshRelease() {
+  if (DEMO || !OO.needsMet('wifi', linkSt.caps)) return;
+  api('/api/release').then(showRelease).catch(function () {
+    /* the Link restarting into its update: ask again until it's back */
+    if (OO.releaseJobActive(relLast.job) && relJobPoll++ < 60) setTimeout(refreshRelease, 2000);
+  });
+}
+function showRelease(r) {
+  relLast = r;
+  $('rel-st').textContent = OO.releaseText(r);
+  if (document.activeElement !== $('rel-url')) $('rel-url').value = r.url || '';
+  var t = OO.releaseBanner(r), notes = OO.releaseNotes(r), j = r.job, run = OO.releaseJobActive(j);
+  var next = OO.releaseNext(r, meter.kind), act = OO.releaseAction(r, meter.kind), jt = OO.releaseJobText(j);
+  var go = act ? ' · <button class="btn go" data-rel="' + next + '">' + esc(act) + '</button>' : ' · <button class="btn" data-rel="update">Update…</button>';
+  var bar = run ? esc(jt) : j && j.state === 'failed' && t ? esc(jt) + go
+    : t ? esc(t) + (notes ? ' · <a href="' + esc(notes) + '" target="_blank" rel="noopener">What\'s new</a>' : '') + go : '';
+  $('relbar').innerHTML = bar;
+  $('relbar').classList.toggle('on', !!bar);
+  $('rel-actrow').hidden = !act || run;
+  $('rel-act').textContent = act;
+  $('rel-act').dataset.rel = next;
+  $('rel-prog').hidden = !run;
+  $('rel-bar').style.width = OO.releaseJobPct(j) + '%';
+  relSay(jt || (r.newer && r.newer.meter && !r.newer.link && meter.kind !== 'ours' ? 'Switch the meter on, running OpenOWON, to update it from here.' : ''),
+         j && j.state === 'failed', true);
+  if (run && relJobPoll++ < 900) setTimeout(refreshRelease, 1000);
+  else if (!run && (r.checking || r.pending) && relPoll < 30) { relPoll++; setTimeout(refreshRelease, 2000); } else relPoll = 0;
+}
+function relSay(t, bad, quiet) {
+  $('rel-job').textContent = t;
+  $('rel-job').classList.toggle('bad', !!bad);
+  if (t && !quiet) toast(t);
+}
+/* The click: the Link at once (it restarts; Wi-Fi settings stay), the meter
+ * only after the warning (it erases the meter's settings and saved readings). */
+function releaseClick(part) {
+  if (part === 'update') {
+    document.body.classList.add('open'); refreshStatus();
+    var g = $('fw-group'); if (g.scrollIntoView) g.scrollIntoView();
+    return;
+  }
+  if (part !== 'link' && part !== 'meter') return;
+  if (part === 'meter' && !confirm(OO.meterUpdateWarning(relLast.latest))) return;
+  relSay('Asking the Link to download the ' + (part === 'link' ? 'Link' : 'meter') + ' firmware…', false, true);
+  api('/api/release', { install: part, confirm: 'INSTALL' }).then(function (r) {
+    if (!r.ok) { relSay('Not started: ' + (r.why || 'refused') + '.', true); return; }
+    relJobPoll = 0;
+    setTimeout(refreshRelease, 300);
+  }).catch(function () { relSay('The Link didn\'t answer: nothing started.', true); });
+}
+function saveRelease(o, said) {
+  api('/api/release', o).then(function (r) {
+    if (!r.ok) { toast(r.why || 'Not saved'); return; }
+    if (said) toast(said);
+    relPoll = 0;
+    setTimeout(refreshRelease, 500);
+  }).catch(function () {});
+}
+function wireRelease() {
+  $('rel-now').onclick = function () { $('rel-st').textContent = 'Checking…'; saveRelease({ check: 1 }); };
+  $('rel-adv').onclick = function () { $('rel-advbox').hidden = !$('rel-advbox').hidden; };
+  $('rel-save').onclick = function () { saveRelease({ url: $('rel-url').value.trim() }, ($('rel-url').value.trim() ? 'Manifest URL saved' : 'Back to GitHub\'s latest release') + ': press Check now'); };
+  $('relbar').addEventListener('click', function (e) {
+    if (e.target.dataset && e.target.dataset.rel) releaseClick(e.target.dataset.rel);
+  });
+  $('rel-act').onclick = function () { releaseClick(this.dataset.rel); };
+  setInterval(refreshRelease, 15 * 60 * 1000);
 }
 /* ---- firmware: one picker; the page says what the file is and offers the
  * one thing to do with it (OO.fwKind). The Link checks every file again. */
@@ -289,71 +428,46 @@ function btn(label, fn, go) {
   return b;
 }
 function fwCard() {
-  var k = picked.k, ours = linkSt.meter === 'ours', acts = $('fw-acts'), what = '', note = '', bad = false;
+  var c = OO.fwCard(picked.k, picked.buf.byteLength, linkSt), acts = $('fw-acts');
+  var go = { install: ['Install on the meter', installPicked, true],
+             wayback: ['Choose the stock file…', function () { $('wb-file').click(); }, true],
+             restore: ['Put stock back on the meter…', restoreStock, false],
+             keep: ['Keep it as the way back', function () { keepWayBack(picked.buf); }, true],
+             ota: ['Update the Link', otaPicked, true] }[c.act];
   acts.innerHTML = '';
-  $('fw-wire-row').hidden = true;
-  if (k.kind === 'openowon') {
-    what = 'OpenOWON ' + k.version + ' for the meter';
-    note = picked.name + ', ' + kb(picked.buf.byteLength) + '. Installing replaces the meter\'s firmware and erases OpenOWON\'s settings, recordings and saved readings. Calibration is never touched. ' +
-      (ours ? 'The meter restarts into its bootloader by itself.' : 'The meter isn\'t running OpenOWON now, so you\'ll switch it off and on when asked.');
-    if (!linkSt.wayback) {
-      note += '\n\nFirst, once: the Link keeps OWON\'s stock firmware so it can always put stock back. Choose firmware/XDM1041_OS_V4.9.1_20260111.bin from the OpenOWON download.';
-      acts.appendChild(btn('Choose the stock file…', function () { $('wb-file').click(); }, true));
-    } else {
-      if (!ours) $('fw-wire-row').hidden = false;
-      acts.appendChild(btn('Install on the meter', installPicked, true));
-    }
-  } else if (k.kind === 'stock') {
-    what = 'OWON\'s stock firmware';
-    if (linkSt.wayback) {
-      note = picked.name + '. The Link already keeps stock V4.9.1 as the way back. Restoring puts it on the meter in place of OpenOWON.';
-      acts.appendChild(btn('Put stock back on the meter…', restoreStock, false));
-    } else {
-      note = picked.name + '. The Link keeps stock V4.9.1 as the way back, so it can always put stock on the meter again. Nothing is installed yet.';
-      acts.appendChild(btn('Keep it as the way back', function () { keepWayBack(picked.buf, picked.name); }, true));
-    }
-  } else if (k.kind === 'link') {
-    what = 'Link firmware ' + (k.version || '').replace(/^link-/, '');
-    note = picked.name + ', ' + kb(picked.buf.byteLength) + '. Updates the Link itself; its Wi-Fi settings stay. Sending takes about a minute, then it restarts and this page reconnects. The meter isn\'t touched.\n\nThe other way, for a new Link or one that won\'t start, is the installer app\'s Flash Link over the Link\'s USB: it erases the Wi-Fi settings.';
-    acts.appendChild(btn('Update the Link', otaPicked, true));
-  } else if (k.kind === 'link-full') {
-    what = 'The Link\'s full image'; bad = true;
-    note = 'This one is for the installer app\'s Flash Link, over the Link\'s USB. To update the Link here, choose OpenOWON-Link-…-c3-update.bin.';
-  } else {
-    what = 'Not a firmware file this page knows'; bad = true;
-    note = 'Choose an OpenOWON release for the meter (OpenOWON-…-xdm1241.bin), a Link update (OpenOWON-Link-…-c3-update.bin), or OWON\'s stock XDM1041_OS_V4.9.1_20260111.bin.';
-  }
-  $('fw-what').textContent = what;
-  $('fw-note').textContent = note;
-  $('fw-card').classList.toggle('bad', bad);
+  if (go) acts.appendChild(btn(go[0], go[1], go[2]));
+  $('fw-wire-row').hidden = !c.wire;
+  $('fw-what').textContent = c.what;
+  $('fw-note').textContent = c.note;
+  $('fw-card').classList.toggle('bad', !!c.bad);
   $('fw-card').hidden = false;
 }
-function keepWayBack(buf, name) {
-  fwSay('Checking ' + name + '…');
+function keepWayBack(buf) {
+  fwSay('Checking…');
   return post('/api/stock', buf).then(function (r) {
-    fwSay(r.ok ? 'Stock V4.9.1 kept as the way back.' : name + ': ' + r.why, !r.ok);
+    fwSay(r.ok ? 'Stock V4.9.1 kept as the way back.' : r.why, !r.ok);
     return refreshStatus();
   });
 }
 function installPicked() {
   var v = picked.k.version;
-  if (!confirm('Install OpenOWON ' + v + ' on the meter?\n\nIts settings, recordings and saved readings are erased. Calibration is never touched.' +
-               (linkSt.meter === 'ours' ? '' : '\n\nSwitch the meter off and on when the page asks.'))) return;
-  fwSay('Sending ' + picked.name + ' to the Link…');
+  if (!confirm('Install OpenOWON ' + v + ' on the meter?\n\nErases its settings, recordings and saved readings. Calibration is untouched.' +
+               (linkSt.meter === 'ours' ? '' : ' Switch the meter off and on when asked.'))) return;
+  fwSay('Sending to the Link…');
   post('/api/image?restore=0', picked.buf).then(function (r) {
-    if (!r.ok) { fwSay(picked.name + ': ' + r.why, true); return; }
+    if (!r.ok) { fwSay(r.why, true); return; }
     return api('/api/install', { confirm: 'INSTALL', source: 0, entry: $('fw-wire').checked ? 1 : 0 }).then(function (q) {
       fwSay(q.ok ? 'Installing…' : q.why, !q.ok);
     });
   });
 }
 function restoreStock() {
-  if (!confirm('Put OWON\'s stock firmware (V4.9.1) back on the meter?\n\nOpenOWON and its settings, recordings and saved readings are erased. Calibration is never touched.')) return;
+  if (!confirm('Put stock V4.9.1 back on the meter?\n\nReplaces OpenOWON and erases its settings, recordings and saved readings. Calibration is untouched.')) return;
   api('/api/install', { confirm: 'INSTALL', source: 1, entry: 0 }).then(function (r) { fwSay(r.ok ? 'Restoring stock…' : r.why, !r.ok); });
 }
 function otaPicked() {
-  if (!confirm('Update the Link to ' + (picked.k.version || picked.name) + '?\n\nIt restarts and this page reconnects. Wi-Fi settings stay.')) return;
-  fwSay('Sending ' + picked.name + ' to the Link…');
+  if (!confirm('Update the Link to ' + (picked.k.version || picked.name) + '?\n\nIt restarts; Wi-Fi settings are kept.')) return;
+  fwSay('Sending to the Link…');
   post('/api/ota', picked.buf).then(function (r) {
     fwSay(r.ok ? 'Link updated: restarting.' : 'Link update refused' + (r.why ? ': ' + r.why : ''), !r.ok);
   });
@@ -362,10 +476,11 @@ function showUpdate(m) {
   if (m.state === 'idle') return;
   var pct = m.npacks ? m.pack / m.npacks * 100 : 0;
   $('upd-bar').style.width = (m.state === 'done' ? 100 : pct).toFixed(0) + '%';
-  var t = m.state === 'done' ? 'Done: the meter is starting the new firmware.' : m.state === 'failed' ? 'Failed: ' + m.error : m.log + (m.npacks ? ' (pack ' + m.pack + '/' + m.npacks + ')' : '');
+  var t = m.state === 'done' ? 'Done: the meter is restarting.' : m.state === 'failed' ? 'Failed: ' + m.error : m.log + (m.npacks ? ' (pack ' + m.pack + '/' + m.npacks + ')' : '');
   $('upd-msg').textContent = t;
   $('upd-msg').classList.toggle('bad', m.state === 'failed');
   banner(m.active ? 'Installing meter firmware: ' + t : '');
+  if (m.state === 'done' && m.active) setTimeout(refreshStatus, 8000);   /* the new version, once it answers */
 }
 function wireFirmware() {
   $('fw-pick').onclick = function () { $('fw-file').click(); };
@@ -382,7 +497,7 @@ function wireFirmware() {
   $('wb-file').onchange = function () {
     var f = this.files[0];
     this.value = '';
-    if (f) f.arrayBuffer().then(function (buf) { keepWayBack(buf, f.name); });
+    if (f) f.arrayBuffer().then(function (buf) { keepWayBack(buf); });
   };
   $('restore-stock').onclick = restoreStock;
   $('pw-set').onclick = function () { api('/api/password', { pass: $('pw').value }).then(function () { toast($('pw').value ? 'Password set' : 'Password removed'); $('pw').value = ''; }); };
@@ -810,7 +925,7 @@ var demo = { seq: 0, lv: 4.4, tgt: 4.4, st: 'fn=RES;range=2;auto=1;rate=F;hold=0
 function demoStart() {
   conn(true);
   onMessage({ t: 'hello', fw: 'demo', node: 'openowon-demo', meter: 'ours', idn: 'OWON,XDM1241,0,OpenOWON-0.1.1' });
-  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave;bargraph|B|1|ON|;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
+  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;bargraph|B|1|ON|;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
   onMessage({ t: 'state', raw: demo.st });
   var items = [];
   for (var i = 0; i < 16 * 60 * 5; i++) items.push(demoReading());
@@ -825,7 +940,7 @@ function demoReading() {
 function demoCmd(o) { toast('demo: ' + (o.scpi || (o.name ? o.t + ' ' + o.name + (o.value != null ? '=' + o.value : '') : o.t))); }
 
 /* ================= start ================= */
-buildFns(); buildRanges(); wireControls(); wireSettings(); wireFirmware(); wireCaptures(); wirePlot(); wireChrome();
+buildFns(); buildRanges(); wireControls(); wireSettings(); wireFirmware(); wireNtp(); wireRelease(); wireCaptures(); wirePlot(); wireChrome();
 connect(); refreshStatus();
 requestAnimationFrame(frame);
 })();

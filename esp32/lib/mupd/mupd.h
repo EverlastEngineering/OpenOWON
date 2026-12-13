@@ -67,6 +67,11 @@ int  mupd_check(const uint8_t *img, size_t len, bool restore, char *why, size_t 
 /* The way back: stock V4.9.1, by SHA-256 (firmware/README.md). */
 bool mupd_is_stock_way_back(const uint8_t *img, size_t len);
 void mupd_sha256(const uint8_t *d, size_t n, uint8_t out[32]);
+/* The same, a piece at a time (a file streamed from the network). */
+typedef struct { uint32_t h[8]; uint64_t n; uint8_t buf[64]; } mupd_sha_t;
+void mupd_sha_init(mupd_sha_t *s);
+void mupd_sha_update(mupd_sha_t *s, const void *d, size_t n);
+void mupd_sha_final(mupd_sha_t *s, uint8_t out[32]);
 
 /* 0 started, -1 refused (state MUPD_FAILED, reason in mupd_error). */
 int  mupd_start(mupd_t *u, const mupd_io_t *io, const uint8_t *img, size_t len, bool restore,

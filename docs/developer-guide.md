@@ -284,6 +284,47 @@ Hardware rules, which the scripts enforce:
 
 [`bench.md`](bench.md) is the runbook.
 
+## Releasing
+
+Releases go on the public repo, halucinatedhex/OpenOWON, from a fresh
+export of this one. The checklist:
+
+1. **Version.** Set it in `lib/app/app.h` (`APP_VERSION`),
+   `esp32/src/board.h` (`LINK_FW_VERSION`) and `scenarios/scpi.sim`, and
+   write `docs/releases/<version>.md`; `scripts/test_versions.py` fails
+   until all four agree. Its **Files** table (as in
+   [`0.2.1.md`](releases/0.2.1.md)) ends with a row for the manifest:
+   `` | `openowon-release.json` | what the installer app and the Link read to find this release (names, sizes, SHA-256) | ``.
+2. **Check.** `make check`.
+3. **Publish** the release with the notes as its body, and attach
+   `OpenOWON-<version>-xdm1241.bin`, its `.hex` and `SHA256SUMS`.
+4. **Wait for CI.** `.github/workflows/installer.yml` attaches the Link
+   images, the holder's STL and the three installer apps (about 20
+   minutes).
+5. **The manifest, last**, once every file is attached:
+
+   ```sh
+   gh release download v<version> -R halucinatedhex/OpenOWON -D rel
+   scripts/release-manifest.py rel --version <version>
+   gh release upload v<version> -R halucinatedhex/OpenOWON rel/openowon-release.json
+   ```
+
+   It lists each file's name, size and SHA-256. Look over what it
+   printed: six files, none left out that should be in. It refuses
+   without a meter image, or if a file name has another version.
+
+The manifest is how the installer app and the Link find updates: they
+read `https://github.com/halucinatedhex/OpenOWON/releases/latest/download/openowon-release.json`,
+compare its version with what's running, and offer what it lists. Until
+step 5 is done the newest release has no manifest, so nothing is offered,
+and a manifest attached before CI finishes would offer no apps. A
+pre-release is never "latest", so release candidates aren't offered.
+To try a candidate, generate its manifest the same way (`--version
+0.2.2-rc1`), serve that directory from a computer, and point the client's
+manifest URL at it (`http://` is allowed there); files are then fetched
+from beside the manifest. The format and the version rules are in
+`scripts/openowon_release.py`, which the installer imports.
+
 ## Conventions
 
 - **Validate against something independent.** Recovered data and

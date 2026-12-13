@@ -35,7 +35,9 @@ static bool radio_on = true, started, ap_up;
  * reason code), C connected (rssi), S setup network on, X setup network off,
  * B boot (why: esp_reset_reason, so a brown-out shows), L trial started
  * (why: joins), O a trial join with no answer in 20 s, E trial over (why:
- * joins that worked), R saved power back to the default (setup mode). Each
+ * joins that worked), R saved power back to the default (setup mode), W the start
+ * before ended in a restart by the health check (why: 1 the web server
+ * was silent, 2 no network; issue #55). Each
  * entry carries the transmit power then in use (txq, 0.25 dBm). */
 #define WLOG_N 48
 static uint32_t now_ms(void);
@@ -153,6 +155,7 @@ static void start_ap(void)
     txq_now = txq_saved;
     tx_cap();
     ap_up = true;
+    release_app_ok(APP_OK_NET);                  /* the page is reachable: a new Link is up (rollback) */
     wlog_add('S', 0, 0);
     ESP_LOGI(TAG, "setup mode: %s", ap_ssid);
     /* Also on the C3's own USB console (only reachable with the board in
@@ -174,14 +177,16 @@ static void try_sta(void)
     wifi_scan_config_t sc = { 0 };
     int pick = -1;
     if (esp_wifi_scan_start(&sc, true) == ESP_OK) {
-        uint16_t n = 20;
-        wifi_ap_record_t rec[20];
-        esp_wifi_scan_get_ap_records(&n, rec);
+        /* one record at a time: twenty took 1,840 B of this task's stack,
+         * which had 548 B left (issue #59) */
         ws_seen_t seen[20];
-        for (int i = 0; i < n; i++) {
-            snprintf(seen[i].ssid, sizeof seen[i].ssid, "%s", (const char *)rec[i].ssid);
-            seen[i].rssi = rec[i].rssi;
+        wifi_ap_record_t rec;
+        int n = 0;
+        while (n < 20 && esp_wifi_scan_get_ap_record(&rec) == ESP_OK) {
+            snprintf(seen[n].ssid, sizeof seen[n].ssid, "%s", (const char *)rec.ssid);
+            seen[n++].rssi = rec.rssi;
         }
+        esp_wifi_clear_ap_list();                  /* the ones past 20 */
         pick = ws_pick(&nets, seen, n);
         int8_t r = 0;
         for (int i = 0; pick >= 0 && i < n; i++)
@@ -238,10 +243,14 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         ESP_LOGI(TAG, "connected: %s", ip);
         wlog_add('C', 0, (int8_t)rssi);
+        ntp_net(true);                                   /* joined as a station: NTP may run */
+        release_net(true);                               /* and the release check */
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *e = data;
         ip[0] = 0;
         wlog_add('D', e->reason, e->rssi);
+        ntp_net(false);
+        release_net(false);
         if (e->reason == WIFI_REASON_ASSOC_LEAVE) {      /* our own disconnect, before a new try */
             xSemaphoreGive(lock);
             return;
@@ -355,6 +364,7 @@ void wifi_start(void)
     if (store_get_blob("txq", &q, sizeof q)) txq_saved = lu_txq_clamp((int)q);
     txq_now = txq_saved;
     wlog_add('B', (uint16_t)esp_reset_reason(), 0);
+    if (health_last_restart()) wlog_add('W', (uint16_t)health_last_restart(), 0);
 
     esp_netif_init();
     esp_event_loop_create_default();
@@ -383,7 +393,7 @@ void wifi_start(void)
     xSemaphoreTake(lock, portMAX_DELAY);
     act(ws_init(&fsm, radio_on, nets.count > 0, now_ms()));
     xSemaphoreGive(lock);
-    xTaskCreate(tick_task, "wsetup", 4096, NULL, 5, NULL);
+    xTaskCreate(tick_task, "wsetup", LINK_WSETUP_STACK, NULL, 5, NULL);
 }
 
 void wifi_page_active(void)
@@ -517,6 +527,11 @@ void wifi_report(char *state, char *ssid, char *nd, char *ipo, int *r, char *aps
 }
 
 const char *wifi_node(void) { return node; }
+
+bool wifi_net_ok(void)
+{
+    return !radio_on || ap_up || ip[0] || joining || in_trial;
+}
 
 /* Transmit power (bench): the saved level, and a trial at another one. */
 void wifi_txpower_json(char *out, size_t cap)

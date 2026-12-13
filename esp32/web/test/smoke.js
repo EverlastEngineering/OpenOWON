@@ -26,7 +26,7 @@ function el(id) {
     classList: { _s: {}, add: function (c) { this._s[c] = 1; }, remove: function (c) { delete this._s[c]; }, contains: function (c) { return !!this._s[c]; }, toggle: function (c, on) { if (on === undefined) on = !this._s[c]; if (on) this._s[c] = 1; else delete this._s[c]; } },
     addEventListener: function (ev, fn) { (this._l = this._l || {})[ev] = fn; },
     getBoundingClientRect: function () { return { width: 900, height: 300, left: 0, top: 0 }; },
-    getContext: function () { return ctx; }, closest: function () { return null; },
+    getContext: function () { return ctx; }, closest: function () { return null; }, appendChild: function (c) { this.children.push(c); return c; },
     get lastElementChild() { return el(id + ':last'); }, toDataURL: function () { return ''; }, click: function () {} };
   elements[id] = e;
   return e;

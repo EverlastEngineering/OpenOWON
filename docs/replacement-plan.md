@@ -35,7 +35,7 @@ serial. What's proven where is in `test-plan.md`; what's next in
 
 | Subsystem | State |
 | --- | --- |
-| Display | **on the meter**: panel init by the bootloader, our driver, banded rendering, five themes |
+| Display | **on the meter**: panel init by the bootloader, our driver, banded rendering, eight themes |
 | Fonts | stock's reading digits; labels in Liberation Sans (stock's metrics) |
 | Keypad | **on the meter**: 19 keys mapped |
 | Beeper, backlight | **on the meter** |

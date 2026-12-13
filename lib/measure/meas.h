@@ -71,6 +71,16 @@ typedef struct {
  * printable NUL-terminated string (a blank or foreign record). */
 size_t meas_record_model(const uint8_t *rec, size_t len, char *out, size_t cap);
 
+/* Issue #31: the serial number is the 20-byte field at +0x28. Stock's
+ * *IDN? prints it as its third field (sprintf "%s,%s,%s,%s,3" of +0x64,
+ * +0x50, +0x28 and the version: V2.1.2 0x08011204, V4.9.1 0x08014FE6), and
+ * INT:TXT sends it ahead of the record. Printable ASCII up to the first NUL
+ * or all 20 bytes. Returns out (cap > MEAS_REC_SERIAL_LEN), or NULL if the
+ * field is empty, unprintable or erased. */
+#define MEAS_REC_SERIAL_OFF   0x28u
+#define MEAS_REC_SERIAL_LEN   20u
+const char *meas_record_serial(const uint8_t *rec, size_t len, char *out, size_t cap);
+
 /* Unity gain, zero offset, default G. For running without a real record. */
 void meas_cal_defaults(meas_cal_t *cal);
 

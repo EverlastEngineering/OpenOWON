@@ -164,7 +164,7 @@ shot build/sim-reel-12-utility.bmp
 key UTILITY
 run 300
 
-# 13. One reading in each theme (dark is current: stock, dark, amber, paper, synthwave).
+# 13. One reading in each theme (dark is current: stock, dark, amber, paper, synthwave, bench, studio, phosphor).
 send CONF:VOLT:DC
 run 100
 set dcv 5.0012
@@ -188,9 +188,27 @@ run 300
 key UTILITY
 run 1000
 shot build/sim-reel-15s-theme-synthwave.bmp
+# The themes added later sit after synthwave (stored by index): bench,
+# studio, phosphor; the next step wraps round to stock.
+menu THEME
+key RIGHT
+key RIGHT
+run 300
+expect menu studio
+key UTILITY
+run 1000
+shot build/sim-reel-15t-theme-studio.bmp
 menu THEME
 key RIGHT
 run 300
+expect menu phosphor
+key UTILITY
+run 1000
+shot build/sim-reel-15p-theme-phosphor.bmp
+menu THEME
+key RIGHT
+run 300
+expect menu stock
 key UTILITY
 run 1000
 shot build/sim-reel-16-theme-stock.bmp
@@ -261,8 +279,9 @@ key UTILITY
 run 1000
 shot build/sim-reel-20-power-synthwave.bmp
 menu THEME
-key RIGHT
-key RIGHT
+key LEFT
+key LEFT
+key LEFT
 run 300
 expect menu dark
 key UTILITY

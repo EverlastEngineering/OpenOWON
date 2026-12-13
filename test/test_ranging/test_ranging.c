@@ -7,7 +7,7 @@
  * so changes can be compared; the assertions bound the worst cases.
  *
  * What the numbers include: the chip's AD1 period (246 ms at full
- * resolution, 20 ms while hunting: B10d), AC 100 ms, the settle time after
+ * resolution, 20 ms while hunting: B10d), AC 240 ms, the settle time after
  * a reconfiguration and the discarded samples. The conversion times match
  * the meter (DC 0 -> 25 V took 1.5 s there before the fast hunt; this
  * model gave 1.69 s); settle times are still a guess (B10e). The front end saturates at 1.38 x full scale, so an

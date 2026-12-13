@@ -79,6 +79,12 @@ bool update_finish(int which, bool restore, char *why, size_t cap)
     return true;
 }
 
+void update_discard(int which)
+{
+    const esp_partition_t *p = part(which);
+    if (p) esp_partition_erase_range(p, 0, 4096);
+}
+
 const uint8_t *update_image(int which, size_t *len, bool *restore)
 {
     uint32_t h[3];

@@ -88,7 +88,7 @@ the XDM2041 record.
 
 | Firmware | MCU / board | Notes | Source |
 | --- | --- | --- | --- |
-| 1.2.0, 1.3.0 | first boards (2021) | can't take newer firmware: "the screen changed" | #112, #250 |
+| 1.2.0, 1.3.0 | first boards (2021); one 1.2.0 XDM1041 has the GD32F303 on `dig V1.1`, with the RS232 interface board | can't take newer firmware: "the screen changed" | #112, #250, #344 |
 | 2.x (2.1.2 = "20210525", our image) | STM32F103 | 2.1.2 appends `OK\nOK\nOK` to every non-query command, which breaks DMMEasyControl | #118, #120, #151 |
 | 3.0.1, 3.1.0, 3.3.1 (XDM1241), 3.6.0 | GD32F303 | OWON: "different LCD panel", same functions | #150, #170, #204, #206, #209, #215 |
 | 4.0.0 (2023) | GD32 | ceramic 1000 V fuses; MCU-board LDO replaced by a switcher | #231 |

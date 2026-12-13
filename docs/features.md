@@ -9,8 +9,8 @@ Key names are the front-panel labels from OWON's manual.
 - **Middle:** the reading, in the meter's large digits, with its unit. The
   digits are equal width (Utility → **Digits**), so the decimal point stays
   still while the reading changes; it moves only when the range does.
-- **Top bar:** what's active: REC, RMT (remote control), HOLD, REL, STATS,
-  dBm or dB.
+- **Top bar:** what's active: REC, RMT (remote control), HOLD, REL, HI-RES,
+  STATS, dBm or dB.
 - **Footer:** the range (AUTO when autoranging) and the function.
 - **Right-hand column:** what the five softkeys beside the screen (F1–F5, top to bottom) do on this screen.
 - **Line under the reading:** min/max/average, dBm, duty cycle,
@@ -26,8 +26,8 @@ Key names are the front-panel labels from OWON's manual.
 | I | DC current | AC ↔ DC. F5 switches between the **mA** and **A** inputs |
 | OHM | resistance | continuity, then diode, then back |
 | CAP | capacitance | |
-| FREQ | frequency | frequency ↔ period |
-| TEMP | thermocouple (type K) | type K → PT100 → PT1000 (F5 SENSOR does the same). |
+| FREQ | frequency | frequency ↔ period (F5 is the F5 shortcut here) |
+| TEMP | thermocouple (type K) | type K → PT100 → PT1000, shown where the range is. F5 runs your shortcut here (Utility → F5 key) |
 
 ### Range
 
@@ -52,7 +52,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), frequency/period, thermocouple/PT100, or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance) a shortcut you choose in Utility → **F5 key**: **Speed** by default, labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | depends on the function: mA/A input (current), or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default, labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -84,6 +84,24 @@ reading: zero to full scale of the range, with ticks every 10%. For DC
 volts and current (and with REL on) zero is in the middle, so negative
 readings go left. It turns to the warning colour past full scale.
 Frequency and temperature have no full scale, so no bar.
+
+### HI-RES: one more digit in DC volts
+
+Turn on **HI-RES** in the Utility menu (default off) and DC volts shows one
+digit more than stock: 1.23456 V instead of 1.2346 V on the 5 V range,
+12.3456 V on 50 V. The extra digit is drawn dimmer and the top bar says
+HI-RES, because it is **resolution, not accuracy**: it shows small changes
+(a cell settling, a drift, a 20 µV step), while the reading's accuracy is
+what it was. It flickers by a couple of counts from reading to reading;
+STATS or the histogram's mean average that out. Its noise was worked out
+from readings on our meter (`docs/measurement.md`, "How many digits AD1
+carries").
+
+It applies on the 5 V range and up, at SPEED low. On 50 mV and 500 mV the
+extra digit would be mostly noise, and at SPEED mid and high it is not
+measured, so those stay at five digits. Other functions are unchanged.
+Remote readings (`MEAS?`, `READ?`) already carry seven significant figures
+whatever the setting.
 
 ### The 10 A input's duty limit
 
@@ -126,7 +144,8 @@ on a supply rail beside its DC level.
   five main readings to one second reading. With AC and DC together the
   second reading uses the matching range on the other side (5 V DC with
   5 V AC) and follows the main one's range; the relays may click as it
-  alternates.
+  alternates. With DC on the input the AC reading comes about every 3 s
+  (AC with DC on the input, below), and the DC one pauses while it is taken.
 - **Other functions:** DUAL does nothing.
 - **Math:** turning dual on switches off REL, statistics and dBm. Turning any
   of those on, or changing function, switches dual off.
@@ -140,6 +159,14 @@ DC current with DC volts (and so watts) is the **POWER** view below.
 (above about 500 Hz on the 5 V range). When dual display knows the
 frequency is above that, the line under the reading warns **> 4 kHz: AC
 reads low** (or **> 500 Hz**).
+
+**AC with DC on the input** (a battery, a supply rail): AC volts and
+current block DC with a capacitor, which takes about a second to recharge
+each time the meter changes range or switches between DC and AC. The meter
+waits it out: after each change an AC reading is shown only once two in a
+row agree, so a battery reads 0 V AC and autoranging settles on the lowest
+range instead of cycling. The first reading takes about 1.4 s with DC
+present (at most 2.5 s), about 1 s without.
 
 ## Power and energy
 
@@ -257,7 +284,14 @@ shows it. No time zones: it keeps whatever time you set. The Link's page
 clock isn't set or is up to 5 minutes out, it's set from the computer or
 phone showing the page; further out (another time zone, daylight saving),
 the page asks first. ⚙ → Clock → **Sync from this computer** sets it any
+time; the row then reads the clock back from the meter and shows the new
 time.
+
+With a Link on a network with internet access, the Link can keep the
+clock by NTP instead: ⚙ → **Meter clock by NTP** (off until you turn it
+on; [details](link.md#the-meters-clock-by-ntp)). It sets the clock in the
+time zone you pick (by place, "UK (London)", or **This device's**) each time it syncs (hourly) and whenever the meter
+starts, and the page then leaves the clock alone when it opens.
 
 **Downloading:** `LOG:DATA?` over the serial port returns the readings
 (see Remote control below).
@@ -275,8 +309,8 @@ above and doesn't change it.
 and EXIT. While SAVE KEY is on, the bottom softkey (F5) reads **SAVE** on the
 measurement screen in every function: it saves exactly what the display shows (REL, dBm/dB, the
 temperature unit, period, power's watts), clicks, and shows `SAVED #3` for
-two seconds. Its usual job (the F5 shortcut, the A jack, the temperature
-sensor, period) waits until you turn SAVE KEY off. SAVE KEY is off at every
+two seconds. Its usual job (the F5 shortcut, the A jack) waits until you
+turn SAVE KEY off. SAVE KEY is off at every
 power-on.
 
 **The SAVED screen** (RECORD from the record screen; RECORD again or F5
@@ -325,13 +359,14 @@ line between: display, measuring, sound, system.
 | Backlight | 10–100% |
 | Dim after | never, 1, 5, 15 or 30 min of no key presses; the first key press only wakes the screen |
 | Auto off | never, 5, 10, 15, 30 or 60 min (default never): the meter switches itself off after this long with no key presses and no remote commands, and never while a recording runs. 30 s before, a notice goes over the screen with a beep (a dimmed screen lights up for it); any key keeps the meter on and does nothing else. Uses the same switch-off as Power off below |
-| Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer) |
+| Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer), bench (the live view page's Bench: white on near-black, sky-blue units and traces, an amber mean line on the histograms), studio (the Live view page's light theme: white bars and keys on pale grey, blue accents), phosphor (green on black like an old HP CRT, the Live view page's Phosphor colours) |
 | Bar graph | on / off (default off): see Bar graph above |
 | Digits | FIXED / STOCK (default FIXED): FIXED gives every digit of the big reading the same width, so the decimal point doesn't shift as digits change; STOCK draws them as stock does, each its own width |
+| Hi-res | OFF / DC V (default OFF): one digit more in DC volts, drawn dimmer, from the 5 V range up at SPEED low: see HI-RES above |
 | Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
 | Speed | low / mid / high: a reading every ~246 / 123 / 61 ms for DC volts, DC current, ohms and temperature (low is the quietest; even low is faster than stock's fastest). AC, continuity, diode, capacitance and frequency keep their own rates |
-| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm). SPEED steps low → mid → high, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value. Current, frequency, temperature and dBm keep their F5 |
+| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current and dBm keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
 | Temperature unit | °C, °F, K |
@@ -353,7 +388,8 @@ line between: display, measuring, sound, system.
 | Baud | 9600 – 115200. With a Link front end fitted, this is the USB side's rate (the front end talks to the meter at 115200) |
 | Power off | press RIGHT twice: the meter switches itself off, as its power button does. Also `SYST:SETT power_off,1` and the Link page's "Switch off now". Settings are saved and a recording is closed first. It works the way stock V4.x switches off (it asks the power controller through PA12); checked on our meter 2026-12-08. If the meter is still on 3 s later, the notice says POWER-OFF DID NOT TAKE, the row shows FAILED, and nothing switches off by itself until the next power-on |
 | Load defaults | press RIGHT twice |
-| Version, model, clock, serial number | information only. The model is read from the meter's factory record (UNKNOWN if it can't be read) |
+| Version, model, clock, serial number | information only. The model and serial number are read from the meter's factory record, as stock reads them (UNKNOWN and `-` if they can't be read) |
+| Serial number: show | FULL / LAST 4 / HIDDEN (default FULL), the row under the serial number: how much of it the menu (and the Link page) shows, for photos and screenshots. Display only: `*IDN?` still reports the whole number |
 | Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10% (Battery gauge above). NONE with the voltage on a meter with no cell. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |
 | Calibration | its status; **RIGHT opens the calibration page**: every factory slot by function and range, with its gain (as % from 1.000), its zero, any user correction on it (U), and BAD if the gain is implausible. ▲/▼ scroll, LEFT or EXIT go back |
 
@@ -403,10 +439,53 @@ the USB cable (OpenOWON 0.2.0 or later; [install guide](install.md#live-view)):
   histogram, for the whole view or the stretch you selected;
 - every function, range, speed, hold, REL, math and dual control, and every
   Utility setting (⚙), which change the meter as you click;
-- five themes; PNG and CSV export.
+- eight themes, the meter's Stock (yellow and cyan), Dark and Amber among
+  them; PNG and CSV export.
 
 The history lives in the page: closing it ends it. The live view holds the
 meter's USB port while it runs, so SCPI tools wait until you stop it.
+
+## Updates
+
+The installer app checks for a newer release when you press **Check for
+updates** (never by itself), says what
+your meter runs against it, and downloads the new images on one click,
+checked against the release's SHA-256. Installing stays its own button:
+nothing reaches the meter until you press **Install**
+([install guide](install.md#updating)).
+
+## New releases
+
+With an OpenOWON Link on a network with internet access, press **Check
+now** in ⚙ → **Updates** and the Link looks on GitHub for a newer
+release. It never checks by itself. When one is newer than the Link or
+the meter, ⚙ says so and a bar on the Link's page too ("OpenOWON 0.2.3
+is available: Link and meter · What's new · Update the Link to 0.2.3").
+Nothing is installed until you click. The result shows until the Link
+restarts; then ⚙ says "Not checked yet". If the Link doesn't know the
+time yet (HTTPS needs it), it first sets its own clock by NTP, for up to
+15 s ("Setting the Link's clock…") ([details](link.md#new-releases)).
+
+Updating takes one click per part, straight from GitHub, with no file to
+download and choose ([details](link.md#updating-from-github-in-one-click)):
+
+- **The Link first**, when both are newer. It downloads its update,
+  checks it against the release's size and SHA-256, restarts into it,
+  and the page reconnects. Its Wi-Fi settings stay.
+- **Then the meter**, only while it runs OpenOWON. The page asks first:
+  a meter update **erases its settings, recordings and saved readings**
+  (as every install does; calibration is never touched), and the meter
+  must stay on until it shows the new version.
+
+A download that doesn't match the release is never used, and the page
+says what went wrong. A Link last flashed over USB (Flash Link) with
+this version or later also goes back to its previous firmware by itself
+if a new one fails to start; one flashed earlier updates the same way,
+without that safety net.
+
+If the Link ever stops answering (its page silent for a minute, or no
+network at all for three), it restarts itself: never during an install,
+and no more than twice in a row ([details](link.md#troubleshooting)).
 
 ## Remote control
 

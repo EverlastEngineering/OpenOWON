@@ -37,6 +37,8 @@
  *   49     equal-width digits (0 stock, 1 fixed; 0.2.0)
  *   50     auto power-off index (pwr_auto_min; B48)
  *   51     power off on an empty cell (0 off, 1 on; B48)
+ *   52     serial number shown (0 full, 1 last 4, 2 hidden; issue #19)
+ *   53     HI-RES, one digit more in DC volts (0 off, 1 on; issue #24)
  * Byte 37 (glide) is signed since 2026-11-12 (-50..50); older records held
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
@@ -57,7 +59,7 @@ _Static_assert(SETTINGS_MAX_LEN <= STORE_MAX_PAYLOAD, "a settings record must fi
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
-    if (cap < 52) return 0;
+    if (cap < 53) return 0;
     b[0] = (uint8_t)a->fn;
     for (int f = 0; f < MEAS_NFUNC; f++) b[1 + f] = (uint8_t)a->range[f];
     b[12] = a->autorange;
@@ -100,7 +102,9 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[49] = a->fixed_digits;
     b[50] = a->auto_off_idx;                            /* B48 */
     b[51] = a->low_batt_off;
-    return 52;
+    b[52] = a->serial_show;                             /* issue #19 */
+    b[53] = a->hires;                                   /* issue #24 */
+    return 54;
 }
 
 void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
@@ -164,4 +168,6 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 50 && b[49] <= 1) a->fixed_digits = b[49];
     if (len >= 51 && b[50] < PWR_NAUTO) a->auto_off_idx = b[50];
     if (len >= 52 && b[51] <= 1) a->low_batt_off = b[51];
+    if (len >= 53 && b[52] < APP_NSERIAL) a->serial_show = b[52];
+    if (len >= 54 && b[53] <= 1) a->hires = b[53];
 }

@@ -903,6 +903,8 @@ static const store_io_t log_io = {
 static meas_cal_t cal;
 static int        cal_bad = -1;                /* -1 until hal_load_calibration */
 static char       model[MEAS_REC_MODEL_LEN];   /* "" until hal_load_calibration */
+static char       serial[MEAS_REC_SERIAL_LEN + 1];
+static platform_t platform;                    /* below; hal_load_calibration sets the serial */
 static int        cal_status(void) { return cal_bad; }
 static rgb565_t   band[SCR_W * 20];
 
@@ -911,6 +913,9 @@ int hal_load_calibration(void)
     meas_cal_t c;
     meas_cal_parse(&c, (const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN);
     meas_record_model((const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN, model, sizeof model);
+    /* Issue #31 (0.2.2-rc1, R9): the serial *IDN? and SERIAL NUM show; NULL if blank. */
+    platform.serial_number = meas_record_serial((const uint8_t *)FACTORY_RECORD_ADDR,
+                                                MEAS_CAL_RECORD_LEN, serial, sizeof serial);
     int bad = meas_cal_validate(&c);
     if (bad == 0) cal = c;
     else meas_cal_defaults(&cal);
@@ -932,7 +937,7 @@ static bool vi_avail(int irange, int vrange)
     return vrange < 0 || AFE_DCI[irange].pa8 == AFE_DCV[vrange].pa8;
 }
 
-static const platform_t platform = {
+static platform_t platform = {
 #if defined(HAL_AFE_DCV_REAL)
     .afe_bus = &hybrid_io,
     .afe_configure = hybrid_configure,

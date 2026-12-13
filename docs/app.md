@@ -122,7 +122,7 @@ for each key is a bench item.
 | F2 | (graph screen: scale, auto ↔ the range's full scale) |
 | F3 | numeric ↔ graph |
 | F4 | clear stats and trace |
-| F5 | mA/A input, frequency/period, sensor, or dBm reference, by context (graph screen: pause). No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
+| F5 | mA/A input, frequency/period, or dBm reference, by context; elsewhere the F5 KEY shortcut (graph screen: pause). No 2W/4W: the XDM1241 has no 4-wire input, and stock maps `CONF:FRES` to resistance |
 | F6 | next theme |
 | UTILITY | the Utility menu (below) |
 | RECORD | the record screen (below) |
@@ -217,8 +217,9 @@ Stock is reported slow everywhere (`community-research.md`). Ours
 12 phases of the sample and display cycles. Since 2026-11-14 the simulator
 converts at the chip's own rates: AD1 every 246 ms at R22 0x16 (DC volts,
 current, ohms), 20 ms at R22 0x10 (continuity, diode, hunting), AC every
-100 ms; 20 ms settle plus the discarded conversions (two, three for ohms)
-per reconfiguration. The old model's flat 50 ms predicted 252 ms for DC
+240 ms (100 ms until #61); 20 ms settle plus the discarded conversions (two,
+three for ohms and AC, and AC on until two agree: below) per
+reconfiguration. The old model's flat 50 ms predicted 252 ms for DC
 0 → 400 V; the meter took 1.5 s (`results/dcv-step-20261114.md`), and the
 new model gives 1.69 s, so it now tracks the meter.
 
@@ -245,6 +246,30 @@ least 40 ms earlier (0.5% + 0.2% of full scale).
 | Ω open → 1 kΩ (touch the leads) | 151 ms | 1230 ms | **296 ms** |
 | Ω 1 kΩ → open (lift the leads) | 151 ms | 1229 ms | **316 ms** |
 | ACV 100 mV ↔ 300 V | 502 / 287 ms | 701 / 387 ms | 700 / 399 ms |
+
+With AC at the meter's 240 ms (#61) the ACV row is 1675 / 944 ms, and with
+#61's settling below **2149 / 1184 ms**: one more RMS sum per range tried.
+
+**AC with DC on the input (#61).** AC volts and current block DC with a
+capacitor, which recharges after any reconfiguration with DC present: the
+dual's DC ↔ AC switch, or an AC range change (other taps). On the meter
+(2026-12-11, an AA cell, `MEAS?` polled through the Link) the RMS sums
+read near the whole DC for ~0.7 s (the dual's third sum 98% of it, every
+time), then fall to 0 by ~1.2 s; the low ranges overload meanwhile. Until
+then, dual AC read the cell as 1.33 V AC and AC auto-range cycled for
+good. So `acquire.c` drops three RMS sums after configuring AC (the first
+three agree with each other while the step holds), then any that doesn't
+agree with the one before within 1% of full scale, or is over full scale,
+for up to 2.5 s (`ACQ_AC_SETTLE_MS`); after that everything passes. The app
+never sees the step, so ranging never acts on it. Costs: one RMS sum
+(0.24 s) per reconfiguration without DC; with DC ~1.4 s to the first
+reading, and in dual DC + AC a secondary every ~3.2 s (5 DC readings,
+then the AC), the DC reading pausing meanwhile: the front end does one at
+a time. An input above full scale after a reconfiguration waits the 2.5 s
+before ranging up (on 500 mV the step itself overloads). The simulator
+models the step (`lib/sim/sim_hy3131.c`): held 800 ms, then a first-order
+decay with tau 50 ms, a fit to the traces in issue #61, which are not
+first order from the switch.
 
 On the meter: DC 0 → 25 V took 1.5 s before, 0.4–0.6 s after (with the
 4 µs bus, B5). Ohms is the simulator's model: the 500 kΩ settling is

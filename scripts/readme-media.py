@@ -10,7 +10,7 @@ real application on the host, `make -C tools sim`), and turns the shots into:
   docs/screens/histogram.png         dark, the same histogram (feature table)
   docs/screens/mini-hist.png         dark, the same mini histogram (feature table)
   docs/screens/graph.gif             the trend graph drawing a slow sine
-  docs/screens/themes.gif            one live screen through all five themes
+  docs/screens/themes.gif            one live screen through all six themes
   docs/screens/digits-fixed.gif      DIGITS FIXED: the decimal point stays put (forum #327)
   docs/screens/digits-stock.gif      DIGITS STOCK: the same readings, stock's proportional digits
 
@@ -29,7 +29,7 @@ BUILD = os.path.join(ROOT, "build")
 OUT = os.path.join(ROOT, "docs", "screens")
 SIM = os.path.join(BUILD, "meter-sim")
 
-THEMES = ["stock", "dark", "amber", "paper", "synthwave"]   # the THEME menu's order
+THEMES = ["stock", "dark", "amber", "paper", "synthwave", "bench", "studio", "phosphor"]   # the THEME menu's order
 
 
 class Scenario:
@@ -111,7 +111,7 @@ def build():
     s.set_theme("synthwave")
     s.shot("hero-mini-trend")
     tour = []
-    for name in ["stock", "dark", "amber", "paper", "synthwave"]:
+    for name in THEMES:
         s.set_theme(name)
         s.sine(600)
         tour.append(s.shot(f"theme-{name}-live"))

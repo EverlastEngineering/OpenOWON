@@ -58,20 +58,22 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_AH_NEW_FRAC     0.005 /* a new hold needs a reading 0.5% (or 50 counts) away */
 
 #define APP_NBANDS_MAX    64
-#define APP_NTHEMES        5
+#define APP_NTHEMES        8
 #define APP_DIM_PCT       10     /* backlight while dimmed */
 #define APP_NSPAN          3     /* graph time spans */
 #define APP_RATE_REC       3     /* platform_t.afe_rate: the 15 ms rate for fast recording (B24) */
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.1"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.2"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
 typedef enum { MATH_OFF = 0, MATH_STATS, MATH_DBM } app_math_t;
 /* The F5 shortcut (forum #326): what F5 does where it has no job of its own
- * (volts, ohms, continuity, diode, capacitance). Stored: append only. */
+ * (volts, ohms, continuity, diode, capacitance; frequency, whose SHOW is on
+ * the Freq key, and temperature, whose sensor is on the TEMP key: EEVblog
+ * #345). Stored: append only. */
 typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
 
 /* Everything that ends up on screen, as text. Tests assert on this; the
@@ -79,7 +81,7 @@ typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
 typedef struct {
     char reading[24];
     char unit[16];
-    char status[48];          /* "UCAL REC DUAL RMT HOLD A-HOLD REL STATS" is 39 */
+    char status[48];          /* "UCAL REC DUAL RMT HOLD A-HOLD REL HI-RES STATS" is 46 */
     char range[32];
     char func[16];
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
@@ -88,6 +90,7 @@ typedef struct {
     char key_value[UI_NKEYS][12];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     bool overload;
+    bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
     int8_t  battery;          /* B47: 0-100, -1 not measured */
     int16_t cursor;           /* record screen: plot point under the cursor, -1 none (B36) */
     bool  bar;                /* bar graph under the reading (B37) */
@@ -155,7 +158,9 @@ typedef struct app {
     bool      autohold;               /* preference: auto-hold on (B15) */
     bool      bargraph;               /* preference: bar graph under the reading (B37) */
     bool      fixed_digits;           /* preference: equal-width digits (forum #327; 0.2.0) */
+    bool      hires;                  /* preference: one digit more in DC volts (issue #24) */
     uint8_t   batt_gauge;             /* preference: APP_GAUGE_AUTO / _ON / _OFF (issue #1) */
+    uint8_t   serial_show;            /* preference: APP_SERIAL_FULL / _LAST4 / _HIDDEN (issue #19) */
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
     int       ah_range;
@@ -331,6 +336,13 @@ int  app_battery_pct(int mv);     /* B47: 0-100 from the cell's mV, -1 if unknow
 #define APP_GAUGE_ON    1
 #define APP_GAUGE_OFF   2
 #define APP_NGAUGE      3
+/* Issue #19: how much of the serial number the Utility menu shows (display
+ * only; *IDN? keeps it whole). Stored: append only. */
+#define APP_SERIAL_FULL   0
+#define APP_SERIAL_LAST4  1
+#define APP_SERIAL_HIDDEN 2
+#define APP_NSERIAL       3
+extern const char *const app_serial_show[APP_NSERIAL];   /* FULL, LAST 4, HIDDEN */
 /* Below this the meter can't be running on a Li-ion cell (protection cuts
  * it off well above), so it runs from USB with none fitted. */
 #define APP_BATT_NONE_MV 2800

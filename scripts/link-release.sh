@@ -24,6 +24,16 @@ fi
 for f in bootloader.bin partitions.bin ota_data_initial.bin firmware.bin; do
     [[ -f "$B/$f" ]] || { echo "missing $B/$f: run make link-fw first" >&2; exit 2; }
 done
+# The generated esp32/sdkconfig.c3 wins over sdkconfig.defaults for any
+# option it already names: one made before an option was added keeps it off
+# (app rollback, issue #41, is the bootloader's). Every CONFIG_ line of the
+# defaults must be in it, and every "# CONFIG_... is not set" (Wi-Fi's IRAM
+# options, issue #55), or the images would silently lack them.
+SDK="$HERE/esp32/sdkconfig.c3"
+if [[ -f "$SDK" ]]; then
+    missing=$(grep -E '^CONFIG_|^# CONFIG_[A-Z0-9_]+ is not set$' "$HERE/esp32/sdkconfig.defaults" | while read -r l; do grep -qxF "$l" "$SDK" || echo "  $l"; done)
+    [[ -z "$missing" ]] || { printf 'esp32/sdkconfig.c3 is older than sdkconfig.defaults; it lacks:\n%s\ndelete it and build again (make link-release)\n' "$missing" >&2; exit 2; }
+fi
 
 V="${VERSION:-$(sed -n 's/^#define APP_VERSION "OpenOWON-\([^"]*\)".*/\1/p' "$HERE/lib/app/app.h")}"
 [[ -n "$V" ]] || { echo "no version: set VERSION" >&2; exit 2; }

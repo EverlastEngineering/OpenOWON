@@ -52,6 +52,7 @@ typedef struct {
                        * area, this colour at the footer; 0: none */
     rgb565_t dusk;    /* the glow passes through this colour on the way */
     uint8_t  glow_h;  /* rows of glow above the footer */
+    rgb565_t mean;    /* the histograms' mean line; 0: the accent */
 } theme_t;
 
 /* Sampled from the manual's screenshots - matches the shipping UI. */
@@ -60,6 +61,9 @@ extern const theme_t theme_dark;
 extern const theme_t theme_amber;
 extern const theme_t theme_paper;     /* high-contrast light */
 extern const theme_t theme_synthwave; /* neon pink and cyan on violet */
+extern const theme_t theme_bench;     /* the Live view page's Bench */
+extern const theme_t theme_studio;    /* the Live view page's light theme */
+extern const theme_t theme_phosphor;  /* green CRT, the page's Phosphor */
 
 /* framebuffer */
 void fb_init(fb_t *f, rgb565_t *backing, int w, int h);

@@ -384,6 +384,45 @@ static void test_stock_way_back_hash(void)
     TEST_ASSERT_FALSE(mupd_is_stock_way_back(img, n));
 }
 
+/* The same hash fed in pieces (issue #41: a file streamed from GitHub),
+ * split at every offset around the 64-byte blocks and the padding edge. */
+static void test_sha256_in_pieces(void)
+{
+    static uint8_t d[300];
+    for (size_t i = 0; i < sizeof d; i++) d[i] = (uint8_t)(i * 7 + 3);
+    static const size_t lens[] = { 0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 300 };
+    for (size_t k = 0; k < sizeof lens / sizeof lens[0]; k++) {
+        size_t n = lens[k];
+        uint8_t one[32], two[32];
+        mupd_sha256(d, n, one);
+        for (size_t cut = 0; cut <= n; cut += (n > 70 ? 13 : 1)) {
+            mupd_sha_t s;
+            mupd_sha_init(&s);
+            mupd_sha_update(&s, d, cut);
+            mupd_sha_update(&s, d + cut, n - cut);
+            mupd_sha_final(&s, two);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(one, two, 32);
+        }
+        mupd_sha_t s;                             /* a byte at a time */
+        mupd_sha_init(&s);
+        for (size_t i = 0; i < n; i++) mupd_sha_update(&s, d + i, 1);
+        mupd_sha_final(&s, two);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one, two, 32);
+    }
+    /* FIPS 180-4's two-block example */
+    static const char *m = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    static const uint8_t want[32] = {
+        0x24, 0x8d, 0x6a, 0x61, 0xd2, 0x06, 0x38, 0xb8, 0xe5, 0xc0, 0x26, 0x93, 0x0c, 0x3e, 0x60, 0x39,
+        0xa3, 0x3c, 0xe4, 0x59, 0x64, 0xff, 0x21, 0x67, 0xf6, 0xec, 0xed, 0xd4, 0x19, 0xdb, 0x06, 0xc1 };
+    mupd_sha_t s;
+    uint8_t out[32];
+    mupd_sha_init(&s);
+    mupd_sha_update(&s, m, 20);
+    mupd_sha_update(&s, m + 20, strlen(m) - 20);
+    mupd_sha_final(&s, out);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, 32);
+}
+
 /* The only area byte in the source is 0x05: no code path can build 2. */
 static void test_area_2_unreachable(void)
 {
@@ -419,6 +458,7 @@ int main(void)
     RUN_TEST(test_restore_limit);
     RUN_TEST(test_refuse_v212);
     RUN_TEST(test_stock_way_back_hash);
+    RUN_TEST(test_sha256_in_pieces);
     RUN_TEST(test_area_2_unreachable);
     return UNITY_END();
 }

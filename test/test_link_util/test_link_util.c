@@ -109,6 +109,34 @@ static void test_json_escape(void)
     TEST_ASSERT_EQUAL_size_t(7, strlen(o));
 }
 
+/* Escaped in pieces (issue #55): a page's hello sends the settings list
+ * (up to 4 KB, twice that escaped) as WebSocket fragments from a small
+ * buffer, not 12 KB of heap. Each piece is the escape of the text it
+ * consumed (no escape split between two), and they join up to the whole. */
+static void test_json_escape_in_parts(void)
+{
+    const char *raw = "name|E|1|a \"b\"|x/y;\n\x01tab\there;ok\\done";
+    char whole[200], joined[200] = "", o[8], again[16], used[16];
+    lu_json_esc(whole, sizeof whole, raw);
+    const char *s = raw;
+    int parts = 0;
+    while (*s) {
+        const char *from = s;
+        size_t n = lu_json_esc_part(o, sizeof o, &s);
+        TEST_ASSERT_TRUE(n > 0 && n < sizeof o && s > from);
+        TEST_ASSERT_EQUAL_size_t(n, strlen(o));
+        snprintf(used, sizeof used, "%.*s", (int)(s - from), from);
+        lu_json_esc(again, sizeof again, used);
+        TEST_ASSERT_EQUAL_STRING(again, o);
+        strcat(joined, o);
+        parts++;
+    }
+    TEST_ASSERT_EQUAL_STRING(whole, joined);
+    TEST_ASSERT_TRUE(parts > 5);
+    const char *e = "";
+    TEST_ASSERT_EQUAL_size_t(0, lu_json_esc_part(o, sizeof o, &e));
+}
+
 static void test_json_fields(void)
 {
     const char *j = "{\"t\":\"cmd\", \"id\": 42, \"scpi\":\"FUNC \\\"VOLT AC\\\"\",\"n\":-3,\"x\":\"a\\\\b\"}";
@@ -197,6 +225,7 @@ int main(void)
     RUN_TEST(test_lines_drop_an_overlong_line_whole);
     RUN_TEST(test_esp_app_image);
     RUN_TEST(test_json_escape);
+    RUN_TEST(test_json_escape_in_parts);
     RUN_TEST(test_json_fields);
     RUN_TEST(test_state_fields);
     RUN_TEST(test_reclaim_when_records_stop);

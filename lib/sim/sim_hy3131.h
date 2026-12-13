@@ -14,7 +14,8 @@
  *
  * Assumptions, until the bench says otherwise:
  *   - reading INTF clears it (stock never writes INTF)
- *   - sample periods: AD1 50 ms, AD2/RMS 100 ms, counters 500 ms
+ *   - sample periods: AD1 246 ms, RMS 240 ms (both measured), counters 500 ms
+ *   - AC: a DC input's step through the coupling capacitor (issue #61)
  */
 #ifndef SIM_HY3131_H
 #define SIM_HY3131_H

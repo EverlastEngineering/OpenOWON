@@ -18,25 +18,25 @@ const theme_t theme_stock = { "stock",
     RGB(0,0,0), RGB(248,189,0), RGB(170,180,190), RGB(248,189,0),
     RGB(250,80,40), RGB(255,255,255), RGB(248,189,0),
     RGB(61,82,101), RGB(119,127,150), RGB(20,250,248), RGB(0,255,0),
-    RGB(255,255,255), true, 0, 0, 0 };
+    RGB(255,255,255), true, 0, 0, 0, 0 };
 
 const theme_t theme_dark = { "dark",
     RGB(12,14,18), RGB(232,238,245), RGB(130,140,152), RGB(80,190,255),
     RGB(250,110,90), RGB(52,60,72), RGB(80,225,180),
     RGB(28,33,42), RGB(60,70,84), RGB(90,200,255), RGB(60,220,120),
-    RGB(226,232,240), false, 0, 0, 0 };
+    RGB(226,232,240), false, 0, 0, 0, 0 };
 
 const theme_t theme_amber = { "amber",
     RGB(10,7,2), RGB(255,176,32), RGB(150,104,20), RGB(255,214,110),
     RGB(255,90,40), RGB(78,54,10), RGB(255,176,32),
     RGB(40,27,6), RGB(92,64,14), RGB(255,214,110), RGB(210,170,40),
-    RGB(255,206,96), false, 0, 0, 0 };
+    RGB(255,206,96), false, 0, 0, 0, 0 };
 
 const theme_t theme_paper = { "paper",
     RGB(248,248,245), RGB(18,20,24), RGB(110,116,124), RGB(190,60,20),
     RGB(200,40,30), RGB(205,208,205), RGB(20,90,170),
     RGB(222,226,230), RGB(238,240,242), RGB(20,80,150), RGB(30,150,70),
-    RGB(24,28,34), false, 0, 0, 0 };
+    RGB(24,28,34), false, 0, 0, 0, 0 };
 
 /* Neon on a night sky (the owner's request, 2026-11-16): hot-pink
  * readings, cyan units and traces, a violet grid, sunset orange for
@@ -46,7 +46,38 @@ const theme_t theme_synthwave = { "synthwave",
     RGB(18,6,36), RGB(255,80,200), RGB(160,128,210), RGB(40,230,255),
     RGB(255,150,40), RGB(96,36,140), RGB(40,230,255),
     RGB(44,14,80), RGB(84,30,128), RGB(40,230,255), RGB(70,255,170),
-    RGB(250,226,255), false, RGB(255,206,64), RGB(190,30,120), 72 };
+    RGB(250,226,255), false, RGB(255,206,64), RGB(190,30,120), 72, 0 };
+
+/* The Live view page's Bench (EEVblog #345), from esp32/web/css/app.css:
+ * --text on --bg, --accent units and traces, --muted secondary text,
+ * --card bars, --line boxes, --axis grid, --bad warnings, the live dot's
+ * green, and the page's amber --mean line on the histograms. */
+const theme_t theme_bench = { "bench",
+    RGB(10,12,15), RGB(230,237,243), RGB(139,150,163), RGB(56,189,248),
+    RGB(248,113,113), RGB(75,86,99), RGB(56,189,248),
+    RGB(16,20,26), RGB(30,37,46), RGB(154,165,177), RGB(52,211,153),
+    RGB(230,237,243), false, 0, 0, 0, RGB(245,158,11) };
+
+/* The Live view page's Studio theme (esp32/web/css/app.css; EEVblog #345):
+ * white cards (bar, footer, softkeys) on a cool grey page, ink text and
+ * secondary text, blue accent and trace, the page's line colour for value
+ * boxes, its red and green, its amber mean line. Its grid lines are too faint for the panel: the axis colour
+ * halfway to the background instead. */
+const theme_t theme_studio = { "studio",
+    RGB(242,243,246), RGB(15,18,34), RGB(75,81,99), RGB(37,99,235),
+    RGB(225,29,72), RGB(190,193,203), RGB(37,99,235),
+    RGB(255,255,255), RGB(229,231,238), RGB(37,99,235), RGB(5,150,105),
+    RGB(15,18,34), false, 0, 0, 0, RGB(217,119,6) };   /* --mean: amber on the blue bars */
+
+/* Green phosphor, an old HP CRT (EEVblog #345): the Live view page's
+ * Phosphor colours (esp32/web/css/app.css). Bright green readings and
+ * traces, pale phosphor units and chrome text, dim green grid and bars,
+ * the page's red for warnings so they stand out from the green. */
+const theme_t theme_phosphor = { "phosphor",
+    RGB(1,6,3), RGB(51,255,102), RGB(111,207,138), RGB(200,255,214),
+    RGB(255,85,85), RGB(12,60,26), RGB(51,255,102),
+    RGB(4,24,12), RGB(12,64,28), RGB(143,233,168), RGB(51,255,102),
+    RGB(200,255,214), false, 0, 0, 0, RGB(255,210,77) };   /* --mean: the page's gold */
 
 void fb_init(fb_t *f, rgb565_t *backing, int w, int h)
 { fb_init_band(f, backing, w, h, 0, 0); }
@@ -613,7 +644,7 @@ void ui_mini_hist(fb_t *f, const theme_t *th, const trace_t *t, int x, int y, in
         if (bh) fb_rect(f, x + b * bw, y + h - bh, bw - 1, bh, th->trace);
     }
     int mx = x + (int)((mean - lo) / (hi - lo) * (double)(bw * HIST_BINS));
-    fb_vline(f, mx, y, h, th->accent);                        /* the mean */
+    fb_vline(f, mx, y, h, th->mean ? th->mean : th->accent);  /* the mean */
 }
 
 void screen_hist(fb_t *f, const theme_t *th, const trace_t *t,
@@ -636,7 +667,7 @@ void screen_hist(fb_t *f, const theme_t *th, const trace_t *t,
             if (h) fb_rect(f, gx + 2 + b * bw, bot - h, bw - 1, h, th->trace);
         }
         int mx = gx + 2 + (int)((mean - lo) / (hi - lo) * (double)(bw * HIST_BINS));
-        fb_vline(f, mx, top - 4, bot - top + 4, th->accent);   /* the mean */
+        fb_vline(f, mx, top - 4, bot - top + 4, th->mean ? th->mean : th->accent);   /* the mean */
         char buf[16], line[48];
         snprint_f(buf, sizeof buf, lo, hi - lo);
         fb_text(f, gx + 4, gy + gh - 12, buf, 1, th->dim);

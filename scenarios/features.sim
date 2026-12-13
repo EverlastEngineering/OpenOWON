@@ -199,6 +199,47 @@ shot build/sim-40-saved.bmp
 key F5
 run 300
 
+# HI-RES (issue #24, EEVblog #341): one place more in DC volts, the extra
+# one dim and HI-RES in the status bar. With the bar graph (on since the
+# top), then over the mini trend and histogram, then on the graph screen.
+key V
+run 300
+menu HI-RES
+key RIGHT
+run 300
+expect menu DC V
+key UTILITY
+set dcv -4.32109
+run 3000
+expect reading -4.32109
+expect status HI-RES
+shot build/sim-42-hires-bar.bmp
+set noise 30
+key F3
+run 8000
+expect key3 NUM+G
+shot build/sim-43-hires-mini-trend.bmp
+key F3
+run 300
+expect key3 NUM+H
+shot build/sim-44-hires-mini-hist.bmp
+key F3
+run 300
+shot build/sim-45-hires-graph.bmp
+key F3
+key F3
+run 300
+expect key3 NUM
+set noise 0
+menu HI-RES
+key RIGHT
+run 300
+expect menu OFF
+key UTILITY
+run 300
+key OHM                    # back where the section below expects it
+run 300
+
 # B48: AUTO OFF (Utility). 30 s before the idle time is up a notice goes over
 # the screen; a key keeps the meter on, and is not acted on.
 key UTILITY

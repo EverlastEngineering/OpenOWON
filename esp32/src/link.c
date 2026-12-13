@@ -150,6 +150,7 @@ static void on_reply(void *c, int id, const char *line, bool timeout)
             kind = METER_OURS;
             cfg[0] = 0;
             setup_seen = UINT32_MAX;
+            ntp_meter_claimed();                      /* a restarted meter: its clock again */
         } else if (strstr(line, "OWON")) {
             kind = METER_STOCK;
         }
@@ -166,11 +167,13 @@ static void on_reply(void *c, int id, const char *line, bool timeout)
         xSemaphoreTake(lock, portMAX_DELAY);
         snprintf(settings_raw, sizeof settings_raw, "%s", line);
         xSemaphoreGive(lock);
-        char *j = malloc(sizeof settings_raw * 2 + 40);
+        /* sized to the list, not a fixed 8 KB at each change (issue #55) */
+        size_t cap = strlen(line) * 2 + 8;
+        char *j = malloc(cap + 32);
         if (j) {
             strcpy(j, "{\"t\":\"settings\",\"raw\":\"");
             size_t k = strlen(j);
-            k += lu_json_esc(j + k, sizeof settings_raw * 2, line);
+            k += lu_json_esc(j + k, cap, line);
             strcpy(j + k, "\"}");
             web_broadcast_text(j);
             free(j);
@@ -522,6 +525,7 @@ static void task(void *arg)
         }
 
         uint32_t t = now_ms();
+        if (!updating && !mux_raw(&mux)) web_probe(t);  /* the health check's (never during an install) */
         if (updating) {
             mupd_tick(&upd);
             if (t - upd_report >= 250) {
@@ -545,6 +549,10 @@ static void task(void *arg)
             cur_baud = LINK_BAUD;
             probe_at = t + 3000;                        /* let it boot */
         }
+        char tc[40], dc[40];
+        if (kind == METER_OURS && ntp_meter_due(tc, dc, sizeof tc)
+            && mux_send(&mux, tc, MUX_NOREPLY) >= 0 && mux_send(&mux, dc, MUX_NOREPLY) >= 0)
+            ntp_meter_sent();                           /* the clock by NTP, on a whole second */
         if (kind == METER_OURS && t - last_heard > 5000) {   /* reset or switched off */
             ESP_LOGI(TAG, "meter silent: probing again");
             kind = METER_PROBING;
@@ -597,59 +605,70 @@ void link_start(void)
 }
 
 /* The backlog takes what RAM is left once Wi-Fi and the web server are up,
- * keeping BACKLOG_RESERVE free for sockets and frames: at start-up a fixed
- * 96 KB left the Wi-Fi driver unable to allocate its beacon (first bench
- * boot, 2026-12-04). */
+ * keeping BACKLOG_RESERVE (board.h) free: at start-up a fixed 96 KB left
+ * the Wi-Fi driver unable to allocate its beacon (first bench boot,
+ * 2026-12-04). With no memory at all it is off (0 readings): readings are
+ * dropped, a page starts empty, nothing else changes (issue #49). */
+static uint32_t backlog_n;
+
 void link_alloc_backlog(void)
 {
     size_t free_b = heap_caps_get_free_size(MALLOC_CAP_8BIT);
     size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-    size_t room = free_b > BACKLOG_RESERVE ? free_b - BACKLOG_RESERVE : 0;
-    if (room > big) room = big;
-    size_t n = room / sizeof(rg_item_t);
-    if (n > BACKLOG_ITEMS) n = BACKLOG_ITEMS;
-    rg_item_t *m = n >= 64 ? calloc(n, sizeof *m) : NULL;
+    uint32_t n = rg_items_for(free_b, big, BACKLOG_RESERVE, LINK_HEAP_FLOOR, BACKLOG_MIN, BACKLOG_ITEMS);
+    rg_item_t *m = n ? calloc(n, sizeof *m) : NULL;
     if (!m) n = 0;
     xSemaphoreTake(lock, portMAX_DELAY);
     ring_mem = m;
-    rg_init(&ring, ring_mem, (uint32_t)n);
+    rg_init(&ring, ring_mem, n);
+    backlog_n = n;
     xSemaphoreGive(lock);
-    ESP_LOGI(TAG, "backlog: %u readings (%u KB); heap free %u KB, largest block %u KB",
-             (unsigned)n, (unsigned)(n * sizeof *m / 1024), (unsigned)(free_b / 1024), (unsigned)(big / 1024));
+    ESP_LOGI(TAG, "backlog: %u readings (%u KB); heap free %u KB, largest block %u KB; left %u KB",
+             (unsigned)n, (unsigned)(n * sizeof *m / 1024), (unsigned)(free_b / 1024), (unsigned)(big / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024));
 }
+
+uint32_t link_backlog_items(void) { return backlog_n; }
 
 bool link_post(const link_req_t *r) { return xQueueSend(reqs, r, pdMS_TO_TICKS(100)) == pdTRUE; }
 meter_kind_t link_meter(void) { return kind; }
 bool link_usb_busy(void) { return mux_raw(&mux); }
 
-static const char *copy(const char *s)
+/* Snapshots for the web server's one task (hello, /api/status,
+ * /api/release): each getter has its own copy, good until its next call.
+ * Sized to their sources (a shared 4 x 4 KB set took 16 KB: issue #49). */
+static const char *copy(char *to, size_t cap, const char *s)
 {
-    static char b[4][4096];
-    static int i;
-    i = (i + 1) % 4;
     xSemaphoreTake(lock, portMAX_DELAY);
-    snprintf(b[i], sizeof b[i], "%s", s);
+    snprintf(to, cap, "%s", s);
     xSemaphoreGive(lock);
-    return b[i];
+    return to;
 }
-const char *link_idn(void) { return copy(idn); }
-const char *link_state_raw(void) { return copy(state_raw); }
-const char *link_settings_raw(void) { return copy(settings_raw); }
-const char *link_disp_json(void) { return copy(disp_json); }
+const char *link_idn(void) { static char c[sizeof idn]; return copy(c, sizeof c, idn); }
+const char *link_state_raw(void) { static char c[sizeof state_raw]; return copy(c, sizeof c, state_raw); }
+const char *link_disp_json(void) { static char c[sizeof disp_json]; return copy(c, sizeof c, disp_json); }
 
+bool link_settings_copy(char *out, size_t cap)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool ok = settings_raw[0] != 0;
+    snprintf(out, cap, "%s", settings_raw);
+    xSemaphoreGive(lock);
+    return ok;
+}
+
+/* Frames built straight from the ring, 256 readings at a time. */
 void link_backlog(void (*send)(void *ctx, const uint8_t *frame, size_t n), void *ctx)
 {
     static uint8_t f[RG_FRAME_HDR + 256 * RG_FRAME_ITEM];
-    static rg_item_t it[256];
     xSemaphoreTake(lock, portMAX_DELAY);
     uint32_t total = rg_count(&ring);
     xSemaphoreGive(lock);
-    for (uint32_t i = 0; i < total; ) {
-        uint16_t k = 0;
+    for (uint32_t i = 0; i < total; i += 256) {
+        uint16_t k = (uint16_t)(total - i < 256 ? total - i : 256);
         xSemaphoreTake(lock, portMAX_DELAY);
-        while (k < 256 && i < total) rg_at(&ring, i++, &it[k++]);
+        size_t n = rg_frame_from(&ring, i, k, f, sizeof f);
         xSemaphoreGive(lock);
-        size_t n = rg_frame(it, k, f, sizeof f);
-        if (n) send(ctx, f, n);
+        if (n > RG_FRAME_HDR) send(ctx, f, n);
     }
 }

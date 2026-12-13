@@ -3,6 +3,7 @@
 #include "clock.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "app.h"
 #include "power.h"
@@ -31,6 +32,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_DIODE_TH]  = "DIODE THRESHOLD",
     [MI_BARGRAPH]  = "BAR GRAPH",
     [MI_DIGITS]    = "DIGITS",
+    [MI_HIRES]     = "HI-RES",
     [MI_BATT_GAUGE] = "BATTERY GAUGE",
     [MI_LOWBATT_OFF] = "LOW BATT OFF",
     [MI_SPEED]     = "SPEED",
@@ -50,6 +52,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_MODEL]     = "MODEL",
     [MI_CLOCK]     = "CLOCK",
     [MI_SERIAL]    = "SERIAL NUM",
+    [MI_SERIAL_SHOW] = "  SHOW",
     [MI_CAL]       = "CALIBRATION",
     [MI_BATTERY]   = "BATTERY",
 };
@@ -117,6 +120,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         break;
     case MI_BARGRAPH:  snprintf(out, cap, "%s", a->bargraph ? "ON" : "OFF"); break;
     case MI_DIGITS:    snprintf(out, cap, "%s", a->fixed_digits ? "FIXED" : "STOCK"); break;
+    case MI_HIRES:     snprintf(out, cap, "%s", a->hires ? "DC V" : "OFF"); break;
     case MI_BATT_GAUGE: {
         static const char *const g[APP_NGAUGE] = { "AUTO", "ON", "OFF" };
         snprintf(out, cap, "%s", g[a->batt_gauge % APP_NGAUGE]);
@@ -147,7 +151,15 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         else { char b[24]; clock_fmt(b, sizeof b, t, ' '); snprintf(out, cap, "%.16s", b); }
         break;
     }
-    case MI_SERIAL:    snprintf(out, cap, "%s", p->serial_number ? p->serial_number : "-"); break;
+    case MI_SERIAL: {                                /* issue #19: display only, *IDN? keeps it */
+        const char *s = p->serial_number ? p->serial_number : "-";
+        size_t n = strlen(s);
+        if (a->serial_show == APP_SERIAL_HIDDEN) s = "HIDDEN";
+        else if (a->serial_show == APP_SERIAL_LAST4 && n > 4) { snprintf(out, cap, "****%s", s + n - 4); break; }
+        snprintf(out, cap, "%s", s);
+        break;
+    }
+    case MI_SERIAL_SHOW: snprintf(out, cap, "%s", app_serial_show[a->serial_show % APP_NSERIAL]); break;
     case MI_CAL: {
         int bad = p->cal_status ? p->cal_status() : -1;
         int user = ucal_count(&a->ucal);           /* B31 */
@@ -232,6 +244,7 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         break;
     case MI_BARGRAPH:  a->bargraph = !a->bargraph; break;
     case MI_DIGITS:    a->fixed_digits = !a->fixed_digits; break;
+    case MI_HIRES:     a->hires = !a->hires; break;
     case MI_BATT_GAUGE:
         a->batt_gauge = (uint8_t)((a->batt_gauge + APP_NGAUGE + dir) % APP_NGAUGE);
         break;
@@ -251,6 +264,7 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
     case MI_SPEED:     a->rate = (uint8_t)clampi(a->rate + dir, 0, 2); break;
+    case MI_SERIAL_SHOW: a->serial_show = (uint8_t)((a->serial_show + APP_NSERIAL + dir) % APP_NSERIAL); break;
     case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
     case MI_TEMP_UNIT: a->temp_unit = (meas_tunit_t)((a->temp_unit + 3 + dir) % 3); break;
     case MI_DBM_REF:   a->rref_idx = clampi(a->rref_idx + dir, 0, MEAS_NRREF - 1); break;

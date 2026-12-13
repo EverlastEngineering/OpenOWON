@@ -186,6 +186,15 @@ OO.clockPlan = function (dateReply, timeReply, now) {
   var diff = Math.round((m.getTime() - now.getTime()) / 1000), a = Math.abs(diff);
   return { act: a <= OO.CLOCK_QUIET ? 'none' : a <= OO.CLOCK_ASK ? 'set' : 'ask', diff: diff };
 };
+/* The clock row's text from SYST:DATE?/TIME? replies, as the meter's list
+ * shows it (lib/app/menu.c): "YYYY-MM-DD HH:MM", or null to leave the row. */
+OO.clockText = function (dateReply, timeReply) {
+  var d = clockTriple(dateReply), t = clockTriple(timeReply);
+  if (!d || !t) return null;
+  if (!d[0] && !d[1] && !d[2] && !t[0] && !t[1] && !t[2]) return 'NOT SET';
+  var p = function (v) { return (v < 10 ? '0' : '') + v; };
+  return d[0] + '-' + p(d[1]) + '-' + p(d[2]) + ' ' + p(t[0]) + ':' + p(t[1]);
+};
 /* Time first: each command keeps the other half of the meter's clock, so
  * date first could let the meter's own midnight fall between the two. */
 OO.clockCmds = function (now) {
@@ -211,6 +220,130 @@ OO.clockAction = function (p) {
   if (p.act === 'set') { r.sync = true; r.toast = p.diff ? 'Meter clock corrected by ' + OO.clockDiffText(p.diff).replace(/ (behind|ahead)$/, '') : 'Meter clock set from this device'; }
   else if (p.act === 'ask') r.ask = 'The meter\'s clock is ' + OO.clockDiffText(p.diff) + ' this device.';
   return r;
+};
+/* This device's time zone as a POSIX TZ string, for the Link's NTP setting
+ * (issue #20; the meter keeps local time): the offsets through the year,
+ * each change as "n-th (5: last) weekday of a month" at the local time it
+ * happens. off(ms) is minutes east of UTC then (-getTimezoneOffset). A zone
+ * that changes other than twice a year gets its offset at nowMs. */
+OO.posixTZ = function (year, off, nowMs) {
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  var name = function (e) { var a = Math.abs(e); return '<' + (e < 0 ? '-' : '+') + p2(a / 60 | 0) + (a % 60 ? p2(a % 60) : '') + '>'; };
+  var west = function (e) { var a = Math.abs(e); return (e > 0 ? '-' : '') + (a / 60 | 0) + (a % 60 ? ':' + p2(a % 60) : ''); };
+  var fixed = function () { var e = off(nowMs); return name(e) + west(e); };
+  var H = 3600e3, end = Date.UTC(year + 1, 0, 1), ch = [], prev = off(Date.UTC(year, 0, 1));
+  for (var t = Date.UTC(year, 0, 1) + H; t <= end; t += H) {
+    var o = off(t);
+    if (o === prev) continue;
+    var at = t;
+    while (at - 60e3 > t - H && off(at - 60e3) === o) at -= 60e3;   /* to the minute */
+    ch.push({ t: at, from: prev, to: o });
+    prev = o;
+  }
+  if (ch.length !== 2 || ch[0].from !== ch[1].to || ch[0].to !== ch[1].from) return fixed();
+  var on = ch[0].to > ch[0].from ? ch[0] : ch[1], back = on === ch[0] ? ch[1] : ch[0], std = on.from, dst = on.to;
+  var rule = function (c) {
+    var l = new Date(c.t + c.from * 60e3), d = l.getUTCDate();           /* the wall clock as it changes */
+    var dim = new Date(Date.UTC(l.getUTCFullYear(), l.getUTCMonth() + 1, 0)).getUTCDate();
+    var h = l.getUTCHours(), mi = l.getUTCMinutes();
+    return ',M' + (l.getUTCMonth() + 1) + '.' + (d + 7 > dim ? 5 : Math.ceil(d / 7)) + '.' + l.getUTCDay() +
+      (h === 2 && !mi ? '' : '/' + h + (mi ? ':' + p2(mi) : ''));
+  };
+  return name(std) + west(std) + name(dst) + (dst - std === 60 ? '' : west(dst)) + rule(on) + rule(back);
+};
+/* Zones by place for the NTP setting (issue #35, 0.2.2-rc2 R10), each as
+ * OO.posixTZ writes it there, so "This device's" finds its entry. US:
+ * second Sunday of March to first of November; EU: last Sunday of March to
+ * last of October, 01:00 UTC; Sydney and Auckland: summer at new year. */
+OO.TZ = [
+  ['Hawaii', '<-10>10'], ['US Pacific (Los Angeles)', '<-08>8<-07>,M3.2.0,M11.1.0'], ['US Arizona (Phoenix)', '<-07>7'],
+  ['US Mountain (Denver)', '<-07>7<-06>,M3.2.0,M11.1.0'], ['US Central (Chicago)', '<-06>6<-05>,M3.2.0,M11.1.0'],
+  ['US & Canada Eastern (New York, Toronto)', '<-05>5<-04>,M3.2.0,M11.1.0'], ['Brazil (São Paulo)', '<-03>3'], ['UTC', '<+00>0'],
+  ['UK (London)', '<+00>0<+01>,M3.5.0/1,M10.5.0'], ['Central Europe (Paris, Berlin)', '<+01>-1<+02>,M3.5.0,M10.5.0/3'],
+  ['Eastern Europe (Athens, Kyiv)', '<+02>-2<+03>,M3.5.0/3,M10.5.0/4'], ['Moscow, Istanbul', '<+03>-3'], ['Gulf (Dubai)', '<+04>-4'],
+  ['India', '<+0530>-5:30'], ['China, Singapore', '<+08>-8'], ['Japan, Korea', '<+09>-9'],
+  ['Australia Eastern (Sydney)', '<+10>-10<+11>,M10.1.0,M4.1.0/3'], ['New Zealand', '<+12>-12<+13>,M9.5.0,M4.1.0/3']];
+/* A stored zone -> its entry, or -1 (Other). */
+OO.tzFind = function (s) {
+  s = String(s).trim();
+  if (/^(utc|gmt)0?$/i.test(s)) s = '<+00>0';
+  for (var i = 0; i < OO.TZ.length; i++) if (OO.TZ[i][1] === s) return i;
+  return -1;
+};
+/* A POSIX zone in words: "UTC−5, daylight saving" (POSIX counts west). */
+OO.tzText = function (s) {
+  var m = /^(?:<[^>]*>|[A-Za-z]+)(-?)(\d+(?::\d\d)?)(.*)$/.exec(String(s).trim());
+  if (!m) return s;
+  return 'UTC' + (/[1-9]/.test(m[2]) ? (m[1] ? '+' : '−') + m[2] : '') + (m[3] ? ', daylight saving' : '');
+};
+/* The Link's row (GET /api/status): firmware and name, and a word when the
+ * backlog is off (no memory for it at start: issue #49). */
+OO.linkLine = function (s) {
+  return s.fw + ' · ' + s.node + '.local' + (s.backlog === 0 ? ' · readings not kept for a reload (low memory)' : '');
+};
+/* The Link's NTP status line (GET /api/ntp). */
+OO.ntpText = function (s) {
+  if (!s.on) return 'Off: the page sets the meter\'s clock from your device when it opens.';
+  var ago = function (n) { return n < 90 ? n + ' s ago' : n < 5400 ? Math.round(n / 60) + ' min ago' : Math.round(n / 3600) + ' h ago'; };
+  if (s.sync_s < 0) return s.running ? 'Asking ' + s.server + '…' : 'Waiting for a network: NTP runs while the Link is on your Wi-Fi.';
+  return 'Synced ' + ago(s.sync_s) + '; ' + (s.set_s >= 0 ? 'meter set ' + ago(s.set_s) : 'meter not set yet (it needs OpenOWON running)') +
+    '. Time in this zone: ' + s.time;
+};
+/* New releases on GitHub (issue #40, GET /api/release). What is newer, in
+ * words ("Link and meter"), or '' if nothing: the Link offers only a part
+ * whose file the release carries and whose version it could read. */
+OO.releaseParts = function (r) {
+  var n = r && r.newer || {};
+  return n.link && n.meter ? 'Link and meter' : n.link ? 'Link' : n.meter ? 'meter' : '';
+};
+/* The banner's text, or '' (nothing newer). */
+OO.releaseBanner = function (r) {
+  var p = OO.releaseParts(r);
+  return p && r.latest ? 'OpenOWON ' + r.latest + ' is available: ' + p : '';
+};
+/* The notes link, only an http(s) one (it goes in an href). */
+OO.releaseNotes = function (r) { return r && /^https?:\/\/[^\s"'<>]+$/.test(r.notes || '') ? r.notes : ''; };
+/* The ⚙ Updates status line. */
+OO.releaseText = function (r) {
+  var ago = function (n) { return n < 90 ? n + ' s ago' : n < 5400 ? Math.round(n / 60) + ' min ago' : n < 129600 ? Math.round(n / 3600) + ' h ago' : Math.round(n / 86400) + ' days ago'; };
+  /* only Check now asks (issue #51): pending is it, waiting for the clock or checking */
+  if (r.checking) return 'Checking…';
+  if (r.pending) return r.clock ? 'Checking…' : 'Setting the Link\'s clock…';
+  if (r.checked_s < 0) return 'Not checked yet.';
+  return r.error ? 'Last check ' + ago(r.checked_s) + ' failed: ' + r.error + '.'
+    : 'Checked ' + ago(r.checked_s) + ': ' + (OO.releaseParts(r) ? OO.releaseBanner(r) + '.' : 'up to date' + (r.latest ? ' (latest ' + r.latest + ').' : '.'));
+};
+/* One-click updates (issue #41). What the click updates next: the Link
+ * first when both are newer, the meter only while it runs OpenOWON. */
+OO.releaseNext = function (r, meterKind) {
+  var n = r && r.newer || {};
+  return n.link ? 'link' : n.meter && meterKind === 'ours' ? 'meter' : '';
+};
+OO.releaseAction = function (r, meterKind) {
+  var p = OO.releaseNext(r, meterKind);
+  return p ? 'Update the ' + (p === 'link' ? 'Link' : 'meter') + ' to ' + r.latest : '';
+};
+/* The job (GET /api/release "job"): running while it downloads, and while
+ * the Link restarts into what it downloaded. */
+OO.releaseJobActive = function (j) { return !!j && (j.state === 'fetching' || j.state === 'restarting'); };
+OO.releaseJobPct = function (j) {
+  if (!j) return 0;
+  if (j.state === 'restarting' || j.state === 'installing') return 100;
+  return j.size ? Math.min(100, Math.floor(j.got / j.size * 100)) : 0;
+};
+OO.releaseJobText = function (j) {
+  if (!j || j.state === 'idle') return '';
+  var what = (j.part === 'link' ? 'Link' : 'meter') + ' firmware ' + j.version, kb = function (n) { return Math.round(n / 1024); };
+  if (j.state === 'fetching') return 'Downloading the ' + what + ': ' + OO.releaseJobPct(j) + '% (' + kb(j.got) + ' of ' + kb(j.size) + ' KB)';
+  if (j.state === 'restarting') return 'The ' + what + ' is checked and selected: the Link is restarting, and this page reconnects.';
+  if (j.state === 'installing') return 'The ' + what + ' is downloaded and checked: installing it on the meter.';
+  return 'The ' + (j.part === 'link' ? 'Link' : 'meter') + ' update failed: ' + (j.error || 'no reason given') + '.';
+};
+/* The confirm before a meter update: what it erases, and that the meter stays on. */
+OO.meterUpdateWarning = function (v) {
+  return 'Update the meter to OpenOWON ' + v + '?\n\n' +
+    'This erases the meter\'s settings, recordings and saved readings (every OpenOWON install does). Calibration is never touched.\n\n' +
+    'Keep the meter switched on until it shows the new version (about a minute): the Link downloads the file, checks it, then installs it.';
 };
 OO.esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 /* One settings row of the page's ⚙ panel. The clock row carries its own
@@ -279,6 +412,32 @@ OO.fwKind = function (b) {
     return v ? { kind: 'openowon', version: v } : { kind: 'stock' };
   }
   return { kind: 'unknown' };
+};
+
+/* The Update card for a chosen file (k from fwKind, its size in bytes, st:
+ * the Link's status, wayback and ours). A line or two: what it is, what the
+ * button does, the warning that matters; alternatives live in link.md (#47).
+ *   act  the one button: install, wayback (choose stock first), restore,
+ *        keep (as the way back), ota (update the Link), or none
+ *   wire offer the reset-wire box (the meter isn't running OpenOWON) */
+OO.fwCard = function (k, size, st) {
+  var kb = ' · ' + (size / 1024).toFixed(0) + ' KB';
+  var erase = 'Erases the meter\'s settings, recordings and saved readings. Calibration is untouched.';
+  if (k.kind === 'openowon') {
+    if (!st.wayback) return { what: 'OpenOWON ' + k.version + ' for the meter' + kb, act: 'wayback',
+      note: 'First, once: keep stock V4.9.1 as the way back (firmware/XDM1041_OS_V4.9.1_20260111.bin).' };
+    return { what: 'OpenOWON ' + k.version + ' for the meter' + kb, act: 'install', wire: !st.ours,
+      note: erase + (st.ours ? '' : ' Switch the meter off and on when asked.') };
+  }
+  if (k.kind === 'stock') return st.wayback
+    ? { what: 'OWON\'s stock firmware', act: 'restore', note: 'Already kept as the way back. Putting it back replaces OpenOWON.' }
+    : { what: 'OWON\'s stock firmware', act: 'keep', note: 'Kept on the Link as the way back. Nothing is installed.' };
+  if (k.kind === 'link') return { what: 'Link firmware ' + (k.version || '').replace(/^link-/, '') + kb, act: 'ota',
+    note: 'Restarts the Link in about a minute. Wi-Fi settings are kept.' };
+  if (k.kind === 'link-full') return { what: 'The Link\'s full image', bad: true,
+    note: 'For the installer app\'s Flash Link. Here, choose OpenOWON-Link-…-c3-update.bin.' };
+  return { what: 'Not a firmware file this page knows', bad: true,
+    note: 'Choose a meter release (…-xdm1241.bin), a Link update (…-c3-update.bin) or stock V4.9.1.' };
 };
 
 /* The 2nd reading the meter will pair with a function (app_dual_on_fn):

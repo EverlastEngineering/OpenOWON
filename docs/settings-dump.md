@@ -16,7 +16,7 @@ It writes, byte by byte, to USART1:
 | --- | --- |
 | 4 | header `00 08 00 00` |
 | — | ~100 ms delay |
-| 20 | from `settings_ram + 0x28` — a tag or identifier block |
+| 20 | from `settings_ram + 0x28`: the serial number, as `*IDN?` reports it (`calibration.md`) |
 | — | ~100 ms delay |
 | 1392 | the settings record from `0x20001A48` |
 | 656 | `0xFF` padding, to a total payload of 2048 |
@@ -65,7 +65,7 @@ RAM 0x200017A8 (`FUN_08010FFE`) and switches on the index:
 | 4 | `WTXT` | not read; "W" plausibly write | no |
 | 11 | `DOWNLOAD` | writes `0xA5A5` to prefs +8, `stock_store_write_prefs()`, then the next case (`SOFTWARERESET`) | **no: writes flash and resets** |
 | 13 | `VERSION` | copies its argument into the factory identity, `stock_store_write_factory()` | **no: rewrites the calibration page** |
-| 14 | `MODEL` | copies its argument into factory RAM +0x28 | no |
+| 14 | `MODEL` | copies its argument into factory RAM +0x50 (the model; corrected from +0x28, which is the serial, 2026-12-10) | no |
 
 **Every keyword, from the v2.1.2 jump table** (`tbb` at 0x08011274;
 2026-11-10). None reads memory out, so **the firmware can't be dumped over
@@ -80,7 +80,7 @@ serial**; the bootloader protocol only writes (`community-research.md`).
 | 11 | `DOWNLOAD` | update marker, then falls into 12 |
 | 12 | `SOFTWARERESET` | reset |
 | 13 | `VERSION` | rewrites the factory identity |
-| 14 | `MODEL` | copies 20 bytes into the identity in RAM |
+| 14 | `MODEL` | copies 20 bytes into the model name in RAM (+0x50) |
 | 15 | `CHECKSUM` | prints one stored word, preferences +4. Not computed |
 | 16, 17 | `ANSWER`, `NOANSWER` | reply on/off |
 | 18 | `START` | factory auto-calibration (wipes DC cal if aborted) |

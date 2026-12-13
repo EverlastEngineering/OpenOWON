@@ -62,26 +62,36 @@ bool lu_allowed(const char *scpi)
     return true;
 }
 
-size_t lu_json_esc(char *out, size_t cap, const char *s)
+/* One character as JSON has it; its length. */
+static size_t esc1(char e[8], unsigned char c)
+{
+    if (c == '"' || c == '\\') { e[0] = '\\'; e[1] = (char)c; e[2] = 0; }
+    else if (c == '\n') strcpy(e, "\\n");
+    else if (c == '\r') strcpy(e, "\\r");
+    else if (c == '\t') strcpy(e, "\\t");
+    else if (c < 0x20) snprintf(e, 8, "\\u%04x", c);
+    else { e[0] = (char)c; e[1] = 0; }
+    return strlen(e);
+}
+
+size_t lu_json_esc_part(char *out, size_t cap, const char **s)
 {
     size_t n = 0;
     if (!cap) return 0;
-    for (; *s; s++) {
+    for (; **s; (*s)++) {
         char e[8];
-        unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\') { e[0] = '\\'; e[1] = (char)c; e[2] = 0; }
-        else if (c == '\n') strcpy(e, "\\n");
-        else if (c == '\r') strcpy(e, "\\r");
-        else if (c == '\t') strcpy(e, "\\t");
-        else if (c < 0x20) snprintf(e, sizeof e, "\\u%04x", c);
-        else { e[0] = (char)c; e[1] = 0; }
-        size_t k = strlen(e);
+        size_t k = esc1(e, (unsigned char)**s);
         if (n + k >= cap) break;
         memcpy(out + n, e, k);
         n += k;
     }
     out[n] = 0;
     return n;
+}
+
+size_t lu_json_esc(char *out, size_t cap, const char *s)
+{
+    return lu_json_esc_part(out, cap, &s);
 }
 
 /* The value after "key": in a flat object, or NULL. */

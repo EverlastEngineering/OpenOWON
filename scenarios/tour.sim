@@ -16,7 +16,7 @@ shot build/sim-02-dcv-autorange.bmp
 
 key V
 set acv 0.2301
-run 2000
+run 2500                    # 5 V, then 500 mV: 4 RMS sums each (#61)
 expect reading 230.10
 shot build/sim-03-acv.bmp
 

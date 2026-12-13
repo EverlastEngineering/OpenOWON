@@ -8,16 +8,19 @@
 </head>
 <body data-theme="bench">
 <div id="app">
+  <div class="top">
   <div class="bar">
     <span class="brand">Open<b>OWON</b> Link</span>
     <span id="meterinfo">connecting…</span>
     <span class="conn" id="conn"><i class="dot"></i><span id="conntxt">—</span></span>
     <span class="grow"></span>
-    <div class="seg" id="theme"><span data-t="bench" class="on">Bench</span><span data-t="studio">Studio</span><span data-t="synth">Synthwave</span><span data-t="paper">Paper</span><span data-t="phosphor">Phosphor</span></div>
+    <div class="seg" id="theme"><span data-t="bench" class="on">Bench</span><span data-t="studio">Studio</span><span data-t="synth">Synthwave</span><span data-t="paper">Paper</span><span data-t="phosphor">Phosphor</span><span data-t="stock">Stock</span><span data-t="dark">Dark</span><span data-t="amber">Amber</span></div>
     <button class="btn rec" id="rec" title="Mark a capture in the history">● Record</button>
     <button class="icon" id="gear" title="Settings">⚙</button>
   </div>
   <div class="banner" id="banner"></div>
+  <div class="banner" id="relbar"></div>
+  </div>
 
   <section class="card ctl">
     <div class="fnrow" id="fns"></div>
@@ -115,18 +118,36 @@
       <div class="row">Network<span class="grow"></span><a href="/setup.html" id="change-net">Change network…</a></div>
       <div class="row">Page password<span class="grow"></span><input type="password" id="pw" placeholder="none" size="12"><button class="btn" id="pw-set">Set</button></div>
     </div>
-    <div class="group"><h3>Firmware</h3>
+    <div class="group" data-needs="wifi"><h3>Meter clock by NTP</h3>
+      <div class="row">Set it from the internet<span class="grow"></span><i class="tg" id="ntp-on"></i></div>
+      <div class="row">Time zone<span class="grow"></span><select id="ntp-zone"></select><input type="text" id="ntp-tz" placeholder="UTC+1, or POSIX" size="14" hidden><button class="btn" id="ntp-here">This device's</button></div>
+      <div class="row">Server<span class="grow"></span><input type="text" id="ntp-srv" placeholder="pool.ntp.org" size="14"><button class="btn" id="ntp-save">Save</button></div>
+      <div class="msg" id="ntp-msg"></div>
+    </div>
+    <div class="group" data-needs="wifi"><h3>Updates</h3>
+      <div class="row"><span class="msg" id="rel-st">—</span><span class="grow"></span><button class="btn" id="rel-now">Check now</button></div>
+      <div class="row" id="rel-actrow" hidden><span class="grow"></span><button class="btn go" id="rel-act"></button></div>
+      <div class="progress" id="rel-prog" hidden><i id="rel-bar"></i></div>
+      <div class="msg" id="rel-job"></div>
+      <div class="msg">Only when you press Check now: the Link asks GitHub for nothing by itself. It only tells you: nothing is installed until you click Update.</div>
+      <div class="row">Developer<span class="grow"></span><button class="btn" id="rel-adv">Manifest URL…</button></div>
+      <div id="rel-advbox" hidden>
+        <div class="row">Manifest URL<span class="grow"></span><input type="text" id="rel-url" placeholder="GitHub's latest release" size="18"><button class="btn" id="rel-save">Save</button></div>
+        <div class="msg">For testing a release candidate: an openowon-release.json served from a computer (http:// is fine). Empty: GitHub's latest release.</div>
+      </div>
+    </div>
+    <div class="group" id="fw-group"><h3>Firmware</h3>
       <div class="row">Meter<span class="grow"></span><span class="val" id="fw-meter">—</span></div>
       <div class="row" data-needs="wifi">Link<span class="grow"></span><span class="val" id="fw-link">—</span></div>
-      <div class="msg" data-needs="!install" hidden>To install or update the meter's firmware, use the installer app's window (stop the live view first).</div>
+      <div class="msg" data-needs="!install" hidden>Install firmware from the installer app's window (stop the live view first).</div>
       <div data-needs="install">
         <div class="row">Update<span class="grow"></span><button class="btn" id="fw-pick">Choose a firmware file…</button></div>
-        <div class="msg">An OpenOWON release for the meter, a Link update, or OWON's stock firmware: the page says which, and what it will do.</div>
+        <div class="msg">Meter firmware, a Link update, or OWON stock.</div>
         <input type="file" id="fw-file" accept=".bin" hidden><input type="file" id="wb-file" accept=".bin" hidden>
         <div class="fwcard" id="fw-card" hidden>
           <div class="fwwhat" id="fw-what"></div>
           <div class="msg" id="fw-note"></div>
-          <label class="file" id="fw-wire-row" hidden><input type="checkbox" id="fw-wire"> The reset wire is fitted (the Link restarts the meter itself)</label>
+          <label class="file" id="fw-wire-row" hidden><input type="checkbox" id="fw-wire"> Reset wire fitted (the Link restarts the meter)</label>
           <div class="fwacts" id="fw-acts"></div>
         </div>
         <div class="progress"><i id="upd-bar"></i></div>

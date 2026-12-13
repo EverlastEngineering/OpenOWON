@@ -26,6 +26,11 @@ serial-dump.py's. So the same rules hold:
     read-only INT:TXT;
   - you confirm, with a button named for what it does, before anything is
     written.
+
+On Check for updates (never at start, issue #63) it reads the latest
+release (openowon-release.json, issue #42) and downloads its images on a
+click, checked by size and SHA-256; it never installs one by itself. --release-url URL (or $OPENOWON_RELEASE_URL) reads
+the manifest from elsewhere, e.g. an RC served on the LAN.
 """
 import hashlib
 import importlib.util
@@ -35,7 +40,13 @@ import struct  # noqa: F401  (bundled for serial-update.py)
 # The bridge (link-bridge.py) is loaded at run time, so PyInstaller can't see
 # its imports: name them here so the packaged app carries them.
 import argparse, asyncio, base64, math, random  # noqa: E401,F401
-import urllib.request  # noqa: F401  (the --smoke check of the live view)
+import http.client
+import json  # noqa: F401  (openowon_release.py)
+import os
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
 import sys
 import threading
 import time
@@ -60,6 +71,7 @@ def _load(name, file):
 
 su = _load("serial_update", "serial-update.py")
 sd = _load("serial_dump", "serial-dump.py")
+rel = _load("openowon_release", "openowon_release.py")     # the manifest, version order (#39)
 UpdateError = su.UpdateError
 
 STOCK_NAME = "XDM1041_OS_V4.9.1_20260111.bin"
@@ -103,9 +115,8 @@ def check_stock(img):
     packs = su.check_image(img, su.STOCK_LIMIT)
     su.refuse_known_wrong(img)
     if hashlib.sha256(img).hexdigest() == STOCK_V491_SHA256:
-        return f"stock V4.9.1 ({packs} packs, the catalogued image)"
-    return (f"a stock-sized image, {packs} packs, not the V4.9.1 we tested "
-            "(use it only if it is OWON's file for your meter)")
+        return "V4.9.1, checked"
+    return "not the tested V4.9.1: use only OWON's file for your meter"
 
 
 def port_error_hint(e, device, platform=sys.platform):
@@ -161,6 +172,198 @@ def default_backup_dir():
     return (docs if docs.is_dir() else Path.home()) / "OpenOWON backups"
 
 
+# ---- updates: the newest release, announced and downloaded (issue #42) -------
+#
+# Each release carries openowon-release.json (#39). The installer reads the
+# latest one, says what is newer, and on one click downloads the meter image
+# and the Link's full image into a per-user cache, checked against the
+# manifest's size and SHA-256. It never installs anything by itself: Install
+# and Flash Link stay the buttons they were. No signing (owner's decision):
+# trust is HTTPS with certificates checked, plus size and SHA-256.
+
+REPO = "https://github.com/halucinatedhex/OpenOWON/releases"
+RELEASE_URL = f"{REPO}/latest/download/openowon-release.json"
+DOWNLOAD_KEYS = (("meter", "meter image"), ("link-full", "Link image"))
+MANIFEST_LIMIT = 64 * 1024
+SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")              # the shared rule
+
+
+def version_in(text):
+    """The x.y.z[-rcN] in a file name or version string, or None."""
+    m = re.search(r"(\d+\.\d+\.\d+(?:-rc\d+)?)", text or "")
+    return m.group(1) if m else None
+
+
+def meter_version(idn):
+    """The version an OpenOWON meter gives in *IDN? ("...,OpenOWON-0.2.1"),
+    or None (stock, or no answer)."""
+    f = [x.strip() for x in (idn or "").split(",")]
+    return version_in(f[3]) if len(f) > 3 and f[3].startswith("OpenOWON") else None
+
+
+def installer_version(root=ROOT, frozen=FROZEN):
+    """This installer's version: packaged, the release image it was built
+    with; from a clone, the firmware's (lib/app/app.h)."""
+    if frozen:
+        b = bundled_openowon(root)
+        return version_in(b.name) if b else None
+    try:
+        h = (Path(root) / "lib" / "app" / "app.h").read_text(errors="replace")
+    except OSError:
+        return None
+    m = re.search(r'#define\s+APP_VERSION\s+"([^"]*)"', h)
+    return version_in(m.group(1)) if m else None
+
+
+def release_url(argv, env):
+    """The manifest's URL: --release-url URL, else $OPENOWON_RELEASE_URL, else
+    GitHub's latest release. The override may be http:// (an RC on a LAN)."""
+    for i, a in enumerate(argv):
+        if a == "--release-url" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--release-url="):
+            return a.split("=", 1)[1]
+    return env.get("OPENOWON_RELEASE_URL") or RELEASE_URL
+
+
+def safe_name(name):
+    """A manifest name or tag fit for a path or URL: the shared rule, and not
+    "." or ".."."""
+    if not isinstance(name, str) or not SAFE_NAME.match(name) or name.startswith("."):
+        raise UpdateError(f"the release names an unsafe file {name!r}: refused")
+    return name
+
+
+def file_url(manifest_url, m, name):
+    """Where a release file is: GitHub's download URL for the tag, or beside
+    an overridden manifest. Built from the tag and name only."""
+    name = safe_name(name)
+    if manifest_url == RELEASE_URL:
+        return f"{REPO}/download/{safe_name(m.get('tag'))}/{name}"
+    return urllib.parse.urljoin(manifest_url, name)
+
+
+def release_page(m):
+    try:
+        return f"{REPO}/tag/{safe_name(m.get('tag'))}"
+    except UpdateError:
+        return REPO
+
+
+def cache_dir(platform=sys.platform, env=os.environ, home=None):
+    """Where downloaded images are kept, per user."""
+    home = Path(home or HOME)
+    if platform == "win32":
+        return Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local") / "OpenOWON" / "Cache"
+    if platform == "darwin":
+        return home / "Library" / "Caches" / "OpenOWON"
+    return Path(env.get("XDG_CACHE_HOME") or home / ".cache") / "openowon"
+
+
+def tls_context():
+    """Certificates checked: certifi's bundle when there (the packaged app
+    carries it), else the system's."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def fetch(url, timeout, limit):
+    """GET url (following redirects), at most limit bytes."""
+    if not url.startswith(("https://", "http://")):
+        raise UpdateError(f"not a web address: {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": "OpenOWON-Installer"})
+    ctx = tls_context() if url.startswith("https://") else None
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise UpdateError(f"{url.rsplit('/', 1)[-1]} is larger than its size "
+                          f"({limit:,} bytes): not used")
+    return data
+
+
+def check_release(url, timeout=5):
+    """(manifest, "") or (None, why). Never raises: offline is one quiet line."""
+    try:
+        return rel.read_manifest(fetch(url, timeout, MANIFEST_LIMIT)), ""
+    except urllib.error.HTTPError as e:
+        return None, f"no release found (HTTP {e.code})"
+    except urllib.error.URLError as e:
+        return None, f"offline or unreachable ({e.reason})"
+    except ValueError as e:
+        return None, f"release manifest refused: {e}"
+    except Exception as e:                    # noqa: BLE001 (quiet, whatever it is)
+        return None, f"no update check ({type(e).__name__}: {e})"
+
+
+def release_news(m, installer=None, meter_image=None, link_image=None, meter=None):
+    """(text, offer a download, newer installer) for the latest release m,
+    against this installer's images and the meter's own version: one short
+    line per fact (issue #64). Nothing unparsable is ever called older."""
+    latest = m["version"]
+    files = m.get("files", {})
+    held = (("meter", "meter", meter_image or installer), ("link-full", "Link", link_image))
+    older = [(what, v) for key, what, v in held
+             if v and key in files and rel.newer(latest, v)]
+    if older:                                 # both images at one version: say it once
+        have = (older[0][1] if len(older) == len(held) and len({v for _, v in older}) == 1
+                else ", ".join(f"{what} {v}" for what, v in older))
+        lines = [f"OpenOWON {latest} is available; this app has {have}."]
+    else:
+        lines = [f"{latest} is the latest: nothing to download."]
+    if meter:
+        lines.append(f"Your meter runs {meter}; {latest} is available."
+                     if rel.newer(latest, meter) and not older else f"Your meter runs {meter}.")
+    newer_installer = bool(installer) and rel.newer(latest, installer)
+    if newer_installer:
+        lines.append("A newer installer is available.")
+    return "\n".join(lines), bool(older), newer_installer
+
+
+def download_release(m, manifest_url, cache, say=print, timeout=30):
+    """Fetch the release's meter image and Link full image into cache, each
+    checked against the manifest's size and SHA-256 before it is kept.
+    {key: path}; a key the release lacks is skipped. UpdateError if any
+    file fails: nothing unchecked is ever left in the cache."""
+    cache = Path(cache)
+    got = {}
+    for key, what in DOWNLOAD_KEYS:
+        f = m.get("files", {}).get(key)
+        if f is None:
+            say(f"The release has no {what}.")
+            continue
+        name = safe_name(f.get("name"))
+        size, sha = f.get("size"), str(f.get("sha256", "")).lower()
+        dest = cache / name
+        if dest.is_file() and dest.stat().st_size == size and \
+                hashlib.sha256(dest.read_bytes()).hexdigest() == sha:
+            say(f"{name}: already downloaded, SHA-256 matches")
+            got[key] = dest
+            continue
+        url = file_url(manifest_url, m, name)
+        say(f"Downloading {name}...")
+        try:
+            data = fetch(url, timeout, size)
+        except urllib.error.HTTPError as e:
+            raise UpdateError(f"{name}: HTTP {e.code}")
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            raise UpdateError(f"{name}: can't download ({getattr(e, 'reason', e)})")
+        if len(data) != size:
+            raise UpdateError(f"{name}: {len(data):,} bytes, not the release's size "
+                              f"{size:,}: not used")
+        if hashlib.sha256(data).hexdigest() != sha:
+            raise UpdateError(f"{name} doesn't match the release's SHA-256: not used")
+        cache.mkdir(parents=True, exist_ok=True)
+        part = dest.with_name(name + ".part")
+        part.write_bytes(data)
+        os.replace(part, dest)
+        say(f"{name}: {size:,} bytes, SHA-256 matches")
+        got[key] = dest
+    return got
+
+
 # ---- the meter ----------------------------------------------------------------
 
 class Installer:
@@ -211,8 +414,7 @@ class Installer:
         got = self._collect(timeout, lambda g: b"MARK 1" in g)   # older firmware: no answer
         if b"MARK 1" in got:
             return True, ""
-        return False, ("this OpenOWON has no live view: update the meter to "
-                       "OpenOWON 0.2.0 or later (Install)")
+        return False, "the live view needs OpenOWON 0.2.0 or later: Install it first"
 
     def backup(self, dest):
         """Save the meter's calibration under dest/serial-<time>/ and return
@@ -220,8 +422,8 @@ class Installer:
         (serial-dump.py's frame and checks). OpenOWON: CAL:FACT:LIST?."""
         kind, idn = self.identify()
         if kind == "none":
-            raise UpdateError("the meter didn't answer: check the port, that the meter "
-                              "is on, and that its baud rate is 115200")
+            raise UpdateError("the meter didn't answer: check the port, that it is on, "
+                              "and its baud rate (115200)")
         out = Path(dest) / time.strftime("serial-%Y%m%d-%H%M%S")
         if kind == "stock":
             got = b""
@@ -266,8 +468,8 @@ class Installer:
         self.say(f"Meter: {describe_meter(kind, idn)}")
         if kind != "openowon" and not restore:
             if way_back is None:
-                raise UpdateError("no way back: choose a stock image first (V4.9.1; "
-                                  "docs/install.md says where to get it). Nothing written")
+                raise UpdateError("no way back: choose OWON's stock image first (V4.9.1, "
+                                  "see docs/install.md). Nothing written")
             su.check_image(way_back, su.STOCK_LIMIT)
             su.refuse_known_wrong(way_back)
             if calibration is None or not Path(calibration).exists():
@@ -283,6 +485,26 @@ class Installer:
 
 
 # ---- the window ---------------------------------------------------------------
+
+WRAP = 470                      # status lines wrap here: one line at the default size
+HEADING = ("", 11, "bold")
+
+
+def erase_warning(question):
+    """The Install / Restore stock confirmation: what goes, what stays."""
+    return (f"{question}\n\nThis erases OpenOWON's settings, recordings and saved "
+            "readings. Calibration is never written.")
+
+
+def flash_link_question(name, device):
+    """The Flash Link confirmation."""
+    return (f"Write {name} to the Link's ESP32-C3 on {device}?\n\n"
+            "• It erases the Link's Wi-Fi settings (set them up again from the meter's "
+            "Utility → WI-FI SETUP; the log says how).\n"
+            "• The meter is not touched.\n"
+            "• Close other programs using this port first.\n\n"
+            "Only updating? The Link's page (⚙ → Firmware) keeps Wi-Fi.")
+
 
 def tk_problem(platform, tk_version):
     """Why this Tk can't show the window, or None. Apple's Tk 8.5 (the
@@ -400,12 +622,10 @@ def live_on_link_text(url):
     """What the Live view says on a Link's port: through the Link's USB the
     C3 keeps the meter's readings for its own page, so that page is the live
     view."""
-    where = (f"Its page is the live view: {url}\n(unless you renamed it). "
-             if url else "Its page is the live view. ")
-    return ("This port is an OpenOWON Link. " + where +
-            "The meter shows the address in Utility → WI-FI SETUP; open it on any "
-            "computer or phone on the same Wi-Fi.\n\n"
-            "Live view here is for meters without a Link, over the meter's own USB board.")
+    where = (f":\n{url}\n(unless renamed; the meter shows it in Utility → WI-FI SETUP)."
+             if url else ". The meter shows its address in Utility → WI-FI SETUP.")
+    return ("This port is an OpenOWON Link, so its page is the live view" + where +
+            "\n\nOpen it on any computer or phone on the same Wi-Fi.")
 
 
 def flash_link(device, vid, image_path, say, run=None):
@@ -413,8 +633,8 @@ def flash_link(device, vid, image_path, say, run=None):
     Only an Espressif port (the C3's USB-Serial/JTAG), and esptool's
     --chip esp32c3 refuses any other chip: nothing here can reach the meter."""
     if vid != ESPRESSIF_VID:
-        raise UpdateError("that port isn't an ESP32-C3's own USB (Espressif): choose the "
-                          "Link's port, listed as \"(meter, OpenOWON Link)\"")
+        raise UpdateError("not an ESP32-C3's own USB port: choose the Link's, "
+                          "listed as \"(meter, OpenOWON Link)\"")
     image_path = Path(image_path)
     try:
         head = image_path.read_bytes()[:1]
@@ -443,12 +663,12 @@ def flash_link(device, vid, image_path, say, run=None):
         for line in out.getvalue().splitlines()[-12:]:
             if line.strip():
                 say(line.rstrip())
-    say("Done. The Link restarts with the new firmware. Its Wi-Fi settings are erased, "
-        "so it starts its own setup network (OpenOWON-Setup-…) for you to set Wi-Fi up again:")
-    say("  1. On the meter: Utility → WI-FI SETUP shows that network's name, password and a QR code.")
-    say("  2. Join it from your phone (scan the QR code) and keep the phone near the meter.")
-    say("  3. The setup page opens (or go to http://192.168.4.1/): choose your network and its password.")
-    say("  The Link then joins your network and the page is back at http://<name>.local/.")
+    say("Done. The Link restarts with its Wi-Fi settings erased, on its own setup "
+        "network (OpenOWON-Setup-…). To set Wi-Fi up again:")
+    say("  1. On the meter, Utility → WI-FI SETUP shows its name, password and QR code.")
+    say("  2. Join it from your phone (scan the code), near the meter.")
+    say("  3. On the setup page (or http://192.168.4.1/), choose your network and password.")
+    say("  The Link joins it; its page is back at http://<name>.local/.")
 
 
 # ---- the live view: the Link page over USB, in the browser ------------------
@@ -487,9 +707,11 @@ def list_ports():
     return [(d, label) for _, d, label in ports]
 
 
-def run_gui(smoke_ms=0):
+def run_gui(smoke_ms=0, release=RELEASE_URL, press_check=True, probe=None):
     """smoke_ms: build the window, close it after that long and return
-    (a check that it starts; CI runs it on the built .exe too)."""
+    (a check that it starts; CI runs it on the built .exe too), pressing
+    Check for updates halfway if press_check. release: the manifest's URL
+    (release_url). probe(root): tests look at the window a quarter in."""
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
@@ -503,20 +725,85 @@ def run_gui(smoke_ms=0):
     root.minsize(640, 520)
     events = queue.Queue()
     state = {"busy": False, "image": None, "image_name": None, "stock": None, "live": None,
-             "backup_dir": default_backup_dir()}
+             "backup_dir": default_backup_dir(), "link_img": bundled_link(),
+             "release": None, "release_why": None, "meter_ver": None, "checker": None}
+    b = bundled_openowon()
+    mine = {"installer": installer_version(),         # what the news compares against
+            "meter_image": version_in(b.name) if b else None,
+            "link_image": version_in(state["link_img"].name) if state["link_img"] else None}
 
     def post(kind, *args):
         events.put((kind, args))
 
-    pad = {"padx": 8, "pady": 4}
+    # One grid (issue #64): labels on the left, every button in one column
+    # on the right, the steps in order. Status lines are one short line.
+    pad = {"padx": 8, "pady": 3}
     frm = ttk.Frame(root, padding=10)
     frm.pack(fill="both", expand=True)
     frm.columnconfigure(1, weight=1)
 
-    ttk.Label(frm, text="Port").grid(row=0, column=0, sticky="w", **pad)
+    def button(r, text, command):
+        w = ttk.Button(frm, text=text, command=command)
+        w.grid(row=r, column=2, sticky="ew", **pad)
+        return w
+
+    def line(r, var=None, **kw):
+        w = ttk.Label(frm, textvariable=var, wraplength=WRAP, justify="left", **kw)
+        w.grid(row=r, column=0, columnspan=2, sticky="w", **pad)
+        return w
+
+    def heading(r, text):
+        ttk.Label(frm, text=text, font=HEADING).grid(row=r, column=0, columnspan=2, sticky="w", **pad)
+
+    def sep(r):
+        ttk.Separator(frm).grid(row=r, column=0, columnspan=3, sticky="ew", pady=6)
+
+    # Updates: the latest release, checked in the background (issue #42),
+    # only when asked (issue #63). Download and Release page appear under
+    # Check for updates when there is something to offer.
+    news_var = tk.StringVar(value="Updates: not checked.")
+    line(0, news_var).grid(rowspan=3, sticky="nw")
+    check_btn = button(0, "Check for updates", lambda: check())
+    dl_btn = button(1, "Download", lambda: start("download"))
+    page_btn = button(2, "Release page", lambda: webbrowser.open(release_page(state["release"])))
+    dl_btn.grid_remove()
+    page_btn.grid_remove()
+
+    def show_news():
+        m = state["release"]
+        dl_btn.grid_remove()
+        page_btn.grid_remove()
+        if m is None:
+            news_var.set("Checking for updates…" if state["checker"]
+                         else f"Updates: {state['release_why']}" if state["release_why"]
+                         else "Updates: not checked.")
+            return
+        text, offer, newer_installer = release_news(m, meter=state["meter_ver"], **mine)
+        news_var.set(text)
+        dl_btn.configure(text=f"Download {m['version']}")
+        if offer:
+            dl_btn.grid()
+        if newer_installer:
+            page_btn.grid()
+
+    def check_work():
+        state["checked"] = check_release(release)     # --smoke reads it here
+        post("release", *state["checked"])
+
+    def check():                                      # the button, and --smoke
+        if state["checker"]:
+            return
+        state["release"], state["release_why"] = None, None
+        state["checker"] = threading.Thread(target=check_work, daemon=True)
+        check_btn.state(["disabled"])
+        show_news()
+        state["checker"].start()
+
+    sep(3)
+    ttk.Label(frm, text="Port").grid(row=4, column=0, sticky="w", **pad)
     port_var = tk.StringVar()
     port_box = ttk.Combobox(frm, textvariable=port_var, state="readonly")
-    port_box.grid(row=0, column=1, sticky="ew", **pad)
+    port_box.grid(row=4, column=1, sticky="ew", **pad)
     ports = []
 
     def refresh():
@@ -536,39 +823,37 @@ def run_gui(smoke_ms=0):
             port_box.current(i)
         if current and (i < 0 or ports[i][0] != current):
             meter_var.set("Meter: not checked")
-    ttk.Button(frm, text="Refresh", command=refresh).grid(row=0, column=2, **pad)
+    button(4, "Refresh", refresh)
 
     meter_var = tk.StringVar(value="Meter: not checked")
-    ttk.Label(frm, textvariable=meter_var).grid(row=1, column=1, sticky="w", **pad)
-    meter_btns = ttk.Frame(frm)
-    meter_btns.grid(row=1, column=2, **pad)
-    ttk.Button(meter_btns, text="Check meter", command=lambda: start("identify")).pack(side="left")
-    live_btn = ttk.Button(meter_btns, text="Live view", command=lambda: start("live"))
-    live_btn.pack(side="left", padx=(6, 0))
+    line(5, meter_var)
+    button(5, "Check meter", lambda: start("identify"))
+    line(6, text="Readings in your browser (OpenOWON 0.2.0+)")
+    live_btn = button(6, "Live view", lambda: start("live"))
 
-    sep = lambda r: ttk.Separator(frm).grid(row=r, column=0, columnspan=3, sticky="ew", pady=6)
-    sep(2)
-    ttk.Label(frm, text="1. Back up calibration", font=("", 11, "bold")).grid(row=3, column=0, columnspan=2, sticky="w", **pad)
+    sep(7)
+    heading(8, "1. Back up calibration")
+    button(8, "Back up", lambda: start("backup"))
     backup_var = tk.StringVar()
-    ttk.Label(frm, textvariable=backup_var, wraplength=420).grid(row=4, column=0, columnspan=2, sticky="w", **pad)
-    ttk.Button(frm, text="Back up", command=lambda: start("backup")).grid(row=3, column=2, **pad)
+    line(9, backup_var)
 
     def pick_backup_dir():
         d = filedialog.askdirectory(initialdir=state["backup_dir"], title="Where to keep backups")
         if d:
             state["backup_dir"] = Path(d)
             show_backup()
-    ttk.Button(frm, text="Folder…", command=pick_backup_dir).grid(row=4, column=2, **pad)
+    button(9, "Folder…", pick_backup_dir)
 
     def show_backup():
         b = find_backup(state["backup_dir"])
-        backup_var.set(f"Latest backup: {short_path(b)}" if b else
-                       f"No backup yet (they go in {short_path(state['backup_dir'])})")
+        backup_var.set(f"Latest: {short_path(b)}" if b else
+                       f"None yet (saved in {short_path(state['backup_dir'])})")
 
-    sep(5)
-    ttk.Label(frm, text="2. Install OpenOWON", font=("", 11, "bold")).grid(row=6, column=0, columnspan=2, sticky="w", **pad)
+    sep(10)
+    heading(11, "2. Install OpenOWON")
+    button(11, "Install", lambda: start("install"))
     image_var = tk.StringVar(value="Image: none chosen")
-    ttk.Label(frm, textvariable=image_var, wraplength=420).grid(row=7, column=0, columnspan=2, sticky="w", **pad)
+    line(12, image_var)
 
     def choose_image():
         f = filedialog.askopenfilename(title="OpenOWON firmware (.bin)",
@@ -585,17 +870,18 @@ def run_gui(smoke_ms=0):
                 log(f"{p.name}: not usable: {e}")
             else:
                 messagebox.showerror("Not usable", str(e))
-            return
+            return False
         state["image"], state["image_name"] = img, p.name
-        image_var.set(f"Image: {p.name} ({len(img):,} bytes, {n} packs): checked")
-    ttk.Button(frm, text="Choose…", command=choose_image).grid(row=7, column=2, **pad)
-    ttk.Button(frm, text="Install", command=lambda: start("install")).grid(row=6, column=2, **pad)
+        image_var.set(f"Image: {p.name} (checked)")
+        log(f"Image: {p.name}, {len(img):,} bytes, {n} packs, checked")
+        return True
+    button(12, "Choose…", choose_image)
 
-    sep(8)
-    ttk.Label(frm, text="Stock firmware: the way back, and Restore stock", font=("", 11, "bold")).grid(row=9, column=0, columnspan=2, sticky="w", **pad)
-    ttk.Button(frm, text="Restore stock", command=lambda: start("restore")).grid(row=9, column=2, **pad)
-    stock_var = tk.StringVar(value="Stock image: none chosen (needed for a first install over stock, and to restore)")
-    ttk.Label(frm, textvariable=stock_var, wraplength=420).grid(row=10, column=0, columnspan=2, sticky="w", **pad)
+    sep(13)
+    heading(14, "Stock firmware (way back)")
+    button(14, "Restore stock", lambda: start("restore"))
+    stock_var = tk.StringVar(value="Image: none (needed to install over stock, and to restore)")
+    line(15, stock_var)
 
     def set_stock(p, quiet=False):
         try:
@@ -608,36 +894,38 @@ def run_gui(smoke_ms=0):
                 messagebox.showerror("Not a stock image", str(e))
             return
         state["stock"] = img
-        stock_var.set(f"Stock image: {p.name}: {what}")
+        stock_var.set(f"Image: {p.name} ({what})")
 
     def choose_stock():
-        f = filedialog.askopenfilename(title="OWON stock firmware (e.g. XDM1041_OS_V4.9.1_20260111.bin)",
+        f = filedialog.askopenfilename(title="OWON stock firmware (V4.9.1 .bin)",
                                        filetypes=[("Firmware", "*.bin"), ("All files", "*")])
         if f:
             set_stock(Path(f))
-    ttk.Button(frm, text="Choose…", command=choose_stock).grid(row=10, column=2, **pad)
+    button(15, "Choose…", choose_stock)
 
-    sep(11)
-    ttk.Label(frm, text="3. OpenOWON Link flash (optional)", font=("", 11, "bold")).grid(row=12, column=0, columnspan=2, sticky="w", **pad)
-    ttk.Button(frm, text="Flash Link…", command=lambda: start("flash_link")).grid(row=12, column=2, **pad)
-    link_img = bundled_link()
-    link_var = tk.StringVar(value=(
-        "A hardware mod: the OpenOWON Link is an ESP32-C3 board you fit in place of the "
-        "meter's USB board, so the meter is on your Wi-Fi (docs/link.md). Skip this if you "
-        "haven't built one.\n\n"
-        "Flash Link writes the Link's whole firmware over its own USB port: for a new Link, or "
-        "one that won't start. It erases the Link's Wi-Fi settings. To update a Link that "
-        "works, use its page instead (⚙ → Firmware): that keeps Wi-Fi.\n\n"
-        + (f"Carries {link_img.name}." if link_img else "This installer carries no Link firmware.")))
-    ttk.Label(frm, textvariable=link_var, wraplength=440, justify="left").grid(row=13, column=0, columnspan=3, sticky="w", **pad)
+    sep(16)
+    heading(17, "OpenOWON Link (optional)")
+    button(17, "Flash Link…", lambda: start("flash_link"))
+    link_var = tk.StringVar()
+
+    def show_link(downloaded=False):
+        li = state["link_img"]
+        link_var.set(
+            "Only for the OpenOWON Link mod (docs/link.md).\n"
+            "For a new Link, or one that won't start. Erases its Wi-Fi settings.\n"
+            "To update a working Link, use its page (⚙ → Firmware).\n"
+            + (f"Image: {li.name} (downloaded, checked)" if li and downloaded else
+               f"Image: {li.name}" if li else "Image: none in this installer"))
+    show_link()
+    line(18, link_var)
 
     attn_var = tk.StringVar()
-    ttk.Label(frm, textvariable=attn_var, font=("", 14, "bold"), foreground="#b45309").grid(row=14, column=0, columnspan=3, sticky="w", **pad)
+    ttk.Label(frm, textvariable=attn_var, font=("", 14, "bold"), foreground="#b45309").grid(row=19, column=0, columnspan=3, sticky="w", **pad)
     bar = ttk.Progressbar(frm, maximum=1, value=0)
-    bar.grid(row=15, column=0, columnspan=3, sticky="ew", **pad)
-    logbox = tk.Text(frm, height=10, state="disabled", wrap="word")
-    logbox.grid(row=16, column=0, columnspan=3, sticky="nsew", **pad)
-    frm.rowconfigure(16, weight=1)
+    bar.grid(row=20, column=0, columnspan=3, sticky="ew", **pad)
+    logbox = tk.Text(frm, height=8, state="disabled", wrap="word")
+    logbox.grid(row=21, column=0, columnspan=3, sticky="nsew", **pad)
+    frm.rowconfigure(21, weight=1)
 
     def log(text):
         logbox.configure(state="normal")
@@ -648,14 +936,16 @@ def run_gui(smoke_ms=0):
     def confirm(what, action):
         state["busy"] = True                   # the other buttons wait for the prompt
         try:
-            return ask_confirm(root, f"{what}\n\nThe bootloader erases the meter's application "
-                               "first: OpenOWON's settings, recordings and saved readings go with it. "
-                               "Calibration is never written.", action)
+            return ask_confirm(root, erase_warning(what), action)
         finally:
             state["busy"] = False
 
     def start(job):
         if state["busy"]:
+            return
+        if job == "download":                         # no port: the files only
+            state["busy"] = True
+            threading.Thread(target=download_work, args=(state["release"],), daemon=True).start()
             return
         if job == "live" and state["live"]:          # the button says Stop live view
             srv, state["live"] = state["live"], None
@@ -678,30 +968,22 @@ def run_gui(smoke_ms=0):
                     "way_back": state["stock"]}
         elif job == "restore":
             if state["stock"] is None:
-                messagebox.showinfo("Stock image", "Choose the stock image first "
-                                    "(XDM1041_OS_V4.9.1_20260111.bin; docs/install.md says where to get it).")
+                messagebox.showinfo("Stock image", "Choose OWON's stock image first "
+                                    "(V4.9.1; docs/install.md says where to get it).")
                 return
-            if not confirm("Put OWON's stock firmware back on the meter?", "Put stock back"):
+            if not confirm("Put OWON's stock firmware back?", "Put stock back"):
                 return
             args = {"img": state["stock"], "restore": True}
         elif job == "flash_link":
+            link_img = state["link_img"]
             if link_img is None:
                 messagebox.showinfo("Link firmware", "This installer carries no Link image.")
                 return
             if port_vid(device) != ESPRESSIF_VID:
-                messagebox.showinfo("Port", "Choose the Link's own USB port: it is listed as "
-                                    "\"(meter, OpenOWON Link)\". The meter itself is never flashed here.")
+                messagebox.showinfo("Port", "Choose the Link's port, listed as "
+                                    "\"(meter, OpenOWON Link)\". The meter is never flashed here.")
                 return
-            if not ask_confirm(root, f"Write {link_img.name} to the Link's ESP32-C3 on {device}?\n\n"
-                               "• It replaces the Link's whole firmware and erases its Wi-Fi settings. "
-                               "Afterwards you set Wi-Fi up again from the meter (Utility → WI-FI SETUP); "
-                               "this window says how.\n"
-                               "• The meter is not touched, and keeps running.\n"
-                               "• Close any other program using this port first (another installer "
-                               "window, a serial monitor, the live view elsewhere): two at once corrupt "
-                               "the transfer.\n\n"
-                               "Only updating? The page's ⚙ → Firmware keeps the Wi-Fi settings.",
-                               "Flash Link"):
+            if not ask_confirm(root, flash_link_question(link_img.name, device), "Flash Link"):
                 return
             args = {"img": link_img}
         elif job == "live" and port_vid(device) == ESPRESSIF_VID:
@@ -718,6 +1000,15 @@ def run_gui(smoke_ms=0):
             threading.Thread(target=live_work, args=(device,), daemon=True).start()
             return
         threading.Thread(target=work, args=(job, device, args), daemon=True).start()
+
+    def download_work(m):
+        try:
+            got = download_release(m, release, cache_dir(), say=lambda t: post("log", t))
+            post("downloaded", m["version"], got)
+        except UpdateError as e:
+            post("error", "download", str(e))
+        except Exception as e:                            # noqa: BLE001
+            post("error", "download", f"{type(e).__name__}: {e}")
 
     def live_work(device):
         try:
@@ -737,8 +1028,8 @@ def run_gui(smoke_ms=0):
             freed = srv.stop()
             post("live_stopped", True, freed)     # True: this job carries on
             if not freed:                          # never two owners of the port
-                post("error", job, "the live view is still letting go of the meter's "
-                                   "port: wait a few seconds and try again")
+                post("error", job, "the live view still holds the port: "
+                                   "wait a few seconds and try again")
                 return
         if job == "flash_link":                    # esptool opens the port itself
             try:
@@ -761,7 +1052,7 @@ def run_gui(smoke_ms=0):
                                 attention=lambda t: post("attention", t))
                 if job == "identify":
                     kind, idn = ins.identify()
-                    post("meter", describe_meter(kind, idn))
+                    post("meter", describe_meter(kind, idn), meter_version(idn))
                 elif job == "backup":
                     ins.backup(state["backup_dir"])
                     post("backup")
@@ -787,6 +1078,27 @@ def run_gui(smoke_ms=0):
                     bar.configure(maximum=n, value=i)
                 elif kind == "meter":
                     meter_var.set(f"Meter: {args[0]}")
+                    state["meter_ver"] = args[1]
+                    show_news()
+                elif kind == "release":
+                    state["release"], state["release_why"] = args
+                    state["checker"] = None
+                    check_btn.state(["!disabled"])
+                    if args[1]:
+                        log(f"Updates: {args[1]}")    # offline, or no manifest: one line
+                    show_news()
+                elif kind == "downloaded":
+                    version, got = args
+                    state["busy"] = False
+                    if "meter" in got and set_image(got["meter"]):
+                        mine["meter_image"] = version
+                    if "link-full" in got:
+                        state["link_img"] = got["link-full"]
+                        mine["link_image"] = version
+                        show_link(downloaded=True)
+                    show_news()
+                    log(f"Downloaded {version} to {short_path(cache_dir())}. "
+                        "Install and Flash Link will use it.")
                 elif kind == "backup":
                     show_backup()
                 elif kind == "live":
@@ -794,20 +1106,19 @@ def run_gui(smoke_ms=0):
                     state["live"], state["busy"] = srv, False
                     live_btn.configure(text="Stop live view")
                     meter_var.set("Meter: live view running")
-                    log(f"Live view: {url} (opened in your browser; Stop live view, or any "
-                        "other button, hands the port back)")
+                    log(f"Live view at {url}. Stop live view (or any other button) frees the port.")
                     webbrowser.open(url)
                 elif kind == "live_stopped":
                     another_job, freed = args
                     live_btn.configure(text="Live view")
                     if not another_job:
                         state["busy"] = False
-                    log("Live view stopped: the meter's port is free" if freed else
-                        "Live view is still closing the port; give it a few seconds")
+                    log("Live view stopped; the port is free." if freed else
+                        "Live view still closing the port: wait a few seconds.")
                 elif kind == "done":
                     state["busy"] = False
                     if args[0] in ("install", "restore"):
-                        messagebox.showinfo("Done", "Installed. The meter is starting the new firmware.")
+                        messagebox.showinfo("Done", "Installed. The meter is starting.")
                     elif args[0] == "flash_link":
                         messagebox.showinfo("Done", "The Link is flashed and restarting.")
                 elif kind == "error":
@@ -827,8 +1138,8 @@ def run_gui(smoke_ms=0):
             srv.stop()
             state["busy"] = False
         if state["busy"] and not messagebox.askyesno(
-                "Busy", "An operation is running. Quit anyway? (An interrupted install "
-                        "can be run again: the bootloader stays.)"):
+                "Busy", "Still working. Quit anyway? An interrupted install "
+                        "can be run again."):
             return
         root.destroy()
 
@@ -837,6 +1148,10 @@ def run_gui(smoke_ms=0):
     def callback_error(exc, val, tb):        # never fail silently (no console in the app)
         import traceback
         log("".join(traceback.format_exception(exc, val, tb)))
+        if smoke_ms:                          # no one to click a dialog: say it, and fail
+            state["crashed"] = f"{exc.__name__}: {val}"
+            print(f"Something went wrong: {state['crashed']}")
+            return
         messagebox.showerror("Something went wrong", f"{exc.__name__}: {val}\n\nDetails are in the log.")
     root.report_callback_exception = callback_error
     refresh()
@@ -847,10 +1162,16 @@ def run_gui(smoke_ms=0):
     repo_stock = ROOT / "firmware" / STOCK_NAME       # running from a clone: it's there
     if not FROZEN and repo_stock.exists():
         set_stock(repo_stock, quiet=True)
-    log("Back up first, then Install. For a first install over stock, and to restore "
-        "stock, choose OWON's stock image too.")
+    log("Back up first, then Install. Installing over stock, or restoring it, "
+        "needs OWON's stock image.")
+    if release != RELEASE_URL:
+        log(f"Updates from {release}")
     pump()
     if smoke_ms:
+        if probe:
+            root.after(smoke_ms // 4, lambda: probe(root))
+        if press_check:
+            root.after(smoke_ms // 2, check_btn.invoke)
         root.after(smoke_ms, root.destroy)
     root.mainloop()
     if smoke_ms:
@@ -871,7 +1192,7 @@ def run_gui(smoke_ms=0):
         except Exception as e:                # noqa: BLE001
             print(f"live view: FAILED {type(e).__name__}: {e}")
             sys.exit(3)                       # CI on Windows sees only the exit code
-        print(f"link image: {link_img.name if link_img else 'none'}")
+        print(f"link image: {state['link_img'].name if state['link_img'] else 'none'}")
         try:
             import esptool
             print(f"esptool: {esptool.__version__}")
@@ -879,8 +1200,26 @@ def run_gui(smoke_ms=0):
             print(f"esptool: MISSING {type(e).__name__}: {e}")
             if FROZEN:
                 sys.exit(4)                   # the packaged app must carry it
+        try:
+            import certifi
+            print(f"certificates: certifi {certifi.__version__}")
+        except ImportError:
+            print("certificates: the system's")
+            if FROZEN:
+                sys.exit(5)                   # the packaged app must carry them
+        if state["checker"]:
+            state["checker"].join(timeout=10)  # its result, whatever it is: offline passes
+        m, why = state.get("checked") or (None, "no answer in time" if press_check else "not asked")
+        if m:
+            text, offer, _ = release_news(m, **mine)
+            print(f"release check: {m['version']} at {release}: {' '.join(text.splitlines())}")
+        else:
+            print(f"release check: {why}")
+        if state.get("crashed"):
+            sys.exit(6)                       # an error in a callback: not ok
         print("installer window ok")
 
 
 if __name__ == "__main__":
-    run_gui(smoke_ms=3000 if "--smoke" in sys.argv[1:] else 0)
+    run_gui(smoke_ms=3000 if "--smoke" in sys.argv[1:] else 0,
+            release=release_url(sys.argv[1:], os.environ))

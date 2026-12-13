@@ -19,6 +19,7 @@ static const sr_def_t defs[] = {
     { "theme",           MI_THEME,        SR_ENUM,   0, APP_NTHEMES - 1, 1 },
     { "bargraph",        MI_BARGRAPH,     SR_BOOL,   0, 1, 1 },
     { "fixed_digits",    MI_DIGITS,       SR_BOOL,   0, 1, 1 },
+    { "hires",           MI_HIRES,        SR_BOOL,   0, 1, 1 },
     { "batt_gauge",      MI_BATT_GAUGE,   SR_ENUM,   0, APP_NGAUGE - 1, 1 },
     { "low_batt_off",    MI_LOWBATT_OFF,  SR_BOOL,   0, 1, 1 },
     { "speed",           MI_SPEED,        SR_ENUM,   0, 2, 1 },
@@ -51,6 +52,7 @@ static const sr_def_t defs[] = {
     { "serial",          MI_SERIAL,       SR_TEXT,   0, 0, 0 },
     { "cal",             MI_CAL,          SR_TEXT,   0, 0, 0 },
     { "battery",         MI_BATTERY,      SR_TEXT,   0, 0, 0 },
+    { "serial_show",     MI_SERIAL_SHOW,  SR_ENUM,   0, APP_NSERIAL - 1, 1 },   /* issue #19 */
 };
 #define NDEFS (int)(sizeof defs / sizeof defs[0])
 
@@ -73,9 +75,11 @@ int setreg_get(const app_t *a, const sr_def_t *d)
     case MI_THEME:        return a->theme_idx;
     case MI_BARGRAPH:     return a->bargraph;
     case MI_DIGITS:       return a->fixed_digits;
+    case MI_HIRES:        return a->hires;
     case MI_BATT_GAUGE:   return a->batt_gauge;
     case MI_SPEED:        return a->rate;
     case MI_F5_KEY:       return a->f5_key;
+    case MI_SERIAL_SHOW:  return a->serial_show;
     case MI_THRESHOLD:    return a->cont_threshold;
     case MI_DIODE_TH:     return a->diode_th_dv;
     case MI_TEMP_UNIT:    return (int)a->temp_unit;
@@ -127,9 +131,11 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     case MI_THEME:        a->theme_idx = v; break;
     case MI_BARGRAPH:     a->bargraph = v; break;
     case MI_DIGITS:       a->fixed_digits = v; break;
+    case MI_HIRES:        a->hires = v; break;
     case MI_BATT_GAUGE:   a->batt_gauge = (uint8_t)v; break;
     case MI_SPEED:        a->rate = (uint8_t)v; break;
     case MI_F5_KEY:       a->f5_key = (app_f5_t)v; break;
+    case MI_SERIAL_SHOW:  a->serial_show = (uint8_t)v; break;
     case MI_THRESHOLD:    a->cont_threshold = (uint16_t)v; break;
     case MI_DIODE_TH:     a->diode_th_dv = (uint8_t)v; break;
     case MI_TEMP_UNIT:    a->temp_unit = (meas_tunit_t)v; break;
@@ -176,6 +182,7 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
     case MI_BATT_GAUGE:   snprintf(o, cap, "%s", gauge[i]); break;
     case MI_SPEED:        snprintf(o, cap, "%s", speed[i]); break;
     case MI_F5_KEY:       snprintf(o, cap, "%s", f5[i]); break;
+    case MI_SERIAL_SHOW:  snprintf(o, cap, "%s", app_serial_show[i]); break;
     case MI_TEMP_UNIT:    snprintf(o, cap, "%s", tunit[i]); break;
     case MI_DBM_REF:      snprintf(o, cap, "%u \xCE\xA9", meas_dbm_rref[i]); break;
     case MI_BEEP_STYLE:   snprintf(o, cap, "%s", snd_style_name[i]); break;

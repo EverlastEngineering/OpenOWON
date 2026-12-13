@@ -6,7 +6,8 @@
 #   OpenOWON-Installer-<version>-linux.tar.gz   (one executable; x86-64)
 #
 # each with a .sha256. Each carries the Link page and bridge (the Live
-# view), and that release's OpenOWON .bin (checked
+# view), the release manifest reader and certifi (the update check, #42),
+# and that release's OpenOWON .bin (checked
 # against the release's SHA256SUMS). No OWON firmware is bundled: users
 # choose the stock image themselves.
 #
@@ -92,7 +93,7 @@ jobs:
 
       - name: Tools
         run: |
-          python -m pip install pyserial pyinstaller esptool
+          python -m pip install pyserial pyinstaller esptool certifi
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y xvfb; fi
 
       - name: The installer's tests, on this system
@@ -128,8 +129,10 @@ jobs:
           python -m PyInstaller $MODE --windowed --noconfirm --name "$NAME" \
             --hidden-import serial.tools.list_ports \
             --collect-all esptool \
+            --hidden-import certifi --collect-data certifi \
             --add-data "scripts/serial-update.py${SEP}scripts" \
             --add-data "scripts/serial-dump.py${SEP}scripts" \
+            --add-data "scripts/openowon_release.py${SEP}scripts" \
             --add-data "scripts/link-bridge.py${SEP}scripts" \
             --add-data "esp32/web/index.html${SEP}web" \
             --add-data "esp32/web/setup.html${SEP}web" \
@@ -153,6 +156,8 @@ jobs:
           echo "$OUT" | grep -q "live view: served the page"
           echo "$OUT" | grep -q "link image: OpenOWON-Link-"
           echo "$OUT" | grep -q "esptool: [0-9]"
+          echo "$OUT" | grep -q "certificates: certifi"
+          echo "$OUT" | grep -q "release check:"        # its result; offline is fine
 
       - name: It starts (Windows)
         if: runner.os == 'Windows'

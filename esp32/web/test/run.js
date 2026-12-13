@@ -47,6 +47,32 @@ eq(OO.fwKind(fw([0xe9, 3, 2, 0x2f], 'link-0.2.0')).kind, 'link-full', 'fwKind: L
 eq(OO.fwKind(fw([0x50, 0x4b, 3, 4], '')).kind, 'unknown', 'fwKind: a zip');
 eq(OO.fwKind(fw(meterHead, '', 32)).kind, 'unknown', 'fwKind: too short');
 
+/* the card for a chosen file: a line or two, warnings kept (#47: the owner
+ * found 0.2.2-rc4's cards "super verbose") */
+function card(k, st) { return OO.fwCard(k, 1288192, st || {}); }
+var cl = card({ kind: 'link', version: 'link-0.2.2-rc4' });
+eq(cl.what, 'Link firmware 0.2.2-rc4 · 1258 KB', 'card: Link, version and size');
+yes(cl.note.indexOf('other way') < 0 && cl.note.indexOf('Flash Link') < 0, 'card: Link, no alternatives (those are in link.md)');
+yes(cl.note.length < 90 && /Wi-Fi/.test(cl.note) && /minute/.test(cl.note), 'card: Link, short, Wi-Fi kept, about a minute: ' + cl.note);
+eq(cl.act, 'ota', 'card: Link offers the update');
+var co = card({ kind: 'openowon', version: '0.2.2' }, { wayback: true, ours: true });
+yes(/settings, recordings and saved readings/.test(co.note) && /[Cc]alibration/.test(co.note), 'card: meter install warns: ' + co.note);
+yes(!/off and on/.test(co.note) && !co.wire && co.act === 'install', 'card: OpenOWON running, no power switching');
+var cs = card({ kind: 'openowon', version: '0.2.2' }, { wayback: true, ours: false });
+yes(/off and on/.test(cs.note) && cs.wire && cs.act === 'install', 'card: from stock, off and on, the reset-wire box');
+var cw = card({ kind: 'openowon', version: '0.2.2' }, { wayback: false });
+yes(/way back/.test(cw.note) && /V4\.9\.1/.test(cw.note) && cw.act === 'wayback', 'card: the way back first: ' + cw.note);
+var cr = card({ kind: 'stock' }, { wayback: true });
+yes(/replaces OpenOWON/.test(cr.note) && cr.act === 'restore', 'card: putting stock back replaces OpenOWON: ' + cr.note);
+var ck2 = card({ kind: 'stock' }, { wayback: false });
+yes(/way back/.test(ck2.note) && ck2.act === 'keep', 'card: stock kept as the way back');
+var cf = card({ kind: 'link-full' }), cu = card({ kind: 'unknown' });
+yes(cf.bad && !cf.act && /c3-update/.test(cf.note), 'card: full image, refused, names the update file');
+yes(cu.bad && !cu.act, 'card: unknown, refused');
+[cl, co, cs, cw, cr, ck2, cf, cu].forEach(function (c) {
+  yes(c.note.length <= 130 && c.note.indexOf('\n') < 0, 'card: a line or two (' + c.note.length + '): ' + c.note);
+});
+
 /* the 2nd reading: only what the meter pairs (app_dual_on_fn), and its text */
 eq(OO.dualChoices('VOLT'), ['NONE', 'AC'], 'dual: DC volts offers AC');
 eq(OO.dualChoices('VOLT AC'), ['NONE', 'DC', 'FREQ'], 'dual: AC volts offers DC and Hz');
@@ -152,6 +178,11 @@ eq(OO.clockAction({ act: 'set', diff: -41 }), { sync: true, toast: 'Meter clock 
 eq(OO.clockAction({ act: 'ask', diff: -3600 }), { sync: false, toast: '', ask: 'The meter\'s clock is 1 h 0 min behind this device.' }, 'action: ask');
 eq(OO.clockAction({ act: 'none', diff: 1 }), { sync: false, toast: '', ask: '' }, 'action: none');
 eq(OO.clockAction({ act: 'error', diff: 0 }), { sync: false, toast: '', ask: '' }, 'action: error');
+/* the clock row after a sync: the read-back in the meter's list format (#37) */
+eq(OO.clockText('2026,12,10', '9,5,7'), '2026-12-10 09:05', 'clock row: padded like the meter');
+eq(OO.clockText('0,0,0', '0,0,0'), 'NOT SET', 'clock row: unset');
+eq(OO.clockText(null, '9,5,7'), null, 'clock row: no reply, leave the row');
+eq(OO.clockText('2026,12,10', 'x'), null, 'clock row: bad reply, leave the row');
 
 /* node names: the same rules as esp32/lib/wsetup */
 ['bench-meter', 'a', 'openowon-a3f2', 'abcdefghijklmnopqrstuvwx'].forEach(function (n) { yes(OO.nodeNameOk(n), 'name ok: ' + n); });
@@ -165,6 +196,109 @@ var desk = { wifi: false, install: false };
 yes(!OO.needsMet('wifi', desk) && !OO.needsMet('install', desk), 'desktop: Wi-Fi and installs hide');
 yes(OO.needsMet('!install', desk), 'desktop: its note shows');
 yes(OO.needsMet('wifi', { wifi: true }), 'a cap that is there');
+
+/* the Link's NTP zone from this device (issue #20): synthetic zones, as
+ * off(ms) = minutes east; the strings are checked by test_link_ntp too */
+var U = function (y, mo, d, h) { return Date.UTC(y, mo - 1, d, h || 0); };
+var between = function (a, b, inside, outside) { return function (ms) { return ms >= a && ms < b ? inside : outside; }; };
+eq(OO.posixTZ(2026, between(U(2026, 3, 8, 7), U(2026, 11, 1, 6), -240, -300), 0), '<-05>5<-04>,M3.2.0,M11.1.0', 'zone: US Eastern');
+eq(OO.posixTZ(2026, between(U(2026, 3, 29, 1), U(2026, 10, 25, 1), 120, 60), 0), '<+01>-1<+02>,M3.5.0,M10.5.0/3', 'zone: central Europe');
+eq(OO.posixTZ(2026, between(U(2026, 4, 4, 16), U(2026, 10, 3, 16), 600, 660), 0), '<+10>-10<+11>,M10.1.0,M4.1.0/3', 'zone: Sydney (summer at new year)');
+eq(OO.posixTZ(2026, between(U(2026, 3, 8, 5) + 30 * 60e3, U(2026, 11, 1, 4) + 30 * 60e3, -150, -210), 0), '<-0330>3:30<-0230>,M3.2.0,M11.1.0', 'zone: Newfoundland (half-hour change)');
+eq(OO.posixTZ(2026, function () { return 330; }, 0), '<+0530>-5:30', 'zone: India, no daylight saving');
+eq(OO.posixTZ(2026, function () { return 0; }, 0), '<+00>0', 'zone: UTC');
+var odd = function (ms) { return ms < U(2026, 3, 1) || (ms >= U(2026, 4, 1) && ms < U(2026, 5, 1)) ? 60 : 0; };
+eq(OO.posixTZ(2026, odd, U(2026, 6, 1)), '<+00>0', 'zone changing other than twice a year: its offset now');
+/* the NTP group's status line */
+yes(/^Off/.test(OO.ntpText({ on: false })), 'ntp: off');
+yes(/network/.test(OO.ntpText({ on: true, running: false, sync_s: -1, set_s: -1 })), 'ntp: no network');
+yes(/pool\.ntp\.org/.test(OO.ntpText({ on: true, running: true, server: 'pool.ntp.org', sync_s: -1, set_s: -1 })), 'ntp: waiting for the server');
+eq(OO.ntpText({ on: true, running: true, server: 'x', sync_s: 120, set_s: 30, time: '2026-12-10 14:03:22' }),
+   'Synced 2 min ago; meter set 30 s ago. Time in this zone: 2026-12-10 14:03:22', 'ntp: synced and set');
+yes(/OpenOWON/.test(OO.ntpText({ on: true, running: true, server: 'x', sync_s: 5, set_s: -1, time: 't' })), 'ntp: synced, meter not set');
+
+/* the zone by place (issue #35): each entry is what "This device's" works
+ * out in that place (OO.posixTZ, with this Mac's own zone data via Intl),
+ * so a device there finds it; test_link_ntp checks the strings in libc */
+var places = ['Pacific/Honolulu', 'America/Los_Angeles', 'America/Phoenix', 'America/Denver', 'America/Chicago', 'America/New_York',
+              'America/Sao_Paulo', 'Etc/UTC', 'Europe/London', 'Europe/Paris', 'Europe/Athens', 'Europe/Moscow', 'Asia/Dubai',
+              'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Australia/Sydney', 'Pacific/Auckland'];
+eq(OO.TZ.length, places.length, 'zones: one place each');
+places.forEach(function (z, i) {
+  var f = new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'longOffset' }), memo = {};
+  var off = function (ms) {   /* "…, GMT+05:30" -> 330 */
+    if (memo[ms] == null) { var m = /GMT([-+])(\d\d):(\d\d)/.exec(f.format(new Date(ms))); memo[ms] = m ? (m[1] === '-' ? -1 : 1) * (m[2] * 60 + +m[3]) : 0; }
+    return memo[ms];
+  };
+  var p = OO.posixTZ(2026, off, U(2026, 6, 1));
+  eq(OO.TZ[i] && OO.TZ[i][1], p, 'zones: ' + z + ' as this device works it out');
+  eq(OO.tzFind(p), i, 'zones: ' + z + ' -> its entry');
+  eq(OO.posixTZ(2027, off, U(2027, 6, 1)), p, 'zones: ' + z + ' the same next year');
+});
+eq(OO.tzFind(' <+0530>-5:30 '), 13, 'zones: a stored string, spaces and all');
+eq(OO.tzFind('UTC'), 7, 'zones: UTC as typed');
+eq(OO.tzFind('utc0'), 7, 'zones: UTC0');
+eq(OO.tzFind('UTC+1'), -1, 'zones: an offset is Other');
+eq(OO.TZ[OO.tzFind('<-05>5<-04>,M3.2.0,M11.1.0')][0], 'US & Canada Eastern (New York, Toronto)', 'zones: Toronto is named (0.2.2-rc2 R10)');
+eq(OO.tzFind('CET-1CEST,M3.5.0,M10.5.0/3'), -1, 'zones: a POSIX string of another form is Other');
+eq(OO.tzFind(''), -1, 'zones: nothing stored');
+eq(OO.tzText('<-05>5<-04>,M3.2.0,M11.1.0'), 'UTC−5, daylight saving', 'zone in words: US Eastern');
+eq(OO.tzText('<+0530>-5:30'), 'UTC+5:30', 'zone in words: India');
+eq(OO.tzText('<-0330>3:30<-0230>,M3.2.0,M11.1.0'), 'UTC−3:30, daylight saving', 'zone in words: Newfoundland');
+eq(OO.tzText('<+00>0'), 'UTC', 'zone in words: UTC');
+eq(OO.tzText('<+00>0<+01>,M3.5.0/1,M10.5.0'), 'UTC, daylight saving', 'zone in words: UK');
+
+/* new releases (issue #40): the banner, the notes link, the ⚙ line */
+var rel = function (o) { var r = { net: true, clock: true, checking: false, pending: false, checked_s: 60, error: '', latest: '0.2.3', notes: 'https://github.com/halucinatedhex/OpenOWON/releases/tag/v0.2.3', newer: { link: false, meter: false } }; for (var k in o) r[k] = o[k]; return r; };
+eq(OO.releaseBanner(rel({ newer: { link: true, meter: true } })), 'OpenOWON 0.2.3 is available: Link and meter', 'release: both newer');
+eq(OO.releaseBanner(rel({ newer: { link: true, meter: false } })), 'OpenOWON 0.2.3 is available: Link', 'release: the Link');
+eq(OO.releaseBanner(rel({ newer: { link: false, meter: true } })), 'OpenOWON 0.2.3 is available: meter', 'release: the meter');
+eq(OO.releaseBanner(rel({})), '', 'release: nothing newer, no banner');
+eq(OO.releaseBanner({}), '', 'release: no answer yet');
+eq(OO.releaseNotes(rel({})), 'https://github.com/halucinatedhex/OpenOWON/releases/tag/v0.2.3', 'release: notes link');
+eq(OO.releaseNotes(rel({ notes: 'javascript:alert(1)' })), '', 'release: no script links');
+eq(OO.releaseNotes(rel({ notes: 'https://x/"onmouseover="a' })), '', 'release: no quotes');
+eq(OO.releaseText(rel({})), 'Checked 60 s ago: up to date (latest 0.2.3).', 'release: up to date');
+eq(OO.releaseText(rel({ checked_s: 7200, newer: { link: true, meter: true } })), 'Checked 2 h ago: OpenOWON 0.2.3 is available: Link and meter.', 'release: newer');
+yes(/failed: no manifest there/.test(OO.releaseText(rel({ error: 'no manifest there (404)' }))), 'release: a failure in words');
+eq(OO.releaseText(rel({ checked_s: -1, latest: '' })), 'Not checked yet.', 'release: nothing until Check now (issue #51)');
+eq(OO.releaseText(rel({ checked_s: -1, latest: '', net: false })), 'Not checked yet.', 'release: no network, no request: nothing to wait for');
+eq(OO.releaseText(rel({ checked_s: -1, latest: '', pending: true, clock: false })), 'Setting the Link\'s clock…', 'release: Check now waits for the clock');
+eq(OO.releaseText(rel({ pending: true, clock: false })), 'Setting the Link\'s clock…', 'release: and again after a result');
+eq(OO.releaseText(rel({ checked_s: -1, latest: '', pending: true })), 'Checking…', 'release: asked, with a clock');
+yes(/failed: couldn't set the Link's clock/.test(OO.releaseText(rel({ error: 'couldn\'t set the Link\'s clock by NTP, which HTTPS needs' }))), 'release: no clock in time, in words');
+eq(OO.releaseText(rel({ checking: true })), 'Checking…', 'release: checking');
+
+/* one-click updates (issue #41): the Link first, the meter only while it
+ * runs OpenOWON; the job's progress and errors in words; the meter's warning */
+eq(OO.releaseNext(rel({ newer: { link: true, meter: true } }), 'ours'), 'link', 'next: both newer, the Link first');
+eq(OO.releaseNext(rel({ newer: { link: false, meter: true } }), 'ours'), 'meter', 'next: then the meter');
+eq(OO.releaseNext(rel({ newer: { link: false, meter: true } }), 'stock'), '', 'next: not on stock');
+eq(OO.releaseNext(rel({ newer: { link: false, meter: true } }), 'none'), '', 'next: not with the meter off');
+eq(OO.releaseNext(rel({})), '', 'next: nothing newer');
+eq(OO.releaseAction(rel({ newer: { link: true, meter: true } }), 'ours'), 'Update the Link to 0.2.3', 'action: the Link');
+eq(OO.releaseAction(rel({ newer: { link: false, meter: true } }), 'ours'), 'Update the meter to 0.2.3', 'action: the meter');
+var job = function (o) { var j = { part: 'link', state: 'fetching', version: '0.2.3', got: 0, size: 1048576, error: '' }; for (var k in o) j[k] = o[k]; return j; };
+eq(OO.releaseJobText(job({ got: 524288 })), 'Downloading the Link firmware 0.2.3: 50% (512 of 1024 KB)', 'job: progress');
+eq(OO.releaseJobPct(job({ got: 524288 })), 50, 'job: percent');
+eq(OO.releaseJobPct(job({ state: 'restarting', got: 1048576 })), 100, 'job: done is 100%');
+yes(/restarting/.test(OO.releaseJobText(job({ state: 'restarting' }))), 'job: the Link restarts');
+yes(/meter firmware 0\.2\.3.*install/i.test(OO.releaseJobText(job({ part: 'meter', state: 'installing' }))), 'job: the meter installs');
+eq(OO.releaseJobText(job({ part: 'meter', state: 'failed', error: 'the file\'s SHA-256 doesn\'t match the release\'s: not used' })),
+   'The meter update failed: the file\'s SHA-256 doesn\'t match the release\'s: not used.', 'job: a failure in words');
+eq(OO.releaseJobText(job({ state: 'idle' })), '', 'job: idle says nothing');
+eq(OO.releaseJobText(undefined), '', 'job: none (an older Link)');
+yes(OO.releaseJobActive(job({})) && OO.releaseJobActive(job({ state: 'restarting' })) && !OO.releaseJobActive(job({ state: 'failed' })) && !OO.releaseJobActive(undefined), 'job: active while fetching or restarting');
+var warn = OO.meterUpdateWarning('0.2.3');
+yes(/0\.2\.3/.test(warn), 'warning: the version');
+yes(/erase/i.test(warn) && /settings/.test(warn) && /saved readings/.test(warn), 'warning: settings and saved readings are erased');
+yes(/stay on|keep the meter on|switched on/i.test(warn), 'warning: the meter must stay on');
+yes(/calibration/i.test(warn), 'warning: calibration is kept');
+
+/* the Link's row (GET /api/status): the backlog said only when it's off (issue #49) */
+eq(OO.linkLine({ fw: 'link-0.2.2', node: 'meter', backlog: 700 }), 'link-0.2.2 · meter.local', 'link line: a backlog');
+eq(OO.linkLine({ fw: 'link-0.2.1', node: 'meter' }), 'link-0.2.1 · meter.local', 'link line: an older Link says nothing');
+yes(/meter\.local · .*readings? .*not kept/i.test(OO.linkLine({ fw: 'link-0.2.2', node: 'meter', backlog: 0 })), 'link line: the backlog is off');
 
 if (fails.length) throw new Error(fails.length + ' of ' + count + ' failed:\n' + fails.join('\n'));
 'ok ' + count;

@@ -6,6 +6,7 @@ import importlib.util
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -141,7 +142,8 @@ class Backup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = installer(StockMeter(c), c).backup(Path(d))
             self.assertEqual((out / "factory.bin").stat().st_size, sd.RECORD)
-            self.assertIn("implausible coef slots: 0", (out / "report.txt").read_text())
+            self.assertIn("calibration check: all 35 gain slots plausible",
+                          (out / "report.txt").read_text())
             self.assertEqual(oi.find_backup(Path(d)), out)
 
     def test_stock_meter_gets_only_the_read_only_commands(self):
@@ -266,7 +268,7 @@ class Images(unittest.TestCase):
     def test_another_stock_image_is_accepted_but_named_unknown(self):
         """As serial-update.py --restore: any image that passes the checks
         (an owner may have OWON's own file), said plainly not to be V4.9.1."""
-        self.assertIn("not the V4.9.1", oi.check_stock(image(size=170000)))
+        self.assertIn("not the tested V4.9.1", oi.check_stock(image(size=170000)))
 
     def test_not_firmware_is_no_stock_image(self):
         with self.assertRaises(su.UpdateError):
@@ -316,9 +318,18 @@ class PortList(unittest.TestCase):
         self.assertEqual(oi.choose_port([], None), -1)
 
 
+def free_tk():
+    """Collect finished windows here, on the main thread. Left to the
+    garbage collector, a closed Tk root can be freed on a test's HTTP thread,
+    which stalls it into a timeout (a flaky ReleaseCheck/CheckOnRequest)."""
+    import gc
+    gc.collect()
+
+
 def tk_root():
     """A Tk root to test dialogs on, or None (no display, or a Tk the app
     refuses: Apple's 8.5)."""
+    free_tk()
     try:
         import tkinter as tk
         if oi.tk_problem(sys.platform, tk.TkVersion):
@@ -339,6 +350,7 @@ class Dialogs(unittest.TestCase):
 
     def tearDown(self):
         self.root.destroy()
+        free_tk()
 
     def answer(self, press, key=None):
         def act():
@@ -539,7 +551,7 @@ class FlashLink(unittest.TestCase):
 
     def test_says_wifi_settings_are_erased(self):
         oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=self.run_ok)
-        self.assertIn("Wi-Fi settings are erased", " ".join(self.said))
+        self.assertIn("Wi-Fi settings erased", " ".join(self.said))
 
     def test_says_how_to_set_up_wifi_again(self):     # the owner was left guessing (2026-12-06)
         oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=self.run_ok)
@@ -590,6 +602,557 @@ class PortErrors(unittest.TestCase):
             self.assertIsNone(oi.bundled_openowon(Path(d)))
             (Path(d) / "OpenOWON-0.1.2-xdm1241.bin").write_bytes(image())
             self.assertEqual(oi.bundled_openowon(Path(d)).name, "OpenOWON-0.1.2-xdm1241.bin")
+
+
+# ---- updates: the release manifest (issue #42) --------------------------------
+
+rel = oi.rel
+
+
+class Served:
+    """A folder on a local web server (127.0.0.1 only, never the internet).
+    /latest/<file> redirects to /<file>, as GitHub's latest/download does."""
+    def __init__(self):
+        import functools
+        import http.server
+        import threading
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/latest/"):
+                    self.send_response(302)
+                    self.send_header("Location", self.path[len("/latest"):])
+                    self.end_headers()
+                    return
+                super().do_GET()
+        self.httpd = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(Handler, directory=str(self.dir)))
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}/"
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.tmp.cleanup()
+
+    def publish(self, version="9.9.9", files=None, **extra):
+        """Write the release's files and its manifest; return the manifest URL."""
+        import json
+        if files is None:
+            files = {"meter": (f"OpenOWON-{version}-xdm1241.bin", image()),
+                     "link-full": (f"OpenOWON-Link-{version}-c3-full.bin", b"\xe9" + bytes(4095))}
+        table = {}
+        for key, (name, data) in files.items():
+            if "/" not in name and name not in (".", ".."):
+                (self.dir / name).write_bytes(data)
+            table[key] = {"name": name, "size": len(data),
+                          "sha256": hashlib.sha256(data).hexdigest()}
+        m = dict({"format": 1, "version": version, "tag": f"v{version}",
+                  "date": "2026-12-12", "files": table}, **extra)
+        (self.dir / "openowon-release.json").write_text(json.dumps(m))
+        return self.base + "openowon-release.json"
+
+
+def closed_port_url():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()                                   # nothing listens there now
+    return f"http://127.0.0.1:{port}/openowon-release.json"
+
+
+class Versions(unittest.TestCase):
+    """The shared comparator (#39's module; a stand-in until it merges)."""
+    def test_order(self):
+        self.assertTrue(rel.newer("0.2.3", "0.2.1"))
+        self.assertTrue(rel.newer("0.10.0", "0.9.9"))
+        self.assertTrue(rel.newer("0.2.2", "0.2.2-rc3"))
+        self.assertTrue(rel.newer("0.2.2-rc10", "0.2.2-rc9"))
+        self.assertFalse(rel.newer("0.2.1", "0.2.1"))
+        self.assertFalse(rel.newer("0.2.1", "0.2.3"))
+
+    def test_prefixes(self):
+        self.assertEqual(rel.parse_version("OpenOWON-0.2.1"), rel.parse_version("0.2.1"))
+        self.assertEqual(rel.parse_version("link-0.2.1"), rel.parse_version("v0.2.1"))
+
+    def test_unparsable_is_never_older(self):
+        self.assertIsNone(rel.parse_version("XDM1241-OPEN"))
+        self.assertFalse(rel.newer("0.2.3", "garbage"))
+        self.assertFalse(rel.newer("garbage", "0.2.1"))
+
+    def test_version_in(self):
+        self.assertEqual(oi.version_in("OpenOWON-0.2.1-xdm1241.bin"), "0.2.1")
+        self.assertEqual(oi.version_in("OpenOWON-Link-0.2.2-rc1-c3-full.bin"), "0.2.2-rc1")
+        self.assertIsNone(oi.version_in("firmware.bin"))
+
+    def test_meter_version_from_idn(self):
+        self.assertEqual(oi.meter_version("OWON,XDM1241,0,OpenOWON-0.2.1"), "0.2.1")
+        self.assertIsNone(oi.meter_version("OWON,XDM1241,2400000,V4.3.0"))
+        self.assertIsNone(oi.meter_version(""))
+
+    def test_installer_version_from_a_clone(self):
+        """From source: the firmware version in lib/app/app.h."""
+        v = oi.installer_version(root=HERE.parent, frozen=False)
+        self.assertIsNotNone(rel.parse_version(v), v)
+
+    def test_installer_version_when_packaged(self):
+        """Packaged: the release image it was built with."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "OpenOWON-0.2.1-xdm1241.bin").write_bytes(image())
+            self.assertEqual(oi.installer_version(root=d, frozen=True), "0.2.1")
+            self.assertIsNone(oi.installer_version(root=Path(d) / "none", frozen=True))
+
+
+class ReleaseUrl(unittest.TestCase):
+    def test_default_is_https_latest(self):
+        self.assertEqual(oi.release_url([], {}), oi.RELEASE_URL)
+        self.assertTrue(oi.RELEASE_URL.startswith(
+            "https://github.com/halucinatedhex/OpenOWON/releases/latest/download/"))
+
+    def test_override(self):
+        u = "http://192.168.1.5:8000/openowon-release.json"
+        self.assertEqual(oi.release_url(["--release-url", u], {}), u)
+        self.assertEqual(oi.release_url([f"--release-url={u}"], {}), u)
+        self.assertEqual(oi.release_url([], {"OPENOWON_RELEASE_URL": u}), u)
+        self.assertEqual(oi.release_url(["--smoke", "--release-url", u],
+                                        {"OPENOWON_RELEASE_URL": "http://x/"}), u)
+
+    def test_file_urls(self):
+        m = {"tag": "v0.2.3"}
+        self.assertEqual(oi.file_url(oi.RELEASE_URL, m, "OpenOWON-0.2.3-xdm1241.bin"),
+                         "https://github.com/halucinatedhex/OpenOWON/releases/download/"
+                         "v0.2.3/OpenOWON-0.2.3-xdm1241.bin")
+        self.assertEqual(oi.file_url("http://h:8000/rc/openowon-release.json", m, "a.bin"),
+                         "http://h:8000/rc/a.bin")
+
+    def test_unsafe_tag_builds_no_url(self):
+        with self.assertRaises(su.UpdateError):
+            oi.file_url(oi.RELEASE_URL, {"tag": "../../evil"}, "a.bin")
+
+    def test_cache_dir_per_user(self):
+        h = Path("/home/u")
+        self.assertEqual(oi.cache_dir("linux", {}, h), h / ".cache" / "openowon")
+        self.assertEqual(oi.cache_dir("linux", {"XDG_CACHE_HOME": "/c"}, h), Path("/c/openowon"))
+        self.assertEqual(oi.cache_dir("darwin", {}, h), h / "Library" / "Caches" / "OpenOWON")
+        self.assertEqual(oi.cache_dir("win32", {"LOCALAPPDATA": "C:/L"}, h),
+                         Path("C:/L") / "OpenOWON" / "Cache")
+
+
+class ReleaseCheck(unittest.TestCase):
+    def setUp(self):
+        self.srv = Served()
+
+    def tearDown(self):
+        self.srv.close()
+
+    def test_newer_release_is_offered(self):
+        url = self.srv.publish("9.9.9")
+        m, why = oi.check_release(url)
+        self.assertIsNotNone(m, why)
+        text, offer, newer_installer = oi.release_news(
+            m, installer="0.2.1", meter_image="0.2.1", link_image="0.2.1", meter="0.2.1")
+        self.assertTrue(offer)
+        self.assertTrue(newer_installer)
+        self.assertEqual(text.splitlines(), ["OpenOWON 9.9.9 is available; this app has 0.2.1.",
+                                             "Your meter runs 0.2.1.",
+                                             "A newer installer is available."])
+
+    def test_an_older_meter_is_told_when_the_app_is_current(self):
+        m, _ = oi.check_release(self.srv.publish("0.2.3"))
+        text, offer, _ = oi.release_news(m, installer="0.2.3", link_image="0.2.3", meter="0.2.1")
+        self.assertFalse(offer)
+        self.assertIn("Your meter runs 0.2.1; 0.2.3 is available.", text)
+
+    def test_images_at_different_versions_are_named(self):
+        m, _ = oi.check_release(self.srv.publish("0.2.3"))
+        text, _, _ = oi.release_news(m, installer="0.2.3", meter_image="0.2.3", link_image="0.2.1")
+        self.assertIn("this app has Link 0.2.1.", text)
+
+    def test_one_short_line_per_fact(self):            # issue #64
+        m, _ = oi.check_release(self.srv.publish("0.2.3"))
+        text, _, _ = oi.release_news(m, installer="0.2.1-rc1", meter_image="0.2.1-rc1",
+                                     link_image="0.2.0-rc9", meter="0.2.1-rc1")
+        for line in text.splitlines():
+            self.assertLessEqual(len(line), 80, line)
+
+    def test_follows_redirects(self):
+        self.srv.publish("9.9.9")
+        m, why = oi.check_release(self.srv.base + "latest/openowon-release.json")
+        self.assertIsNotNone(m, why)
+        self.assertEqual(m["version"], "9.9.9")
+
+    def test_equal_offers_nothing(self):
+        m, _ = oi.check_release(self.srv.publish("0.2.1"))
+        text, offer, newer_installer = oi.release_news(
+            m, installer="0.2.1", meter_image="0.2.1", link_image="0.2.1", meter="0.2.1")
+        self.assertFalse(offer or newer_installer)
+        self.assertIn("latest", text)
+        self.assertNotIn("newer installer", text)
+
+    def test_older_offers_nothing(self):
+        m, _ = oi.check_release(self.srv.publish("0.1.0"))
+        text, offer, newer_installer = oi.release_news(
+            m, installer="0.2.1", meter_image="0.2.1", link_image="0.2.1")
+        self.assertFalse(offer or newer_installer)
+
+    def test_rc_installer_is_offered_the_release(self):
+        m, _ = oi.check_release(self.srv.publish("0.2.2"))
+        _, offer, newer_installer = oi.release_news(m, installer="0.2.2-rc2")
+        self.assertTrue(offer and newer_installer)
+
+    def test_unparsable_version_offers_nothing(self):
+        # openowon_release.read_manifest (#39) refuses a version it can't
+        # read, so nothing reaches release_news and nothing is offered.
+        m, why = oi.check_release(self.srv.publish("latest"))
+        self.assertIsNone(m)
+        self.assertTrue(why)
+
+    def test_only_a_newer_link_is_still_offered(self):
+        m, _ = oi.check_release(self.srv.publish("0.2.3"))
+        _, offer, _ = oi.release_news(m, installer="0.2.3", meter_image="0.2.3",
+                                      link_image="0.2.1")
+        self.assertTrue(offer)
+
+    def test_nothing_to_download_offers_nothing(self):
+        m, _ = oi.check_release(self.srv.publish(
+            "9.9.9", files={"link-update": ("OpenOWON-Link-9.9.9-c3-update.bin", b"x")}))
+        text, offer, newer_installer = oi.release_news(m, installer="0.2.1")
+        self.assertFalse(offer)
+        self.assertTrue(newer_installer)
+
+    def test_no_manifest_is_quiet(self):
+        """0.2.1 has none: a 404 is a line, never an exception."""
+        m, why = oi.check_release(self.srv.base + "openowon-release.json")
+        self.assertIsNone(m)
+        self.assertIn("404", why)
+
+    def test_offline_is_quiet(self):
+        t = time.monotonic()
+        m, why = oi.check_release(closed_port_url(), timeout=2)
+        self.assertIsNone(m)
+        self.assertTrue(why)
+        self.assertLess(time.monotonic() - t, 5)
+
+    def test_format_2_refused(self):
+        m, why = oi.check_release(self.srv.publish("9.9.9", format=2))
+        self.assertIsNone(m)
+        self.assertIn("format", why)
+
+    def test_unsafe_name_refused(self):
+        for bad in ("../evil.bin", "a/b.bin", "x y.bin"):
+            url = self.srv.publish("9.9.9", files={"meter": (bad, image())})
+            m, why = oi.check_release(url)
+            self.assertIsNone(m, bad)
+
+    def test_not_json_refused(self):
+        (self.srv.dir / "openowon-release.json").write_text("<html>")
+        m, why = oi.check_release(self.srv.base + "openowon-release.json")
+        self.assertIsNone(m)
+
+    def test_unknown_keys_ignored(self):
+        m, why = oi.check_release(self.srv.publish("9.9.9", future={"x": 1}))
+        self.assertIsNotNone(m, why)
+        self.assertEqual(m["version"], "9.9.9")
+
+
+class Download(unittest.TestCase):
+    def setUp(self):
+        self.srv = Served()
+        self.cache = tempfile.TemporaryDirectory()
+        self.said = []
+
+    def tearDown(self):
+        self.srv.close()
+        self.cache.cleanup()
+
+    def fetch(self, url):
+        m, why = oi.check_release(url)
+        self.assertIsNotNone(m, why)
+        return oi.download_release(m, url, Path(self.cache.name), say=self.said.append)
+
+    def test_downloads_meter_and_link_full_checked(self):
+        got = self.fetch(self.srv.publish("9.9.9"))
+        self.assertEqual(sorted(got), ["link-full", "meter"])
+        self.assertEqual(got["meter"].name, "OpenOWON-9.9.9-xdm1241.bin")
+        self.assertEqual(got["meter"].parent, Path(self.cache.name))
+        self.assertEqual(oi.load_image(got["meter"]), image())
+        self.assertEqual(got["link-full"].read_bytes()[:1], b"\xe9")
+
+    def test_link_update_is_not_fetched(self):
+        files = {"meter": ("OpenOWON-9.9.9-xdm1241.bin", image()),
+                 "link-update": ("OpenOWON-Link-9.9.9-c3-update.bin", b"u")}
+        got = self.fetch(self.srv.publish("9.9.9", files=files))
+        self.assertEqual(list(got), ["meter"])
+
+    def test_missing_file_key_is_skipped(self):
+        got = self.fetch(self.srv.publish(
+            "9.9.9", files={"meter": ("OpenOWON-9.9.9-xdm1241.bin", image())}))
+        self.assertEqual(list(got), ["meter"])
+        self.assertTrue(any("Link" in s for s in self.said), self.said)
+
+    def test_bad_sha256_refused(self):
+        url = self.srv.publish("9.9.9")
+        name = "OpenOWON-9.9.9-xdm1241.bin"
+        bad = bytearray(image())
+        bad[-1] ^= 1                            # same size, other bytes
+        (self.srv.dir / name).write_bytes(bytes(bad))
+        with self.assertRaisesRegex(su.UpdateError, "SHA-256"):
+            self.fetch(url)
+        self.assertEqual([p for p in Path(self.cache.name).iterdir()
+                          if p.name.startswith(name)], [])
+
+    def test_wrong_size_refused(self):
+        url = self.srv.publish("9.9.9")
+        (self.srv.dir / "OpenOWON-9.9.9-xdm1241.bin").write_bytes(image() + b"\xff" * 16)
+        with self.assertRaisesRegex(su.UpdateError, "size"):
+            self.fetch(url)
+
+    def test_unsafe_name_never_written(self):
+        """Even past the manifest reader: each name is checked again."""
+        for bad in ("..", ".", "../x.bin"):
+            m = {"format": 1, "version": "9.9.9", "tag": "v9.9.9",
+                 "files": {"meter": {"name": bad, "size": 1, "sha256": "0" * 64}}}
+            with self.assertRaises(su.UpdateError, msg=bad):
+                oi.download_release(m, self.srv.base + "openowon-release.json",
+                                    Path(self.cache.name), say=self.said.append)
+
+    def test_a_good_cached_copy_is_reused(self):
+        url = self.srv.publish("9.9.9")
+        self.fetch(url)
+        for f in list(self.srv.dir.glob("*.bin")):
+            f.unlink()                          # the server no longer has them
+        got = self.fetch(url)
+        self.assertEqual(oi.load_image(got["meter"]), image())
+
+    def test_offline_download_says_so(self):
+        m, _ = oi.check_release(self.srv.publish("9.9.9"))
+        with self.assertRaises(su.UpdateError):
+            oi.download_release(m, closed_port_url(), Path(self.cache.name),
+                                say=self.said.append, timeout=2)
+
+
+class CheckOnRequest(unittest.TestCase):
+    """The window asks for no release at start, only on Check for updates
+    (issue #63). Runs the whole window briefly, as --smoke does."""
+    def setUp(self):
+        r = tk_root()
+        if r is None:
+            self.skipTest("no usable Tk here")
+        r.destroy()
+        r = None
+        free_tk()
+        self.calls = []
+        self.real = oi.check_release
+        oi.check_release = lambda url, timeout=5: (self.calls.append(url), (None, "offline (test)"))[1]
+
+    def tearDown(self):
+        oi.check_release = self.real
+        free_tk()
+
+    def run_window(self, **kw):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            oi.run_gui(smoke_ms=800, release="http://127.0.0.1:9/openowon-release.json", **kw)
+        return out.getvalue()
+
+    def test_no_check_at_start(self):
+        out = self.run_window(press_check=False)
+        self.assertEqual(self.calls, [])
+        self.assertIn("release check: not asked", out)
+
+    def test_the_button_checks(self):
+        out = self.run_window()                           # --smoke presses it
+        self.assertEqual(self.calls, ["http://127.0.0.1:9/openowon-release.json"])
+        self.assertIn("release check: offline (test)", out)
+
+    def test_the_button_finds_a_newer_release(self):
+        oi.check_release = self.real
+        srv = Served()
+        try:
+            import contextlib
+            import io
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                oi.run_gui(smoke_ms=800, release=srv.publish("9.9.9"))
+        finally:
+            srv.close()
+        self.assertIn("release check: 9.9.9 at", out.getvalue())
+        self.assertIn("OpenOWON 9.9.9 is available", out.getvalue())
+
+
+class ShortTexts(unittest.TestCase):
+    """Issue #64: fewer words, the same safety facts."""
+    def test_install_confirmation_says_what_goes_and_what_stays(self):
+        t = oi.erase_warning("Install OpenOWON-0.2.1-xdm1241.bin on the meter?")
+        for fact in ("settings", "recordings", "saved readings", "Calibration is never written"):
+            self.assertIn(fact, t)
+
+    def test_flash_link_confirmation(self):
+        t = oi.flash_link_question("OpenOWON-Link-0.2.1-c3-full.bin", "/dev/cu.usbmodem3101")
+        for fact in ("ESP32-C3", "/dev/cu.usbmodem3101", "erases the Link's Wi-Fi settings",
+                     "WI-FI SETUP", "The meter is not touched", "Close other programs",
+                     "⚙ → Firmware"):
+            self.assertIn(fact, t)
+
+    def test_stock_status_is_short(self):
+        if not STOCK.exists():
+            self.skipTest("stock V4.9.1 image not present")
+        self.assertEqual(oi.check_stock(STOCK.read_bytes()), "V4.9.1, checked")
+
+
+class Window(unittest.TestCase):
+    """The window as a person sees it (issue #64): buttons in one column,
+    headings a few words on one line, status lines one line, and every
+    writing button still asks first. Nothing is written: each question is
+    answered Cancel, and no port can open."""
+    def setUp(self):
+        r = tk_root()
+        if r is None:
+            self.skipTest("no usable Tk here")
+        r.destroy()
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        (d / "OpenOWON-0.2.1-xdm1241.bin").write_bytes(image())
+        (d / "OpenOWON-Link-0.2.1-c3-full.bin").write_bytes(b"\xe9" + bytes(4095))
+        self.asked, self.opened = [], []
+        self.saved = {k: getattr(oi, k) for k in ("ask_confirm", "list_ports", "port_vid",
+                                                  "bundled_openowon", "bundled_link",
+                                                  "check_release")}
+        oi.ask_confirm = lambda parent, message, action: (self.asked.append((action, message)), False)[1]
+        oi.list_ports = lambda: [("/dev/test-port", "/dev/test-port  Test  (meter, OpenOWON Link)")]
+        oi.port_vid = lambda device: oi.ESPRESSIF_VID
+        oi.bundled_openowon = lambda root=None: d / "OpenOWON-0.2.1-xdm1241.bin"
+        oi.bundled_link = lambda root=None: d / "OpenOWON-Link-0.2.1-c3-full.bin"
+        oi.check_release = lambda url, timeout=5: (None, "offline (test)")
+        import serial
+        self.serial_cls = serial.Serial
+
+        def no_port(*a, **k):
+            self.opened.append(a)
+            raise OSError("no ports in tests")
+        serial.Serial = no_port
+        from tkinter import messagebox                # never a dialog waiting on a person
+        self.boxes = {k: getattr(messagebox, k) for k in ("showinfo", "showerror", "askyesno")}
+        for k in self.boxes:
+            setattr(messagebox, k, lambda *a, _k=k, **kw: self.asked.append((_k, a)))
+
+    def tearDown(self):
+        import serial
+        from tkinter import messagebox
+        serial.Serial = self.serial_cls
+        for k, v in self.boxes.items():
+            setattr(messagebox, k, v)
+        for k, v in self.saved.items():
+            setattr(oi, k, v)
+        self.tmp.cleanup()
+        free_tk()
+
+    def look(self, press=()):
+        """Run the window briefly; return what it showed, pressing `press`."""
+        import contextlib
+        import io
+        from tkinter import ttk
+        seen = {}
+
+        def walk(w):
+            yield w
+            for c in w.winfo_children():
+                yield from walk(c)
+
+        def probe(root):
+            root.update()
+            widgets = [w for w in walk(root) if w.winfo_ismapped()]
+            seen["width"] = root.winfo_reqwidth()
+            seen["buttons"] = [(str(w.cget("text")), w.winfo_rootx(), w.winfo_width())
+                               for w in widgets if isinstance(w, ttk.Button)]
+            seen["labels"] = []
+            for w in widgets:
+                if isinstance(w, ttk.Label):
+                    tv = str(w.cget("textvariable"))
+                    text = w.getvar(tv) if tv else str(w.cget("text"))
+                    lh = (w.tk.call("font", "metrics", w.cget("font") or "TkDefaultFont",
+                                    "-linespace"))
+                    seen["labels"].append((text, str(w.cget("font")), round(w.winfo_reqheight() / int(lh))))
+            for name in press:
+                next(w for w in widgets if isinstance(w, ttk.Button)
+                     and str(w.cget("text")) == name).invoke()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            oi.run_gui(smoke_ms=1200, release="http://127.0.0.1:9/openowon-release.json",
+                       press_check=False, probe=probe)
+        self.assertIn("installer window ok", out.getvalue())
+        return seen
+
+    def test_buttons_in_one_column(self):
+        seen = self.look()
+        xs = {(x, w) for _, x, w in seen["buttons"]}
+        self.assertEqual(len(xs), 1, seen["buttons"])
+        self.assertLessEqual(seen["width"], 680)
+
+    def test_headings_and_status_lines_are_short(self):
+        seen = self.look()
+        headings = [t for t, f, _ in seen["labels"] if "bold" in f and t]
+        self.assertEqual(headings, ["1. Back up calibration", "2. Install OpenOWON",
+                                    "Stock firmware (way back)", "OpenOWON Link (optional)"])
+        for text, font, lines in seen["labels"]:
+            if not text:
+                continue
+            if "bold" in font:
+                self.assertLessEqual(len(text.split()), 4, text)
+            want = len(text.splitlines())                 # the Link note: one line per fact
+            self.assertEqual(lines, want, f"{text!r} wraps")
+
+    def test_install_and_restore_still_ask_and_say_what_is_erased(self):
+        if not STOCK.exists():
+            self.skipTest("stock V4.9.1 image not present")
+        self.look(press=("Install", "Restore stock"))
+        self.assertEqual([a for a, _ in self.asked], ["Install", "Put stock back"])
+        for _, message in self.asked:
+            self.assertIn("settings, recordings and saved readings", message)
+            self.assertIn("Calibration is never written", message)
+        self.assertEqual(self.opened, [])                 # Cancel: no port opened
+
+    def test_flash_link_still_asks(self):
+        self.look(press=("Flash Link…",))
+        self.assertEqual([a for a, _ in self.asked], ["Flash Link"])
+        self.assertIn("Wi-Fi settings", self.asked[0][1])
+        self.assertEqual(self.opened, [])
+
+
+class FreshInterpreter(unittest.TestCase):
+    """--smoke in a new Python, as the packaged app and CI run it: the window
+    builds and nothing raises in a callback (which would otherwise wait on a
+    dialog)."""
+    def test_smoke(self):
+        r = tk_root()
+        if r is None:
+            self.skipTest("no usable Tk here")
+        r.destroy()
+        import subprocess
+        r = subprocess.run([sys.executable, str(HERE / "openowon-installer.py"), "--smoke",
+                            "--release-url", "http://127.0.0.1:9/openowon-release.json"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("installer window ok", r.stdout)
+        self.assertNotIn("Something went wrong", r.stdout)
+        self.assertNotIn("Error", r.stderr)
+
+
+class PackagedBuild(unittest.TestCase):
+    """The packaged app carries the manifest reader and certifi."""
+    def test_workflow_bundles_release_module_and_certifi(self):
+        wf = (HERE.parent / ".github" / "workflows" / "installer.yml").read_text()
+        self.assertIn("scripts/openowon_release.py", wf)
+        self.assertIn("certifi", wf)
+        self.assertIn("release check:", wf)
 
 
 if __name__ == "__main__":

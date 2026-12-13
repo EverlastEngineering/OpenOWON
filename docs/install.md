@@ -26,10 +26,41 @@ Both run the same checks and never write your calibration.
 
 ## Which meters it runs on
 
-OpenOWON runs on the XDM1241 and XDM1041 with the GD32 digital board
-(stock firmware V3.x and V4.x). The meters below have run it. "Tested" is
-the developer's own meter, checked against reference parts; the rest are
-owners' reports on the
+OpenOWON runs on the XDM1241 and XDM1041 whose digital board has a
+**GD32F303** chip. It is not supported on the older board with an
+**STM32F103** (OpenOWON is built for the GD32F303's memory and clock, and
+nobody has tried it on an STM32 board), or on the XDM2041.
+
+The chip decides, not the stock firmware version. The installer app
+doesn't check either, so check before you install.
+
+### Which chip your meter has
+
+- **The chip itself settles it.** With the case open, the microcontroller
+  on the digital board (silkscreen `XDM1041_dig ...`) is marked either
+  `GD32F303...` (ours: `GD32F303CCT6A`) or `STM32F103...`.
+- **The stock version is a hint.** `*IDN?` over USB answers
+  `OWON,<model>,<serial>,<version>,...`, and the stock System menu shows
+  **Version**. (On the developer's meter `*IDN?` kept the version it left
+  the factory with, V4.3.0, after stock V4.9.1 was installed: it comes from
+  the factory record.) What owners have reported:
+
+| Stock version | Chip | Source |
+| --- | --- | --- |
+| V1.x (2021, the first meters) | not settled: one V1.2.0 meter has the GD32F303 on a `dig V1.1` board | forum #344 |
+| V2.x | STM32F103 | forum #222, #223; OWON support (#204, #206) |
+| V3.x, V4.x | GD32F303 | forum #150 to #304; the meters below |
+
+The forum's findings are collected in
+[community research](community-research.md#hardware-versions).
+
+If yours says V1.x, or you aren't sure, look at the chip.
+
+### Reported so far
+
+The meters below have run OpenOWON. "Tested" is the developer's own
+meter, checked against reference parts; the rest are owners' reports on
+the
 [EEVblog thread](https://www.eevblog.com/forum/testgear/owon-xdm1041-the-unknown-multimeter/)
 and GitHub.
 
@@ -38,17 +69,52 @@ and GitHub.
 | XDM1241 | XDM1041_dig v1.7 | V4.3.0 | works, every function checked | tested |
 | XDM1241 | not stated | V4.2 | works | forum #327 |
 | XDM1241 | not stated | not stated | works | forum #312 |
-| XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11 | GitHub issue #1, forum #313, #326 |
+| XDM1241 | not stated | V4.3.0 | works (OpenOWON version not stated) | forum #342 |
+| XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11; 0.2.1 works too | GitHub issue #1, forum #313, #326, #345 |
 | XDM1041 | XDM1041_dig V1.5 | V3.7.0 | installed and running | forum #322 |
 | XDM1041 | XDM1041_dig V1.3 | V3.3.0 | works; installed with the installer app | forum #334 |
+| XDM1041 | XDM1041_dig V1.1 | V3.01 | works with 0.2.x, after choosing the right file | forum #339-#341 |
+| XDM1041 | not stated | not stated | the [OpenOWON Link](link.md) fitted and working ("not thoroughly tested"), with a 1N5817 diode; OpenOWON version not stated | forum #348 |
 | not stated | XDM1041_dig V1.1 | V3.0.1 | "everything looks good" | forum #323 |
 
-Not supported: meters with stock firmware V2.x (an older board with an
-STM32), and the XDM2041.
+### The way back, and what is unknown
 
-**Meters that came with V3.x:** the way back is stock V4.9.1, the only
-stock image available; nobody has reported putting it on a V3 board yet.
-OWON may send a V3 update file if you ask.
+The way back to stock is V4.9.1, the only stock image available. It has
+been put back on the developer's `dig v1.7` XDM1241; nobody has reported
+putting it on a meter that came with V1.x or V3.x yet. OWON may send the
+update file for your version if you ask.
+
+**Meters that came with V1.x** are the least known:
+
+- No V1.x stock image and no V1.x bootloader has been seen. OpenOWON
+  installs through the meter's own bootloader and leaves setting up the
+  panel to it ([bootloader](bootloader.md)); both have only been read on a
+  V4.x meter. A `dig V1.1` board that came with V3.0.1 runs OpenOWON
+  (forum #323, in the table above).
+- Owners have reported that V1.x meters can't take newer stock firmware
+  because "the screen changed" (forum #112, #250). So V4.9.1 may not be a
+  way back for them. Without OWON's file for your version, assume there
+  may be none.
+
+### Meters with the RS232 interface board
+
+Early meters have an RS232 interface board where later ones have a USB
+board with a CH340. Both sit on the same cable from the digital board,
+which carries the same logic-level serial port, so the install works the
+same way ([community research](community-research.md#hardware-versions),
+forum #51, #64, #134). Your computer needs one of:
+
+- **An RS232 port, or a USB-RS232 adapter.** It has to be RS232, with
+  RS232's voltage levels; a logic-level USB-serial adapter is not the
+  same thing. The installer app marks only CH340 ports "meter?", so
+  choose the adapter's port by name.
+- **A different interface board:** OWON's CH340 USB board, or the
+  [OpenOWON Link](link.md) in its place. The Link's guide assumes
+  OpenOWON is already on the meter, installed over the meter's own USB
+  board; installing over stock through the Link's USB hasn't been tried
+  yet ([test plan](test-plan.md)).
+
+Nobody has reported installing over an RS232 board yet.
 
 If OpenOWON runs on your meter, a post on the thread with its model,
 board and stock version helps the next owner.
@@ -79,9 +145,15 @@ Your meter is running OWON's firmware.
    It should say *stock firmware*.
 3. Press **Back up**. This saves your calibration to
    `Documents/OpenOWON backups`. The app won't install without a backup.
-4. Under **Stock image**, press **Choose…** and select the V4.9.1 file.
-5. Press **Install**. The app says what will be erased; press **Install**
-   again in that box to go ahead (Return alone doesn't).
+   A good backup reports *calibration check: all 35 gain slots
+   plausible*; a line starting *WARNING* means some gains are out of
+   range: keep the backup and ask before installing.
+4. Under **Stock firmware (way back)**, press **Choose…** and select the
+   V4.9.1 file.
+5. Press **Install**. The app asks first: *This erases OpenOWON's
+   settings, recordings and saved readings. Calibration is never
+   written.* Press **Install** again in that box to go ahead (Return
+   alone doesn't).
 6. When the app says **Switch the meter OFF, then ON again**, do it. The
    bootloader only listens briefly after power-on.
 
@@ -93,13 +165,31 @@ Your meter is running OpenOWON. Press **Install** and confirm. The
 app restarts the meter into the bootloader itself; you don't need to
 switch it off.
 
+**Newer releases.** The app asks GitHub for the latest release only when
+you press **Check for updates**, never by itself (in the background; with
+no network it says so in one line and carries on). The lines at the top
+say whether it is newer than the images the app carries, and after
+**Check meter** what your meter runs:
+
+> OpenOWON 0.2.3 is available; this app has 0.2.1.<br>
+> Your meter runs 0.2.1.
+
+**Download 0.2.3**, under **Check for updates**, fetches that release's
+meter image and Link image into your user cache folder, checks each one's
+size and SHA-256 against the release, and makes them the images
+**Install** and **Flash Link** use. Nothing is written to the meter or
+the Link until you press those, as before, and **Choose…** still picks a
+file by hand. If the app itself is older than the release, it says *A
+newer installer is available.* and **Release page** opens it, to download
+the new app the same way as the first.
+
 ### Going back to stock
 
 Choose the stock image as above, then press **Restore stock**.
 
 ### Live view
 
-With OpenOWON 0.2.0 or later on the meter, **Live view** (next to **Check
+With OpenOWON 0.2.0 or later on the meter, **Live view** (under **Check
 meter**) opens the meter in your web browser: a big live reading, a plot
 with lin/log axes and selectable traces, statistics and a histogram over any
 stretch you pick, and every control and setting. It runs on your computer
@@ -116,9 +206,9 @@ view: on the Link's port, **Live view** gives its address
 SETUP**) and offers to open it. Through the Link's USB the readings go to
 that page, not to the computer.
 
-### OpenOWON Link flash (optional)
+### OpenOWON Link (optional)
 
-Section 3 of the app is for a hardware mod: the [OpenOWON Link](link.md),
+The app's last section is for a hardware mod: the [OpenOWON Link](link.md),
 an ESP32-C3 board you fit in place of the meter's USB board so the meter is
 on your Wi-Fi. Skip it if you haven't built one.
 
@@ -177,6 +267,13 @@ Linux, and `COMx` on Windows. The firmware is the release's
 python3 scripts/openowon-installer.py
 ```
 
+To try a release candidate's update check, serve a folder holding an
+`openowon-release.json` and its files (`python3 -m http.server` in that
+folder), point the app at it and press **Check for updates**:
+`--release-url http://<computer>:8000/openowon-release.json` (or the
+`OPENOWON_RELEASE_URL` environment variable). The files are fetched
+from beside the manifest.
+
 **First install** (switch the meter off first, and on when asked):
 
 ```sh
@@ -208,6 +305,7 @@ Each command checks the image and asks you to type `INSTALL`. Add
 | The image | must be built for the application slot (0x08002800) and fit before the data storage; known-wrong images (stock V2.1.2, for the older board) are refused |
 | First install over stock | needs a stock image for the way back and a calibration backup |
 | Updates | the meter must identify as OpenOWON first |
+| Downloaded images | fetched over HTTPS with certificates checked, and used only if their size and SHA-256 match the release's manifest; a download never installs anything by itself |
 | Confirmation | nothing is written until you confirm: in the app (and on the Link's page) a button named for what it does; on the command line, typing `INSTALL` |
 | Every step | acknowledged by the meter, or the installer stops |
 

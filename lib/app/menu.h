@@ -28,6 +28,7 @@ typedef enum {
     MI_THEME,
     MI_BARGRAPH,
     MI_DIGITS,          /* forum #327: FIXED (equal-width) or STOCK digits */
+    MI_HIRES,           /* issue #24: one digit more in DC volts */
     MI_BATT_GAUGE,      /* issue #1: AUTO hides it on a meter with no cell */
     MI_LOWBATT_OFF,     /* B48: switch off on an empty cell */
     /* measuring */
@@ -57,10 +58,11 @@ typedef enum {
     MI_TERMINAL,
     MI_POWER_OFF,       /* B48: action: press RIGHT twice */
     MI_DEFAULTS,        /* action: press RIGHT twice */
-    MI_VERSION,         /* read-only from here on */
+    MI_VERSION,         /* read-only from here on, but for SHOW */
     MI_MODEL,           /* from the factory record */
     MI_CLOCK,           /* B33: set over SCPI (SYST:DATE, SYST:TIME) */
     MI_SERIAL,
+    MI_SERIAL_SHOW,     /* issue #19: FULL, LAST 4, HIDDEN (EEVblog #342) */
     MI_CAL,
     MI_BATTERY,
     MI_COUNT

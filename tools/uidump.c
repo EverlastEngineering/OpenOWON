@@ -42,7 +42,8 @@ int main(void)
     static rgb565_t backing[W * H];
     fb_t f; fb_init(&f, backing, W, H);
 
-    const theme_t *themes[] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper, &theme_synthwave };
+    const theme_t *themes[] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper, &theme_synthwave,
+                                &theme_bench, &theme_studio, &theme_phosphor };
 
     trace_t t; trace_init(&t);
     for (int i = 0; i < 180; i++)                     /* a plausible signal */

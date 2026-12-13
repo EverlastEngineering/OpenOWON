@@ -174,8 +174,9 @@ exist off this machine. The repo is private; the dumps hold OWON's firmware,
 so they must come out of history before it ever goes public.
 
 Things to look at straight away, all offline:
-- `report.txt` from the serial dump: 0 implausible slots confirms the
-  calibration layout (`calibration.md`) on your board.
+- `report.txt` from the serial dump: "calibration check: all 35 gain
+  slots plausible" confirms the calibration layout (`calibration.md`) on
+  your board; a WARNING line names how many are not.
 - The regions step says whether 0x08030000-0x0803A7FF (data log) and
   0x0803B800-0x0803D7FF (settings) are erased. Set `HAL_LOG_ENABLED` and
   `HAL_STORE_ENABLED` (`lib/hal/hal_pins.h`) only for the ones that are.

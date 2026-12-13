@@ -181,6 +181,30 @@ static void test_record_model(void)
     TEST_ASSERT_EQUAL_size_t(0, meas_record_model(rec, 0x60, m, sizeof m));   /* short */
 }
 
+/* Issue #31 (0.2.2-rc1, R9): the serial stock's *IDN? reports is the
+ * 20-byte field at +0x28. A made-up serial; never a real meter's. */
+static void test_record_serial(void)
+{
+    uint8_t rec[MEAS_CAL_RECORD_LEN];
+    char s[MEAS_REC_SERIAL_LEN + 1];
+    memset(rec, 0, sizeof rec);
+    memcpy(rec + 0x3C, "XDM1241", 7);                 /* the next field */
+    memcpy(rec + 0x28, "12345678", 8);
+    TEST_ASSERT_EQUAL_PTR(s, meas_record_serial(rec, sizeof rec, s, sizeof s));
+    TEST_ASSERT_EQUAL_STRING("12345678", s);
+    memset(rec + 0x28, 'A', 20);                      /* all 20 bytes, no NUL */
+    TEST_ASSERT_NOT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
+    TEST_ASSERT_EQUAL_STRING("AAAAAAAAAAAAAAAAAAAA", s);
+    TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, 20));        /* cap */
+    TEST_ASSERT_NULL(meas_record_serial(rec, 0x3B, s, sizeof s));        /* short */
+    memset(rec + 0x28, 0, 20);                        /* empty */
+    TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
+    memcpy(rec + 0x28, "1234\x01", 5);                /* unprintable */
+    TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
+    memset(rec, 0xFF, sizeof rec);                    /* blank flash */
+    TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
+}
+
 static void test_cal_validate(void)
 {
     TEST_ASSERT_EQUAL_INT(0, meas_cal_validate(&cal));
@@ -403,6 +427,7 @@ int main(void)
     RUN_TEST(test_dbm_rref_matches_image);
     RUN_TEST(test_cal_parse_offsets);
     RUN_TEST(test_record_model);
+    RUN_TEST(test_record_serial);
     RUN_TEST(test_cal_validate);
     RUN_TEST(test_cal_clamps);
     RUN_TEST(test_dcv);

@@ -85,13 +85,22 @@ def split_stream(raw):
     return body[:ID_LEN], body[ID_LEN:ID_LEN + RECORD]
 
 
+def check_line(bad):
+    """One line a reader can't mistake: a pass reads as a pass (EEVblog #343)."""
+    n = sum(OWNERS.values())
+    if not bad:
+        return f"calibration check: all {n} gain slots plausible (layout as in docs/calibration.md)"
+    return (f"WARNING calibration check: {len(bad)} of {n} gain slots implausible; "
+            "the layout may differ from docs/calibration.md (OUT OF RANGE lines below)")
+
+
 def report(identity, rec):
     coef, zero, cjg = parse_record(rec)
     bad = validate(coef)
     names = ["DCV", "ACV", "DCI", "ACI", "OHM", "OHM4", "CONT", "DIODE", "CAP", "FREQ", "TEMP"]
     out = [f"identity block: {identity!r}",
            f"cold-junction G raw: {cjg} ({cjg / 1e4:.4f})",
-           f"implausible coef slots: {len(bad)}  (0 means the layout in docs/calibration.md holds)"]
+           check_line(bad)]
     for fn, n in OWNERS.items():
         out.append(f"  {names[fn]:<5} coef " + " ".join(f"{coef[fn][r]:>8}" for r in range(n)))
         out.append(f"  {'':<5} zero " + " ".join(f"{zero[fn][r]:>8}" for r in range(n)))

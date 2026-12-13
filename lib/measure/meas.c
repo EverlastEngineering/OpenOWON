@@ -107,14 +107,15 @@ int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
     return 0;
 }
 
-static size_t model_field(const uint8_t *m, char *out)
+/* A 20-byte text field. full: all 20 bytes may be text (no NUL). */
+static size_t model_field(const uint8_t *m, char *out, bool full)
 {
     size_t n = 0;
     while (n < MEAS_REC_MODEL_LEN && m[n]) {
         if (m[n] < 0x20 || m[n] > 0x7E) return 0;
         n++;
     }
-    if (n == 0 || n == MEAS_REC_MODEL_LEN) return 0;      /* empty, or no terminator */
+    if (n == 0 || (n == MEAS_REC_MODEL_LEN && !full)) return 0;  /* empty, or no terminator */
     for (size_t i = 0; i < n; i++) out[i] = (char)m[i];
     out[n] = 0;
     return n;
@@ -125,8 +126,15 @@ size_t meas_record_model(const uint8_t *rec, size_t len, char *out, size_t cap)
     if (!cap) return 0;
     out[0] = 0;
     if (len < MEAS_REC_MODEL_OFF + MEAS_REC_MODEL_LEN || cap < MEAS_REC_MODEL_LEN) return 0;
-    size_t n = model_field(rec + MEAS_REC_MODEL_OFF, out);
-    return n ? n : model_field(rec + MEAS_REC_MODEL2_OFF, out);
+    size_t n = model_field(rec + MEAS_REC_MODEL_OFF, out, false);
+    return n ? n : model_field(rec + MEAS_REC_MODEL2_OFF, out, false);
+}
+
+const char *meas_record_serial(const uint8_t *rec, size_t len, char *out, size_t cap)
+{
+    if (len < MEAS_REC_SERIAL_OFF + MEAS_REC_SERIAL_LEN || cap <= MEAS_REC_SERIAL_LEN)
+        return NULL;
+    return model_field(rec + MEAS_REC_SERIAL_OFF, out, true) ? out : NULL;
 }
 
 /* 0x08005700 tail: cap ranges 4-6 clamp to 0.6-1.4; cap 0-3 are not clamped;

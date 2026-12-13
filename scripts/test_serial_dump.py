@@ -54,6 +54,19 @@ class TestSerialDump(unittest.TestCase):
         bad = sd.validate(sd.parse_record(b"\xff" * sd.RECORD)[0])
         self.assertEqual(35, len(bad))               # same count as meas_cal_validate()
 
+    # EEVblog #343: "implausible coef slots: 0" read like a warning on a good dump.
+    def test_report_says_plainly_when_the_check_passes(self):
+        text, bad = sd.report(b"id", record())
+        self.assertIn("calibration check: all 35 gain slots plausible", text)
+        self.assertNotIn("implausible", text)
+        self.assertNotIn("WARNING", text)
+
+    def test_report_warns_when_slots_fail(self):
+        text, bad = sd.report(b"id", b"\xff" * sd.RECORD)
+        self.assertIn("WARNING", text)
+        self.assertIn("35 of 35 gain slots implausible", text)
+        self.assertIn("docs/calibration.md", text)
+
     def test_clamps_match_the_c_implementation(self):
         coef, _, _ = sd.parse_record(record())
         coef[2][0] = 1250000                          # allowed for current

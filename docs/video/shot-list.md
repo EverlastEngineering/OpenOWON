@@ -13,6 +13,7 @@ look at it before moving on: a re-shoot later costs a whole setup.
 - [ ] Clock set, so the recording browse shows real times:
       `SYST:DATE yyyy,mm,dd` and `SYST:TIME hh,mm,ss` over serial.
 - [ ] **UTILITY → Theme: dark.** Beeper on, volume up, style CLASSIC.
+      Serial number **SHOW: HIDDEN**, in case the menu gets filmed (issue #19).
 - [ ] Screen wiped; a plain dark mat under the meter.
 - [ ] Phone on a stand above the meter, tilted ~15° against glare, **9:16**.
       Frame the screen in the upper middle, left of the app buttons

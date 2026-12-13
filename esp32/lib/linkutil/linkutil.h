@@ -14,6 +14,9 @@
 bool   lu_allowed(const char *scpi);
 
 size_t lu_json_esc(char *out, size_t cap, const char *s);
+/* As much of *s as fits, whole escapes only; *s moves past it (issue #55:
+ * a long text sent in pieces). The length written, 0 at the end. */
+size_t lu_json_esc_part(char *out, size_t cap, const char **s);
 /* "key": "value" (unescaped into out) / "key": number, anywhere in a flat object. */
 bool   lu_json_str(const char *json, const char *key, char *out, size_t cap);
 bool   lu_json_int(const char *json, const char *key, long *v);

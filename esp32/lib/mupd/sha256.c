@@ -1,4 +1,5 @@
-/* SHA-256 (FIPS 180-4), small and portable: the updater's image checks. */
+/* SHA-256 (FIPS 180-4), small and portable: the updater's image checks,
+ * and files streamed from GitHub (issue #41) a chunk at a time. */
 #include "mupd.h"
 
 #include <string.h>
@@ -35,23 +36,53 @@ static void block(uint32_t h[8], const uint8_t *p)
     h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
 }
 
+void mupd_sha_init(mupd_sha_t *s)
+{
+    static const uint32_t h0[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                                    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+    memcpy(s->h, h0, sizeof h0);
+    s->n = 0;
+}
+
+void mupd_sha_update(mupd_sha_t *s, const void *data, size_t n)
+{
+    const uint8_t *d = data;
+    size_t k = (size_t)(s->n % 64);
+    s->n += n;
+    if (k) {                                    /* fill the held block first */
+        size_t t = 64 - k < n ? 64 - k : n;
+        memcpy(s->buf + k, d, t);
+        d += t; n -= t; k += t;
+        if (k < 64) return;
+        block(s->h, s->buf);
+    }
+    for (; n >= 64; d += 64, n -= 64) block(s->h, d);
+    memcpy(s->buf, d, n);
+}
+
+void mupd_sha_final(mupd_sha_t *s, uint8_t out[32])
+{
+    uint64_t bits = s->n * 8u;
+    size_t k = (size_t)(s->n % 64);
+    s->buf[k++] = 0x80;
+    if (k > 56) {
+        memset(s->buf + k, 0, 64 - k);
+        block(s->h, s->buf);
+        k = 0;
+    }
+    memset(s->buf + k, 0, 56 - k);
+    for (int i = 0; i < 8; i++) s->buf[63 - i] = (uint8_t)(bits >> (8 * i));
+    block(s->h, s->buf);
+    for (int i = 0; i < 8; i++) {
+        out[4 * i] = (uint8_t)(s->h[i] >> 24); out[4 * i + 1] = (uint8_t)(s->h[i] >> 16);
+        out[4 * i + 2] = (uint8_t)(s->h[i] >> 8); out[4 * i + 3] = (uint8_t)s->h[i];
+    }
+}
+
 void mupd_sha256(const uint8_t *d, size_t n, uint8_t out[32])
 {
-    uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
-    size_t i = 0;
-    for (; i + 64 <= n; i += 64) block(h, d + i);
-    uint8_t last[128] = { 0 };
-    size_t r = n - i;
-    memcpy(last, d + i, r);
-    last[r] = 0x80;
-    size_t total = r + 9 <= 64 ? 64 : 128;
-    uint64_t bits = (uint64_t)n * 8u;
-    for (int k = 0; k < 8; k++) last[total - 1 - k] = (uint8_t)(bits >> (8 * k));
-    block(h, last);
-    if (total == 128) block(h, last + 64);
-    for (int k = 0; k < 8; k++) {
-        out[4 * k] = (uint8_t)(h[k] >> 24); out[4 * k + 1] = (uint8_t)(h[k] >> 16);
-        out[4 * k + 2] = (uint8_t)(h[k] >> 8); out[4 * k + 3] = (uint8_t)h[k];
-    }
+    mupd_sha_t s;
+    mupd_sha_init(&s);
+    mupd_sha_update(&s, d, n);
+    mupd_sha_final(&s, out);
 }

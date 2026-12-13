@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "ui.h"
+#include <math.h>
 #include <string.h>
 #include "qrcodegen.h"
 
@@ -241,6 +242,11 @@ static void test_measure_long_reading_fits(void)
     const char *r[] = { "-88.888", "-11.111", "-50.000", "overload", "Open" };
     for (int i = 0; i < 5; i++)
         TEST_ASSERT_TRUE_MESSAGE(fb_stock_w(r[i], 6, 1, true) <= SCR_W - RAIL_W - 24, r[i]);
+    /* HI-RES's widest, one place more (issue #24): negative in FIXED digits
+     * is 3 px over, so its left margin is 9 px, not 12; at least 8 */
+    const char *h[] = { "-5.50000", "-55.0000", "-550.000", "-1050.00" };
+    for (int i = 0; i < 4; i++)
+        TEST_ASSERT_TRUE_MESSAGE(fb_stock_w(h[i], 6, 1, true) <= SCR_W - RAIL_W - 12 - 8, h[i]);
 }
 
 static void test_stock_font_paints_within_bounds(void)
@@ -264,6 +270,79 @@ static void test_themes_are_distinct(void)
     TEST_ASSERT_NOT_EQUAL(theme_stock.fg, theme_stock.bg);
     TEST_ASSERT_NOT_EQUAL(theme_dark.fg, theme_dark.bg);
     TEST_ASSERT_NOT_EQUAL(theme_amber.fg, theme_amber.bg);
+}
+
+/* EEVblog #345: the Live view page's Bench theme, in the page's colours
+ * (esp32/web/css/app.css body[data-theme=bench]). */
+static void test_bench_theme_takes_the_pages_colours(void)
+{
+    TEST_ASSERT_EQUAL_STRING("bench", theme_bench.name);
+    TEST_ASSERT_EQUAL_HEX16(RGB(0x0a, 0x0c, 0x0f), theme_bench.bg);       /* --bg */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0xe6, 0xed, 0xf3), theme_bench.fg);       /* --text */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0x38, 0xbd, 0xf8), theme_bench.accent);   /* --accent */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0x38, 0xbd, 0xf8), theme_bench.trace);
+    TEST_ASSERT_EQUAL_HEX16(RGB(0xf5, 0x9e, 0x0b), theme_bench.mean);     /* --mean */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0xf8, 0x71, 0x71), theme_bench.warn);     /* --bad */
+    TEST_ASSERT_FALSE(theme_bench.title_case);
+}
+
+static int count_px(rgb565_t c)
+{
+    int n = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++) n += buf[i] == c;
+    return n;
+}
+
+/* The histogram's mean line takes the theme's mean colour, as on the page,
+ * so it stands out from bars in the accent's blue; a theme without one
+ * keeps the accent. */
+static void test_hist_mean_line_in_theme_mean(void)
+{
+    trace_t t; trace_init(&t);
+    for (int i = 0; i < 100; i++) trace_push(&t, (float)(i % 10));
+    screen_hist(&f, &theme_bench, &t, "HIST", "V", NULL, 0);
+    TEST_ASSERT_TRUE(count_px(theme_bench.mean) > 50);
+    memset(buf, 0, sizeof buf);
+    ui_mini_hist(&f, &theme_bench, &t, 0, 100, 200, 60);
+    TEST_ASSERT_EQUAL_INT(60, count_px(theme_bench.mean));
+    memset(buf, 0, sizeof buf);
+    TEST_ASSERT_EQUAL_HEX16(0, theme_dark.mean);
+    ui_mini_hist(&f, &theme_dark, &t, 0, 100, 200, 60);
+    TEST_ASSERT_TRUE(count_px(theme_dark.accent) >= 60);
+}
+
+/* WCAG contrast ratio x100 between two panel colours (rgb565 widened). */
+static double lin(int c, int max)
+{
+    double v = (double)c / max;
+    return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+}
+static double lum(rgb565_t c) { return 0.2126 * lin(c >> 11, 31) + 0.7152 * lin((c >> 5) & 63, 63) + 0.0722 * lin(c & 31, 31); }
+static int contrast100(rgb565_t a, rgb565_t b)
+{
+    double la = lum(a), lb = lum(b);
+    if (la < lb) { double t = la; la = lb; lb = t; }
+    return (int)(100 * (la + 0.05) / (lb + 0.05));
+}
+
+/* Studio, the Live view page's light theme (EEVblog #345): dark text on a
+ * light page, and every role readable on what it is drawn over. */
+static void test_theme_studio_is_light_and_readable(void)
+{
+    const theme_t *t = &theme_studio;
+    TEST_ASSERT_EQUAL_STRING("studio", t->name);
+    TEST_ASSERT_TRUE(lum(t->bg) > lum(t->fg));                     /* light */
+    TEST_ASSERT_TRUE(contrast100(t->fg, t->bg) >= 700);            /* the reading */
+    TEST_ASSERT_TRUE(contrast100(t->chrome_fg, t->bar) >= 700);    /* bar, footer captions */
+    TEST_ASSERT_TRUE(contrast100(t->chrome_fg, t->panel) >= 450);  /* softkey values */
+    TEST_ASSERT_TRUE(contrast100(t->accent, t->bg) >= 450);        /* units, menu selection */
+    TEST_ASSERT_TRUE(contrast100(t->accent, t->panel) >= 300);     /* footer values */
+    TEST_ASSERT_TRUE(contrast100(t->label, t->bar) >= 450);        /* softkey labels */
+    TEST_ASSERT_TRUE(contrast100(t->dim, t->bg) >= 450);
+    TEST_ASSERT_TRUE(contrast100(t->warn, t->bar) >= 300);
+    TEST_ASSERT_TRUE(contrast100(t->bg, t->accent) >= 300);        /* mode chip */
+    TEST_ASSERT_TRUE(contrast100(t->grid, t->bg) >= 130);          /* graticule visible */
+    TEST_ASSERT_FALSE(t->horizon);
 }
 
 /* B42: QR codes on the Wi-Fi page, as bitmaps the ESP32 sends. A module is
@@ -312,6 +391,9 @@ int main(void)
     RUN_TEST(test_measure_point_does_not_move);
     RUN_TEST(test_measure_long_reading_fits);
     RUN_TEST(test_themes_are_distinct);
+    RUN_TEST(test_bench_theme_takes_the_pages_colours);
+    RUN_TEST(test_hist_mean_line_in_theme_mean);
+    RUN_TEST(test_theme_studio_is_light_and_readable);
     RUN_TEST(test_ui_qr_finder_patterns_dark);
     return UNITY_END();
 }

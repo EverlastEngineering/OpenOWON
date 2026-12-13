@@ -29,7 +29,26 @@ static double ohm_settle_tau_ms(int range)
 {
     return range < 3 ? 0.0 : range < 5 ? 20.0 : 400.0;
 }
-#define AD2_PERIOD_MS 100u
+/* A fresh RMS sum (RMSF) every ~240 ms on our meter (docs/afe-table.md,
+ * 2026-11-13). */
+#define AD2_PERIOD_MS 240u
+/* AC volts and current block DC with a capacitor, which recharges after
+ * any reconfiguration with DC on the input (issue #61; on our meter,
+ * 2026-12-11, an AA cell, MEAS? polled through the Link): the RMS sums
+ * read near the whole DC for ~0.7 s (the dual's third sum read 98% of it,
+ * every time), then fall to 0 by ~1.2 s, from 1.36 V on 5 V and from
+ * overload on 500 mV alike. Not first order from the switch: fitted as a
+ * hold of 800 ms, then a first-order decay, tau 50 ms (under 1% of the
+ * 5 V range from ~1.0 s, of 500 mV from ~1.1 s). */
+#define AC_HOLD_MS 800.0
+#define AC_TAU_MS   50.0
+/* Host only: the meter's AC runs on the real front end (xdm1241-ui
+ * compiles this model in, src/sim_afe.c), and its flash is short. */
+#ifdef HAL_SIM_AFE
+#define AC_STEP 0
+#else
+#define AC_STEP 1
+#endif
 #define CT_PERIOD_MS  500u
 #define CT_CAP_GATE_MS 1070u        /* (0x1000000 - 0xBF0000) / 4 MHz */
 /* One charge cycle, ms per uF, by range (on our meter, 2026-11-19: 100 uF
@@ -54,6 +73,7 @@ static uint32_t    ntrans;
 static bool        ct_running;      /* counters counting (ENCTR on, gate not over) */
 static uint32_t    ct_start;        /* t_ms when ENCTR went on */
 static double      cap_v = 0.097;   /* charge-slope ranges: the capacitor, in meas_cap_volts() units */
+static uint32_t    ac_ms;           /* since the AC path last changed (the step, #61) */
 static unsigned    rate_shift;      /* SPEED: 0 LOW, 1 MID, 2 HIGH: the period halves each step */
 
 /* bus */
@@ -251,7 +271,15 @@ static void produce_ad1(void)
 
 static void produce_rms(void)
 {
-    double v = saturate(cfg_fn, cfg_range, cfg_fn == MEAS_ACV ? world.acv : through_jack(cfg_range, world.aci));
+    bool v_in = cfg_fn == MEAS_ACV;
+    double v = v_in ? world.acv : through_jack(cfg_range, world.aci);
+    if (AC_STEP) {                                      /* the coupling step, adding in rms */
+        double dc = v_in ? world.dcv : through_jack(cfg_range, world.dci);
+        double t = (double)ac_ms - AC_HOLD_MS;
+        dc *= t > 0.0 ? exp(-t / AC_TAU_MS) : 1.0;
+        v = sqrt(v * v + dc * dc);
+    }
+    v = saturate(cfg_fn, cfg_range, v);
     double full = 262143.0 * 262143.0;
     double s = meas_ac(&unity, cfg_fn, cfg_range, (uint64_t)full, true);
     double root = fabs(v) / s * 262143.0;
@@ -327,7 +355,7 @@ void sim_hy3131_tick_ms(void)
     }
     /* As the chip: AD2F at the AD2 rate (tens of kHz; every ms here), RMSF
      * only when a new RMS sum is ready (docs/afe-table.md, 2026-11-13). */
-    if (ac)      { regs[HY_INTF] |= HY_F_AD2; if (t_ms % AD2_PERIOD_MS == 0) produce_rms(); }
+    if (ac)      { ac_ms += AC_STEP; regs[HY_INTF] |= HY_F_AD2; if (t_ms % AD2_PERIOD_MS == 0) produce_rms(); }
     else if (ct) {
         if (ct_running) {                        /* CTA counts SYSCLK, 4 MHz */
             uint32_t a = ((uint32_t)regs[HY_CTA] | (uint32_t)regs[HY_CTA + 1] << 8 |
@@ -357,6 +385,7 @@ void sim_hy3131_set_rate(int rate)     /* 3: fast recording, 246 >> 4 = 15 ms (B
 
 void sim_hy3131_configure(meas_fn_t fn, int range, afe_aux_t aux)
 {
+    if (AC_STEP && (fn != cfg_fn || range != cfg_range || aux != cfg_aux)) ac_ms = 0;   /* relays or taps moved */
     cfg_fn = fn; cfg_range = range; cfg_aux = aux;
     t_ms = 0;
     ct_start = 0;
@@ -368,6 +397,7 @@ void sim_hy3131_reset(void)
     memset(regs, 0, sizeof regs);
     ct_running = false;
     rate_shift = 0;
+    if (AC_STEP) ac_ms = 0;
     cap_v = MEAS_CAP_V_REST;
     memset(&world, 0, sizeof world);
     world.ohm = 1e12;                 /* open leads */

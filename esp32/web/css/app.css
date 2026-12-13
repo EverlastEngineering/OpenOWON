@@ -17,6 +17,24 @@
     --accent:#33ff66; --ink:#011005; --mean:#ffd24d; --sel:rgba(51,255,102,.09); --grid:rgba(51,255,102,.06); --grid2:rgba(51,255,102,.14); --axis:rgba(51,255,102,.45);
     --glow:#33ff66; --env:rgba(51,255,102,.18); --band:rgba(255,210,77,.12); --fit:#5ce1ff; --ref:#e8ffe9; --bad:#ff5555; --rec:#ff5555; }
   body[data-theme=phosphor] .reading { color: var(--accent); text-shadow: 0 0 6px rgba(51,255,102,.8), 0 0 24px rgba(51,255,102,.35); }
+  /* The meter's Stock theme (lib/ui/ui.c theme_stock, EEVblog #345): OWON's
+   * yellow readings on black, cyan labels, slate bars. */
+  body[data-theme=stock] { --bg:#000000; --card:#070b0f; --card2:#1a2531; --line:#3d5265; --text:#ffffff; --text2:#c8d0d8; --muted:#aab4be; --dim:#777f96;
+    --accent:#f8bd00; --ink:#000000; --mean:#14faf8; --sel:rgba(248,189,0,.10); --grid:rgba(255,255,255,.05); --grid2:rgba(255,255,255,.11); --axis:#5b6f82;
+    --glow:rgba(248,189,0,.40); --env:rgba(248,189,0,.18); --band:rgba(20,250,248,.12); --fit:#00e000; --ref:#aab4be; --bad:#fa5028; --rec:#fa5028; }
+  body[data-theme=stock] .reading { color: var(--accent); }
+  body[data-theme=stock] .lbl, body[data-theme=stock] .group h3 { color: #14faf8; }
+  /* the meter's Dark (lib/ui/ui.c theme_dark; EEVblog #345): its background,
+   * reading, dim text, blue accent, teal trace, green ok, salmon warning,
+   * and its chrome for the cards */
+  body[data-theme=dark] { --bg:#0c0e12; --card:#1c212a; --card2:#13171d; --line:#343c48; --text:#e8eef5; --text2:#b6bfca; --muted:#828c98; --dim:#5a6573;
+    --accent:#50beff; --ink:#00121e; --mean:#50e1b4; --sel:rgba(80,190,255,.10); --grid:rgba(232,238,245,.05); --grid2:rgba(232,238,245,.10); --axis:#56606e;
+    --glow:rgba(80,190,255,.45); --env:rgba(80,190,255,.20); --band:rgba(80,225,180,.16); --fit:#3cdc78; --ref:#e2e8f0; --bad:#fa6e5a; --rec:#fa6e5a; }
+  /* The meter's Amber (lib/ui/ui.c theme_amber; EEVblog #345): its background, amber reading, pale-gold
+   * units and trace, grid lines, dim text and orange warnings; the mean is warm white to stand apart. */
+  body[data-theme=amber] { --bg:#0a0702; --card:#140e04; --card2:#0d0903; --line:#4e360a; --text:#ffb020; --text2:#e0a030; --muted:#c8901e; --dim:#966814;
+    --accent:#ffd66e; --ink:#0a0702; --mean:#fff4dc; --sel:rgba(255,214,110,.10); --grid:rgba(255,176,32,.07); --grid2:rgba(255,176,32,.15); --axis:#4e360a;
+    --glow:rgba(255,176,32,.45); --env:rgba(255,214,110,.18); --band:rgba(255,244,220,.10); --fit:#a3d65c; --ref:#c9a66b; --bad:#ff5a28; --rec:#ff5a28; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body { font-family: var(--sans); background: var(--bg); color: var(--text); overflow: hidden; }
@@ -29,8 +47,11 @@
   canvas { display: block; width: 100%; height: 100%; }
 
   #app { position: absolute; inset: 0; padding: 14px 20px 16px; display: grid; gap: 12px;
-         grid-template: auto minmax(0, .78fr) minmax(0, 1.4fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
-  .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--muted); }
+         grid-template: auto minmax(min-content, .78fr) minmax(0, 1.4fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
+  /* the top bar, then the clock question and the release bar under it as
+   * they show: one auto row, so a bar showing moves no card (issue #57) */
+  .top { grid-row: 1; grid-column: 1 / -1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .bar { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--muted); }
   .brand { color: var(--text); font-weight: 650; font-size: 15px; letter-spacing: .02em; }
   .brand b { color: var(--accent); font-weight: 650; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 10px #34d399; display: inline-block; margin-right: 6px; }
@@ -46,12 +67,16 @@
   .btn.rec.on { background: var(--rec); border-color: var(--rec); color: #fff; }
   .icon { width: 32px; height: 28px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); color: var(--muted); }
 
-  .ctl { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 1.1vh; }
+  /* the reading's row keeps 64px (.side's three lines): a short window takes
+   * that from the chart (#app's min-content row), not from the reading */
+  .ctl { grid-row: 2; display: grid; grid-template-rows: auto minmax(64px, 1fr) auto auto; gap: 1.1vh; }
   .fnrow { display: flex; flex-wrap: wrap; gap: 4px; }
   .fnrow button { font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); }
   .fnrow button.on { background: var(--accent); color: var(--ink); border-color: var(--accent); font-weight: 650; }
-  .readrow { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 0; }
-  .reading { font-family: var(--mono); font-size: min(6.6vw, 10.5vh); font-weight: 500; letter-spacing: -.03em; line-height: 1; white-space: nowrap; }
+  .readrow { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 0; container-type: size; }
+  /* sized by its row too (cqh), so a short card shrinks it instead of it
+   * spilling over the buttons; browsers without container units keep the first */
+  .reading { font-family: var(--mono); font-size: min(6.6vw, 10.5vh); font-size: min(6.6vw, 10.5vh, 100cqh); font-weight: 500; letter-spacing: -.03em; line-height: 1; white-space: nowrap; }
   .unit { font-family: var(--sans); font-size: .34em; color: var(--accent); font-weight: 500; margin-left: .25em; letter-spacing: 0; text-shadow: none; }
   .side { text-align: right; font-size: 12.5px; color: var(--muted); line-height: 1.7; white-space: nowrap; }
   .side b { color: var(--text); font-weight: 500; font-family: var(--mono); }
@@ -62,7 +87,8 @@
   .bg i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; transition: width .12s; box-shadow: 0 0 12px var(--glow); }
   .ctlrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-  .stats { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: .9vh; }
+  /* size-contained: its histogram canvas mustn't size the row it fills */
+  .stats { grid-row: 2; contain: size; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: .9vh; }
   .shead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .scope { font-size: 12px; color: var(--muted); white-space: nowrap; }
   .scope b { color: var(--text); font-weight: 600; }
@@ -75,7 +101,7 @@
   .chk i { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid var(--dim); display: inline-block; }
   .chk.on i { background: var(--fit); border-color: var(--fit); }
 
-  .chart { grid-column: 1 / -1; display: grid; grid-template-rows: auto auto minmax(0, 1fr) 48px; gap: 7px; }
+  .chart { grid-row: 3; grid-column: 1 / -1; display: grid; grid-template-rows: auto auto minmax(0, 1fr) 48px; gap: 7px; }
   .chead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .live { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
   .live.paused .dot { background: var(--mean); box-shadow: 0 0 10px var(--mean); }
@@ -111,7 +137,7 @@
   /* ---- additions over the mockup ---- */
   .conn { font-size: 12.5px; }
   .conn.bad .dot { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
-  .banner { grid-column: 1 / -1; padding: 10px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--mean); color: var(--text); font-size: 13px; display: none; }
+  .banner { padding: 10px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--mean); color: var(--text); font-size: 13px; display: none; }
   .banner.on { display: block; }
   .row input[type=text], .row input[type=password], .row select { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12.5px; }
   .row select { max-width: 190px; }
@@ -143,7 +169,9 @@
   #theme { order: 10; max-width: 100%; overflow-x: auto; }
   .card { padding: 12px; }
   .ctl, .stats, .chart { display: flex; flex-direction: column; gap: 10px; }
-  .readrow { flex-wrap: wrap; gap: 4px 14px; }
+  .stats { contain: none; }
+  .top { gap: 10px; }
+  .readrow { flex-wrap: wrap; gap: 4px 14px; container-type: normal; }
   .reading { font-size: 15vw; }
   .secv { font-size: 24px; }
   .side { text-align: left; display: flex; flex-wrap: wrap; gap: 2px 14px; line-height: 1.4; }

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -148,17 +149,31 @@ static void ws_send_bin(void *ctx, const uint8_t *b, size_t n)
     httpd_ws_send_frame(ctx, &f);
 }
 
+/* {"t":t,"raw":raw}, escaped a piece at a time into a buffer on the stack
+ * and sent as WebSocket fragments: the settings list (up to 4 KB, twice
+ * that escaped) took 12 KB of heap at every page's hello, and a page
+ * reloading during an HTTPS check hung rc7 (issue #55). */
 static void send_wrapped(httpd_req_t *req, const char *t, const char *raw)
 {
-    size_t cap = strlen(raw) * 2 + 40;
-    char *j = malloc(cap);
-    if (!j) return;
-    size_t k = (size_t)snprintf(j, cap, "{\"t\":\"%s\",\"raw\":\"", t);
-    k += lu_json_esc(j + k, cap - k - 3, raw);
-    strcpy(j + k, "\"}");
-    ws_send_text(req, j);
-    free(j);
+    char b[512];
+    size_t k = (size_t)snprintf(b, sizeof b, "{\"t\":\"%s\",\"raw\":\"", t);
+    bool first = true;
+    for (;;) {
+        k += lu_json_esc_part(b + k, sizeof b - 2 - k, &raw);       /* room kept for the end */
+        bool last = !*raw;
+        if (last) { strcpy(b + k, "\"}"); k += 2; }
+        httpd_ws_frame_t f = { .type = first ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_CONTINUE,
+                               .payload = (uint8_t *)b, .len = k, .final = last, .fragmented = true };
+        if (httpd_ws_send_frame(req, &f) != ESP_OK || last) return;
+        first = false;
+        k = 0;
+    }
 }
+
+/* One buffer for the handlers' big replies and uploads: the server runs
+ * them on its one task, one at a time (the socket's hello too). Five of
+ * their own took 14 KB that the backlog needed (issue #49). */
+static char scratch[4096];
 
 /* "link-0.1.0+1a2b3c4d": the version and the first 8 hex digits of the
  * running app's ELF SHA-256, so an update (USB or the page) can be seen to
@@ -179,13 +194,13 @@ static void hello(httpd_req_t *req)
     static const char *const kinds[] = { "none", "probing", "ours", "stock" };
     char b[700], e[200];
     lu_json_esc(e, sizeof e, link_idn());
-    snprintf(b, sizeof b, "{\"t\":\"hello\",\"fw\":\"%s\",\"node\":\"%s\",\"meter\":\"%s\",\"idn\":\"%s\",\"usb_busy\":%s}",
-             fw_id(), wifi_node(), kinds[link_meter()], e, link_usb_busy() ? "true" : "false");
+    /* ntp: the Link keeps the meter's clock, so the page doesn't set it on opening */
+    snprintf(b, sizeof b, "{\"t\":\"hello\",\"fw\":\"%s\",\"node\":\"%s\",\"meter\":\"%s\",\"idn\":\"%s\",\"usb_busy\":%s,\"ntp\":%s}",
+             fw_id(), wifi_node(), kinds[link_meter()], e, link_usb_busy() ? "true" : "false", ntp_active() ? "true" : "false");
     ws_send_text(req, b);
     const char *st = link_state_raw();
     if (st[0]) send_wrapped(req, "state", st);
-    const char *se = link_settings_raw();
-    if (se[0]) send_wrapped(req, "settings", se);
+    if (link_settings_copy(scratch, sizeof scratch)) send_wrapped(req, "settings", scratch);
     const char *d = link_disp_json();
     if (d[0]) ws_send_text(req, d);
     wifi_json(b, sizeof b);
@@ -308,9 +323,8 @@ static esp_err_t json_reply(httpd_req_t *req, const char *j)
 
 static esp_err_t api_wifilog(httpd_req_t *req)
 {
-    static char b[4096];                         /* 48 events */
-    wifi_log_json(b, sizeof b);
-    return json_reply(req, b);
+    wifi_log_json(scratch, sizeof scratch);      /* 48 events */
+    return json_reply(req, scratch);
 }
 
 static esp_err_t api_txpower_get(httpd_req_t *req)
@@ -349,14 +363,27 @@ static esp_err_t api_status(httpd_req_t *req)
     size_t len = 0;
     bool restore = false;
     bool have = update_image(0, &len, &restore) != NULL;
-    char b[500], e[200];
+    char e[200], t[200], af[200], st[260], sk[240];
     lu_json_esc(e, sizeof e, link_idn());
-    snprintf(b, sizeof b, "{\"fw\":\"%s\",\"node\":\"%s\",\"meter\":\"%s\",\"idn\":\"%s\",\"wayback\":%s,"
-             "\"image\":%s,\"image_len\":%u,\"image_restore\":%s,\"usb_busy\":%s,\"password\":%s,\"up_s\":%lu}",
+    release_tls_json(t, sizeof t);
+    health_json(af, sizeof af, st, sizeof st);
+    health_stacks_json(sk, sizeof sk);
+    /* heap and backlog for the bench (issue #49): free now, the largest
+     * block, the least free since start; backlog in readings (0: off);
+     * the release check's own memory (issue #53); failed allocations, the
+     * health check's restarts and the tasks' least free stack (issue #55) */
+    char *b = scratch;
+    snprintf(b, sizeof scratch, "{\"fw\":\"%s\",\"node\":\"%s\",\"meter\":\"%s\",\"idn\":\"%s\",\"wayback\":%s,"
+             "\"image\":%s,\"image_len\":%u,\"image_restore\":%s,\"usb_busy\":%s,\"password\":%s,\"up_s\":%lu,\"boot_state\":\"%s\","
+             "\"heap_free\":%u,\"heap_largest\":%u,\"heap_min\":%u,\"backlog\":%lu,\"tls_arena\":%s,"
+             "\"alloc_fail\":%s,\"stuck\":%s,\"stacks\":%s}",
              fw_id(), wifi_node(), kinds[link_meter()], e, update_way_back_ok() ? "true" : "false",
              have ? "true" : "false", (unsigned)len, restore ? "true" : "false",
              link_usb_busy() ? "true" : "false", pagepass[0] ? "true" : "false",
-             (unsigned long)(esp_timer_get_time() / 1000000));
+             (unsigned long)(esp_timer_get_time() / 1000000), release_boot_state(),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT), (unsigned long)link_backlog_items(), t,
+             af, st, sk);
     return json_reply(req, b);
 }
 
@@ -415,19 +442,25 @@ static esp_err_t api_setup(httpd_req_t *req)
     return json_reply(req, "{\"ok\":true}");
 }
 
+/* An upload running (an image, or a Link update): the health check
+ * never restarts the Link meanwhile (issue #55). One task: a counter. */
+static int uploading;
+bool web_busy(void) { return __atomic_load_n(&uploading, __ATOMIC_RELAXED) > 0; }
+
 /* An image upload, streamed into its partition (which: 0 uploaded, 1 way back). */
-static esp_err_t upload(httpd_req_t *req, int which)
+static esp_err_t upload_in(httpd_req_t *req, int which)
 {
     if (!authorised(req)) return ESP_OK;
     char q[32] = "", v[4] = "0";
     httpd_req_get_url_query_str(req, q, sizeof q);
     httpd_query_key_value(q, "restore", v, sizeof v);
-    if (link_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running\"}");
+    if (link_busy() || release_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running\"}");
     if (!update_begin(which, req->content_len)) return json_reply(req, "{\"ok\":false,\"why\":\"too big or empty\"}");
-    static uint8_t buf[2048];
+    uint8_t *buf = (uint8_t *)scratch;
+    const size_t bufn = 2048;
     size_t got = 0;
     while (got < req->content_len) {
-        int n = httpd_req_recv(req, (char *)buf, sizeof buf);
+        int n = httpd_req_recv(req, (char *)buf, bufn);
         if (n <= 0) return json_reply(req, "{\"ok\":false,\"why\":\"upload interrupted\"}");
         if (!update_write(which, buf, (size_t)n)) return json_reply(req, "{\"ok\":false,\"why\":\"flash write failed\"}");
         got += (size_t)n;
@@ -437,6 +470,13 @@ static esp_err_t upload(httpd_req_t *req, int which)
     lu_json_esc(e, sizeof e, ok ? "" : why);
     snprintf(r, sizeof r, "{\"ok\":%s,\"why\":\"%s\"}", ok ? "true" : "false", e);
     return json_reply(req, r);
+}
+static esp_err_t upload(httpd_req_t *req, int which)
+{
+    __atomic_fetch_add(&uploading, 1, __ATOMIC_RELAXED);
+    esp_err_t e = upload_in(req, which);
+    __atomic_fetch_sub(&uploading, 1, __ATOMIC_RELAXED);
+    return e;
 }
 static esp_err_t api_image(httpd_req_t *req) { return upload(req, 0); }
 static esp_err_t api_stock(httpd_req_t *req) { return upload(req, 1); }
@@ -450,7 +490,7 @@ static esp_err_t api_install(httpd_req_t *req)
         return json_reply(req, "{\"ok\":false,\"why\":\"type INSTALL to confirm\"}");
     lu_json_int(b, "source", &source);
     lu_json_int(b, "entry", &entry);
-    if (link_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running (here or over USB)\"}");
+    if (link_busy() || release_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running (here or over USB)\"}");
     if (!update_way_back_ok()) return json_reply(req, "{\"ok\":false,\"why\":\"load the way back (stock V4.9.1) first\"}");
     link_req_t r = { .kind = REQ_INSTALL, .arg = source ? 1 : 0, .arg2 = entry ? 1 : 0 };
     return json_reply(req, link_post(&r) ? "{\"ok\":true}" : "{\"ok\":false,\"why\":\"busy\"}");
@@ -462,10 +502,11 @@ static esp_err_t api_calib(httpd_req_t *req)
     if (link_meter() != METER_OURS)
         return httpd_resp_send(req, "Only with OpenOWON running. On stock, save it with scripts/serial-dump.py.\n",
                                HTTPD_RESP_USE_STRLEN);
-    static char out[4096];
+    char *out = scratch;
+    const size_t outn = sizeof scratch;
     int st = 0;
     uint32_t ticket = link_query("CAL:FACT:LIST?");
-    for (int i = 0; ticket && i < 60 && (st = link_query_result(ticket, out, sizeof out)) == 0; i++)
+    for (int i = 0; ticket && i < 60 && (st = link_query_result(ticket, out, outn)) == 0; i++)
         vTaskDelay(pdMS_TO_TICKS(50));
     bool ok = ticket && st == 1;
     httpd_resp_set_type(req, "text/plain");
@@ -475,17 +516,18 @@ static esp_err_t api_calib(httpd_req_t *req)
     return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
 }
 
-static esp_err_t api_ota(httpd_req_t *req)
+static esp_err_t ota_in(httpd_req_t *req)
 {
     if (!authorised(req)) return ESP_OK;
-    if (link_busy()) return json_reply(req, "{\"ok\":false}");
+    if (link_busy() || release_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running\"}");
     const esp_partition_t *p = esp_ota_get_next_update_partition(NULL);
     esp_ota_handle_t h;
     if (!p || esp_ota_begin(p, req->content_len, &h) != ESP_OK) return json_reply(req, "{\"ok\":false}");
-    static uint8_t buf[2048];
+    uint8_t *buf = (uint8_t *)scratch;
+    const size_t bufn = 2048;
     size_t got = 0;
     while (got < req->content_len) {
-        int n = httpd_req_recv(req, (char *)buf, sizeof buf);
+        int n = httpd_req_recv(req, (char *)buf, bufn);
         if (!got && n > 0 && !lu_esp_app_image(buf, (size_t)n)) {     /* the full image would brick the C3 */
             esp_ota_abort(h);
             return json_reply(req, "{\"ok\":false,\"why\":\"not a Link update image (the -c3-update.bin)\"}");
@@ -498,6 +540,97 @@ static esp_err_t api_ota(httpd_req_t *req)
     vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
     return ESP_OK;
+}
+
+static esp_err_t api_ota(httpd_req_t *req)
+{
+    __atomic_fetch_add(&uploading, 1, __ATOMIC_RELAXED);    /* and the restart after it */
+    esp_err_t e = ota_in(req);
+    __atomic_fetch_sub(&uploading, 1, __ATOMIC_RELAXED);
+    return e;
+}
+
+/* The health check's probe (issue #55): work queued to the server's own
+ * task, through its control socket, so it runs only if the server and
+ * lwIP do. One at a time; one lost (a full queue) is sent again. */
+static volatile uint32_t probe_ran, probe_sent;
+static volatile bool probe_out;
+static void probe_work(void *arg)
+{
+    (void)arg;
+    probe_ran = (uint32_t)(esp_timer_get_time() / 1000);
+    probe_out = false;
+}
+#define PROBE_EVERY_MS 5000u
+#define PROBE_LOST_MS  15000u
+
+void web_probe(uint32_t now)
+{
+    if (!srv || now - probe_sent < (probe_out ? PROBE_LOST_MS : PROBE_EVERY_MS)) return;
+    probe_sent = now;
+    probe_out = httpd_queue_work(srv, probe_work, NULL) == ESP_OK;
+}
+uint32_t web_probe_at(void) { return probe_ran; }
+
+/* The meter's clock by NTP (issue #20): {"on":0|1,"server":"","tz":""}. */
+static esp_err_t api_ntp_get(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    char b[400];
+    ntp_json(b, sizeof b);
+    return json_reply(req, b);
+}
+
+static esp_err_t api_ntp_post(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    char b[300], srv[80] = "", tz[80] = "", why[100], e[120], r[160];
+    long on = 0;
+    if (body(req, b, sizeof b) < 0 || !lu_json_int(b, "on", &on)) return json_reply(req, "{\"ok\":false}");
+    lu_json_str(b, "server", srv, sizeof srv);
+    lu_json_str(b, "tz", tz, sizeof tz);
+    if (ntp_set(on != 0, srv, tz, why, sizeof why)) return json_reply(req, "{\"ok\":true}");
+    lu_json_esc(e, sizeof e, why);
+    snprintf(r, sizeof r, "{\"ok\":false,\"why\":\"%s\"}", e);
+    return json_reply(req, r);
+}
+
+/* New releases on GitHub (issue #40): the last check, and the settings.
+ * POST {"check":1} checks now, the only way a check starts (issue #51);
+ * {"url":"..."} sets the developer's manifest.
+ * {"install":"link"|"meter","confirm":"INSTALL"} is the page's one click
+ * (issue #41): fetch that file from the release and install it. */
+static esp_err_t api_release_get(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    release_json(scratch, sizeof scratch);
+    return json_reply(req, scratch);
+}
+
+static esp_err_t api_release_post(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    char b[400], u[RC_URL_MAX + 2], why[120], e[250], r[300];
+    long now = 0;
+    if (body(req, b, sizeof b) < 0) return json_reply(req, "{\"ok\":false}");
+    char what[8], c[16];
+    if (lu_json_str(b, "install", what, sizeof what)) {
+        bool ok = false;
+        if (!lu_json_str(b, "confirm", c, sizeof c) || strcmp(c, "INSTALL")) snprintf(why, sizeof why, "not confirmed");
+        else if (strcmp(what, "link") && strcmp(what, "meter")) snprintf(why, sizeof why, "install what?");
+        else ok = release_install(what[0] == 'l' ? RC_LINK : RC_METER, why, sizeof why);
+        if (ok) return json_reply(req, "{\"ok\":true}");
+        lu_json_esc(e, sizeof e, why);
+        snprintf(r, sizeof r, "{\"ok\":false,\"why\":\"%s\"}", e);
+        return json_reply(req, r);
+    }
+    lu_json_int(b, "check", &now);
+    bool has_url = lu_json_str(b, "url", u, sizeof u);
+    if (has_url && strlen(u) > RC_URL_MAX) return json_reply(req, "{\"ok\":false,\"why\":\"manifest URL too long\"}");
+    if (release_set(now != 0, has_url ? u : NULL, why, sizeof why)) return json_reply(req, "{\"ok\":true}");
+    lu_json_esc(e, sizeof e, why);
+    snprintf(r, sizeof r, "{\"ok\":false,\"why\":\"%s\"}", e);
+    return json_reply(req, r);
 }
 
 static esp_err_t api_password(httpd_req_t *req)
@@ -515,7 +648,7 @@ void web_start(void)
     store_get_str("pagepass", pagepass, sizeof pagepass);
     load_bundle();
     httpd_config_t c = HTTPD_DEFAULT_CONFIG();
-    c.max_uri_handlers = 24;
+    c.max_uri_handlers = 26;
     c.uri_match_fn = httpd_uri_match_wildcard;
     c.lru_purge_enable = true;
     c.stack_size = 8192;
@@ -541,7 +674,12 @@ void web_start(void)
         { .uri = "/api/calib", .method = HTTP_GET, .handler = api_calib },
         { .uri = "/api/ota", .method = HTTP_POST, .handler = api_ota },
         { .uri = "/api/password", .method = HTTP_POST, .handler = api_password },
+        { .uri = "/api/ntp", .method = HTTP_GET, .handler = api_ntp_get },
+        { .uri = "/api/ntp", .method = HTTP_POST, .handler = api_ntp_post },
+        { .uri = "/api/release", .method = HTTP_GET, .handler = api_release_get },
+        { .uri = "/api/release", .method = HTTP_POST, .handler = api_release_post },
         { .uri = "/*", .method = HTTP_GET, .handler = file_handler },
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) httpd_register_uri_handler(srv, &uris[i]);
+    release_app_ok(APP_OK_WEB);                  /* rollback: the server is up */
 }

@@ -67,7 +67,7 @@ and saves:
 ### Factory record — 0x0803F800
 
 Calibration `coef` / `zero` tables at +0x1F8 / +0x3B0, identity strings at
-+0x14 / +0x133. **Never reset by firmware.** Layout in `calibration.md`.
++0x14 / +0x133, serial number at +0x28, model at +0x3C / +0x50. **Never reset by firmware.** Layout in `calibration.md`.
 
 ## The write path
 

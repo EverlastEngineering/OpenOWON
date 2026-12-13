@@ -1,0 +1,45 @@
+# Issue #61: AC with DC on the input. AC blocks DC with a capacitor, which
+# recharges after every reconfiguration: the meter's dual AC read an AA cell
+# as 1.33 V AC, and AC auto-range cycled for good. lib/sim models the step
+# (sim_hy3131.c: AC_HOLD_MS, AC_TAU_MS). Each expect is a check.
+
+# An AA cell, DC volts with DUAL -> AC: the secondary reads 0 at every
+# update (one every ~3.2 s), the primary the cell.
+set dcv 1.36
+run 2000
+key DUAL
+key F2
+run 4000
+expect sub 0.0000 V AC   5 V   ACV
+run 1000
+expect sub 0.0000 V AC   5 V   ACV
+run 1000
+expect sub 0.0000 V AC   5 V   ACV
+expect reading 1.3600
+shot build/sim-61-dual-dc-ac.bmp
+
+# AC volts, auto: settles on 500 mV at 0 and stays.
+key F5
+key V
+run 6000
+expect range AUTO 500 mV
+expect reading 0.00
+run 3000
+expect range AUTO 500 mV
+run 3000
+expect range AUTO 500 mV
+expect reading 0.00
+
+# AC current with 20 mA DC in the mA jack: the same, on the lowest range.
+set dcv 0
+set dci 0.02
+key I
+key I
+run 8000
+expect range AUTO 500 uA
+expect reading 0.00
+run 3000
+expect range AUTO 500 uA
+run 3000
+expect range AUTO 500 uA
+expect reading 0.00

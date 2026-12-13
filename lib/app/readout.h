@@ -54,8 +54,12 @@ double readout_fullscale(meas_fn_t fn, int range);
  * or in seconds for period mode.
  * Writes "overload" when over range, "Open" for an open continuity/diode.
  * Only characters the stock big font has are emitted. */
-size_t readout_value(char *out, size_t cap, meas_fn_t fn, int range, double si,
-                     bool overload);
+size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double si,
+                        bool overload, int extra);
+/* extra: that many digits more than stock's (HI-RES, issue #24); only the
+ * functions with a full scale (not frequency, temperature, continuity or
+ * diode) take it. */
+#define readout_value(o, c, f, r, s, ov) readout_value_ex(o, c, f, r, s, ov, 0)
 
 /* Unit label for the range, e.g. "mV DC", "kOhm", "uF", "Hz", "C". */
 const char *readout_unit(meas_fn_t fn, int range, bool period);

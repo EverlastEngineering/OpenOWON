@@ -50,8 +50,16 @@ Some slots are read under other names, so not every slot is a plain gain:
 | --- | --- | --- |
 | +0x566 + range·2 | int16 | `ACC`, shown for ACV ranges 1 and 2 (`%03d`) |
 | +0x56C | int32 | sanity-checked and defaulted (0x69E) by `FUN_08008EE0` |
-| +0x14, +0x133 | strings | identity/model text; `+0x78` selects which one is shown |
-| +0x28 | 20 bytes | sent ahead of the record by the serial dump |
+| +0x14, +0x133 | strings | identity/model text; `+0x78` selects which one is shown. `VERSION <arg>` writes the selected one and copies it to the version string `*IDN?` prints last |
+| +0x28 | 20 bytes | **the serial number**: `*IDN?`'s third field, and the 20 bytes the serial dump sends ahead of the record. Text, NUL-padded. OpenOWON reads it for `*IDN?` and SERIAL NUM (issue #31) |
+| +0x3C, +0x50 | 20 bytes | the model name (`XDM1241`), `*IDN?`'s second field; `MODEL <arg>` writes +0x50 in RAM (`meas_record_model`, issue #1) |
+| +0x64 | 20 bytes | the maker, `*IDN?`'s first field (`OWON`) |
+
+How sure: stock's `*IDN?` handler is one `sprintf(buf, "%s,%s,%s,%s,3",
+rec+0x64, rec+0x50, rec+0x28, version)`, read off the disassembly of
+V2.1.2 (0x08011204) and V4.9.1 (0x08014FE6, which picks +0x3C instead of
++0x50 in one variant). Stock answers `OWON,XDM1241,<8 digits>,V4.3.0,3`
+(`scpi.md`).
 
 ## How it is applied — DC voltage (all functions: `measurement.md`)
 

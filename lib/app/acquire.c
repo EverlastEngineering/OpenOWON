@@ -74,9 +74,13 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
     a->t0 = p->millis();
     a->ct_gate_at = a->t0;
     a->flags = 0;
-    a->discard = (fn == MEAS_OHM2 || fn == MEAS_OHM4 || fn == MEAS_CONT || fn == MEAS_DIODE ||
-                  (fn == MEAS_TEMP && range > 0))     /* PT100/PT1000: an ohms reading */
-                 ? ACQ_DISCARD_OHM : fn == MEAS_CAP ? ACQ_DISCARD_CAP : ACQ_DISCARD;
+    static const uint8_t drop[MEAS_NFUNC] = {
+        ACQ_DISCARD, ACQ_DISCARD_AC, ACQ_DISCARD, ACQ_DISCARD_AC,             /* DCV ACV DCI ACI */
+        ACQ_DISCARD_OHM, ACQ_DISCARD_OHM, ACQ_DISCARD_OHM, ACQ_DISCARD_OHM,   /* OHM2 OHM4 CONT DIODE */
+        ACQ_DISCARD_CAP, ACQ_DISCARD, ACQ_DISCARD,                            /* CAP FREQ TEMP */
+    };
+    a->discard = (fn == MEAS_TEMP && range > 0) ? ACQ_DISCARD_OHM   /* PT100/PT1000: an ohms reading */
+                                                : drop[fn];
     a->st = next;
 }
 
@@ -144,6 +148,23 @@ static bool convert(acq_t *a, const platform_t *p, meas_fn_t fn, int range, acq_
         uint64_t rms = 0;
         for (int i = 4; i >= 0; i--) rms = rms << 8 | b[i];
         out->value = meas_ac(cal, fn, range, rms, a->cal_mode);
+        /* #61: AC blocks DC with a capacitor, which recharges after any
+         * reconfiguration with DC on the input (dual DC <-> AC, or another
+         * range's taps). On our meter (2026-12-11, an AA cell) the RMS sums
+         * then read near the whole DC for ~0.7 s (the third still 98% of
+         * it, hence three discards: those three agree), and 0 from ~1.2 s;
+         * the low ranges overload. So past the discards a reading must also
+         * agree with the one before within 1% of full scale, and not be
+         * over it, or it is dropped too, for up to ACQ_AC_SETTLE_MS. The
+         * app never sees the step, so never ranges on it. */
+        float f = (float)(out->value / meas_to_si(fn, range, meas_fullscale(fn, range)));
+        bool agree = fabsf(f) < 1.0f && fabsf(f - a->ac_prev) <= 0.01f;
+        uint32_t now = p->millis();
+        a->ac_prev = f;
+        if (!a->discard && now - a->t0 < ACQ_AC_SETTLE_MS) {
+            if (agree) a->t0 = now - ACQ_AC_SETTLE_MS;    /* settled: no checks till the next configure */
+            else a->discard = 1;
+        }
         return true;
     }
     case MEAS_CAP: {

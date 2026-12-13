@@ -91,6 +91,60 @@ reading = v * gain - off;
 Units follow FS: mV on ranges 0–1, V on 2–5. The offset is applied only on the
 50 mV and 500 mV ranges.
 
+### How many digits AD1 carries (HI-RES, issue #24)
+
+EEVblog #341 asked for one more digit: OWON's PC app records AD1 at "6.5
+digit resolution ... resolution, not precision". Ours, worked out from the
+formula above and the noise measured on our meter.
+
+**Quantisation is not the limit.** The display shows 50,000 counts on a
+range (5.0000 V; 1000.0 V on the top range). AD1 has ±8,388,606:
+
+| Range | AD1 full scale | 1 AD1 count | AD1 counts per display count | per HI-RES count |
+| --- | --- | --- | --- | --- |
+| 50 mV, 500 mV, 50 V, 500 V | 1.36667 × FS | 8.146 × 10⁻⁸ × FS | 122.8 | 12.3 |
+| 5 V | 7.51667 V | 0.896 µV | 111.6 | 11.2 |
+| 1000 V | 1366.67 V | 163 µV | 614 | 61.4 |
+
+About 6.1 million counts to full scale, so a sixth digit is 11–12 AD1
+counts (61 on 1000 V) and costs nothing in quantisation. The calibration
+gain is stored to 1 ppm (`calibration.md`), finer than the extra digit's
+2 ppm of full scale.
+
+**Noise is.** The T-DCV run (`results/bench-20261114.csv`, 2026-11-14): 8
+conversions a step at R22 0x16 (SPEED LOW, ~246 ms each; the display
+averages what arrives in each 200 ms update, so about one conversion a
+reading), population SD, from a bench supply whose own noise is included:
+
+| Range | Input | SD | SD in display counts | SD in HI-RES counts |
+| --- | --- | --- | --- | --- |
+| 50 mV | leads shorted | 0.57 µV | 0.57 | **5.7** |
+| 500 mV | −0.4 V | 4.5–6.3 µV | 0.45–0.63 | **4.5–6.3** |
+| 5 V | ±1.5 V | 12–19 µV | 0.12–0.19 | **1.2–1.9** |
+| 50 V | 9, 12, 30 V | 109–167 µV | 0.11–0.17 | **1.1–1.7** |
+
+An independent figure agrees: BugCatcher's chart from OWON's app (#179,
+#341), two alkaline cells at ~3.21 V, ±30 µV at 1 s, about 1 HI-RES count
+SD on the 5 V range.
+
+**So:** from 5 V up the extra digit sits at the noise floor (SD 1–2 of
+its counts): it flickers by a couple of counts but resolves a real change
+of 20–30 µV on 5 V, finer when averaged (STATS, the histogram's mean).
+That is resolution worth showing. On 50 mV and 500 mV it would be ~6
+counts of SD: mostly noise, so those ranges keep five digits. 500 V and
+1000 V take it by the same arithmetic; their noise is not measured yet.
+HI-RES is SPEED LOW only: each step of SPEED halves AD1's oversampling,
+and the noise at MID and HIGH is not measured. None of this is accuracy:
+calibration and the references (agreement with a supply to ~0.03%, T-DCV:
+450 µV at 1.5 V) are some 45 times coarser than the extra digit on 5 V.
+
+Other functions are left as stock. DC current and ohms take the same AD1
+arithmetic but have no noise measurement at this level; AC (the RMS
+register, 2¹⁸ scale), capacitance and frequency are other arithmetic.
+Over SCPI `MEAS?`/`READ?` already give `%E`, seven significant figures of
+the unrounded reading, which is more than the extra digit, in stock's
+format.
+
 ## DC current — func 2
 
 ```c
@@ -118,6 +172,9 @@ reading = sqrt((double)rms_sq) / 262143.0 * K[range] * coef / 1e6;
 
 262143 = 2¹⁸ − 1. **ACI only:** outside calibration mode, readings below 1% of
 full scale (`FS × 0.01`) are forced to 0. There is no AC offset term.
+
+With DC on the input, the coupling capacitor's step reads as AC for about a
+second after each reconfiguration; ours waits it out (`docs/app.md`, #61).
 
 The handlers run only when the AD2 ready bit, latched into RAM 0x20001428
 bit 1 by `stock_hy_data_ready`, is set.

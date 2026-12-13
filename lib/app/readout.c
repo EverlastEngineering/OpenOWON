@@ -102,8 +102,8 @@ int readout_autorange(meas_fn_t fn, int range, double si, bool overload)
 }
 
 
-size_t readout_value(char *out, size_t cap, meas_fn_t fn, int range, double si,
-                     bool overload)
+size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double si,
+                        bool overload, int extra)
 {
     int n;
     if ((fn == MEAS_CONT || fn == MEAS_DIODE) && overload)
@@ -126,6 +126,7 @@ size_t readout_value(char *out, size_t cap, meas_fn_t fn, int range, double si,
         int fs = meas_fullscale(fn, range);
         int dec = 5 - int_digits(fs);
         if (dec < 0) dec = 0;
+        dec += extra;
         double v = si / pow(10.0, meas_unit_exp(fn, range));
         if (fabs(v) < 0.5 * pow(10.0, -dec)) v = 0.0;   /* no "-0.000" */
         n = snprintf(out, cap, "%.*f", dec, v);

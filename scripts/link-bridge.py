@@ -207,7 +207,7 @@ class SimMeter:
         elif u == "*IDN?":
             self.out += b"OWON,XDM1241,SIM,OpenOWON-sim\r\n"
         elif u == "SYST:SETT:LIST?":
-            self.out += (f"backlight|I|{self.backlight}|{self.backlight}%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave;"
+            self.out += (f"backlight|I|{self.backlight}|{self.backlight}%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;"
                          "beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH;wifi|B|1|ON|;version|T|0|OpenOWON-sim|;model|T|0|XDM1241|\r\n").encode()
         elif u.startswith("SYST:SETT BACKLIGHT,"):
             self.backlight = int(c.split(",")[1])

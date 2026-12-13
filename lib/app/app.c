@@ -9,7 +9,9 @@
 #include "readout.h"
 
 const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper,
-                                                   &theme_synthwave };   /* append only: stored by index */
+                                                   &theme_synthwave, &theme_bench, &theme_studio,
+                                                   &theme_phosphor };   /* append only: stored by index */
+const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
@@ -122,6 +124,7 @@ static void prefs_defaults(app_t *a)
     a->rate = 0;
     a->f5_key = F5_SPEED;               /* forum #326 */
     a->fixed_digits = true;             /* forum #327 */
+    a->hires = false;                   /* issue #24 */
     a->temp_unit = MEAS_DEG_C;
     a->baud_idx = MENU_BAUD_DEFAULT;
     a->span_idx = 0;
@@ -136,6 +139,7 @@ static void prefs_defaults(app_t *a)
 }
 
 /* F5 where it has no job of its own: the shortcut chosen in Utility -> F5 KEY.
+ * Temperature too: the TEMP key steps the sensor (issue #10, forum #345).
  * Applied and saved like the same change made in the menu. */
 static void f5_shortcut(app_t *a)
 {
@@ -579,8 +583,7 @@ void app_key(app_t *a, app_key_t k)
     case KEY_F4: stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
-        else if (a->fn == MEAS_FREQ) a->period = !a->period;   /* no 4-wire on this meter */
-        else if (a->fn == MEAS_TEMP) { a->range[MEAS_TEMP] = (a->range[MEAS_TEMP] + 1) % 3; restart(a); }
+
         else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && a_jack_avail(a)) {   /* mA jack <-> A jack */
             a->range[a->fn] = a->range[a->fn] >= READOUT_CURRENT_A_FIRST ? READOUT_CURRENT_A_FIRST - 1
                                                                        : READOUT_CURRENT_A_FIRST;
@@ -1522,8 +1525,14 @@ void app_build_view(app_t *a)
 
     if (!a->have && !(a->autohold && a->ah_holding))   /* a held reading outlives a ranging restart */
         snprintf(v->reading, sizeof v->reading, "-----");
-    else
-        readout_value(v->reading, sizeof v->reading, a->fn, code, shown, over);
+    else {
+        /* Issue #24 (EEVblog #341): HI-RES, one digit more in DC volts, 5 V
+         * range and up at SPEED LOW only. There the noise measured on our
+         * meter is 1-2 counts of the extra digit; on 50 and 500 mV it is
+         * ~6, so they stay as stock (docs/measurement.md). */
+        v->hires = a->hires && a->fn == MEAS_DCV && code >= 2 && !a->rate && !over;
+        readout_value_ex(v->reading, sizeof v->reading, a->fn, code, shown, over, v->hires);
+    }
     v->overload = over;
 
     /* B37: the bar, for functions with a full scale (not frequency or
@@ -1543,11 +1552,11 @@ void app_build_view(app_t *a)
     readout_range_label(rl, sizeof rl, a->fn, r);
     bool ranged = readout_autoranges(a->fn);
     snprintf(v->range, sizeof v->range, "%s%s", ranged && a->autorange ? "AUTO " : "", rl);
-    snprintf(v->status, sizeof v->status, "%s%s%s%s%s%s%s%s",
+    snprintf(v->status, sizeof v->status, "%s%s%s%s%s%s%s%s%s",
              ucal_active(&a->ucal, a->fn, r) ? "UCAL " : "",
              a->log.active ? "REC " : "", a->power ? "POWER " : a->dual ? "DUAL " : "",
              a->remote ? "RMT " : "", a->hold ? "HOLD " : "", a->autohold ? "A-HOLD " : "",
-             a->rel ? "REL " : "",
+             a->rel ? "REL " : "", v->hires ? "HI-RES " : "",
              a->math == MATH_STATS ? "STATS" : a->math == MATH_DBM ? (a->db_mode ? "dB" : "dBm") : "");
     for (size_t n = strlen(v->status); n && v->status[n - 1] == ' '; n--) v->status[n - 1] = 0;
 
@@ -1600,6 +1609,7 @@ void app_build_view(app_t *a)
             snprintf(v->reading, sizeof v->reading, "%s", fv);
             snprintf(v->unit, sizeof v->unit, "%s", fu);
             v->overload = false;
+            v->hires = false;             /* the DC reading went below */
             snprintf(v->sub, sizeof v->sub, "%s %s   %s   %s", main_val, main_unit, rl, readout_fn_name(a->fn));
         } else {
             snprintf(v->sub, sizeof v->sub, "%s %s   %s   %s", fv, fu, rl,
@@ -1692,8 +1702,7 @@ void app_build_view(app_t *a)
         snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
         key(v, 4, "SAVE", b1);
     }
-    else if (a->fn == MEAS_FREQ) key(v, 4, "SHOW", a->period ? "PERIOD" : "FREQ");
-    else if (a->fn == MEAS_TEMP) key(v, 4, "SENSOR", r == 0 ? "K" : r == 1 ? "PT100" : "PT1000");
+
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
         if (!a_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
@@ -1833,6 +1842,11 @@ static void draw_screen(const app_t *a, fb_t *f)
         else ui_mini_hist(f, th, &a->trace, mx, my, mw, mh);
     } else
         screen_measure(f, th, v->reading, v->unit, v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+    if (v->hires) {   /* issue #24: the extra digit again, dim, on its own pixels: resolution, not accuracy */
+        const char *d = v->reading + strlen(v->reading) - 1;
+        fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), BAR_H + 14,
+                      d, 6, 1, a->fixed_digits, th->dim);
+    }
     if (v->bar) ui_bar(f, th, 12, SCR_H - FOOT_H - 24, SCR_W - RAIL_W - 24, 10, v->bar_frac, v->bar_bipolar);
     if (v->sub[0]) {                      /* small when it would run under the rail */
         int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;

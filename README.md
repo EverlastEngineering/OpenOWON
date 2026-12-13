@@ -29,8 +29,9 @@ calibration is used as is and never modified.
 - **Power and energy:** watts, Wh and Ah from current and voltage on one
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
-  input, PT1000 sensors, and a duty-cycle alarm for the 10 A input.
-- **A nicer meter to use:** five colour themes, steady digits that don't
+  input, PT1000 sensors, an extra DC volts digit (HI-RES), and a
+  duty-cycle alarm for the 10 A input.
+- **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
   volume, an F5 shortcut key, and a backlight that dims without whining.
   It switches itself off after an idle time or on an empty battery.
@@ -57,14 +58,20 @@ See [OpenOWON compared with stock](docs/comparison.md) for the full list.
 
 | Meter | Status |
 | --- | --- |
-| OWON XDM1241 (stock firmware V4.x) | Supported |
-| OWON XDM1041 (stock firmware V4.x) | Reported working |
-| XDM1041 / XDM1241 with stock firmware V3.x | Reported working |
-| XDM1041 / XDM1241 with stock firmware V2.x (older STM32 board) | Not supported |
+| OWON XDM1241 with a GD32F303 chip | Supported |
+| OWON XDM1041 with a GD32F303 chip | Reported working |
+| XDM1041 / XDM1241 with an STM32F103 chip (an older board) | Not supported |
 | OWON XDM2041 | Not supported |
 
-Every meter reported so far, with its board and stock version, is in the
-[install guide](docs/install.md#which-meters-it-runs-on).
+The [OpenOWON Link](docs/link.md) is tested on the XDM1241 and reported
+working in an XDM1041 (forum #348).
+
+The chip on the digital board decides, not the stock firmware version.
+So far, meters that came with stock V3.x or V4.x have the GD32F303 and
+V2.x meters the STM32F103; V1.x meters are less clear. How to tell which
+chip yours has, what is unknown for V1.x, the early RS232 interface
+board, and every meter reported so far with its board and stock version
+are in the [install guide](docs/install.md#which-meters-it-runs-on).
 
 ## Installing
 
@@ -78,10 +85,12 @@ You need the meter's USB cable and a Windows, macOS or Linux computer.
    own copy can't be backed up.
 3. Open the app, choose the meter's port, then press **Back up** to save
    your calibration.
-4. Choose the stock file under **Stock image**, press **Install**, and
-   confirm. Switch the meter off and on again when the app asks.
+4. Choose the stock file under **Stock firmware (way back)**, press
+   **Install**, and confirm. Switch the meter off and on again when the
+   app asks.
 
-Later updates are one click, with no power cycle. **Restore stock** puts
+Later updates are one click, with no power cycle: the app tells you when a
+newer release is out and downloads it for you. **Restore stock** puts
 OWON's firmware back.
 
 <p align="center">
