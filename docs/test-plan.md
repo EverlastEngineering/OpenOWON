@@ -94,8 +94,8 @@ on generator ground. Scope channel **AC-coupled** (the generator's DC
 offset passes as DC current; this meter's AC reading ignores it, as on AC
 volts), **Measure → Vrms**, acquire **Average 16**, the trace filling at
 least half the screen height. Generator: sine, **100 Hz**, as much
-amplitude as it gives. Readings below 1% of full scale show 0 (stock's
-suppression).
+amplitude as it gives. Readings below 1% of full scale show LOW (stock's
+suppression shows 0; `MEAS?` still answers 0; issue #71).
 
 **Sizing.** Current ≈ V<sub>gen,RMS</sub> / (R + 50 Ω generator + the
 meter's shunt), so a weak generator limits the top ranges. At 0.31 V RMS:

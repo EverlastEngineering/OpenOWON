@@ -22,7 +22,7 @@ static const sr_def_t defs[] = {
     { "hires",           MI_HIRES,        SR_BOOL,   0, 1, 1 },
     { "batt_gauge",      MI_BATT_GAUGE,   SR_ENUM,   0, APP_NGAUGE - 1, 1 },
     { "low_batt_off",    MI_LOWBATT_OFF,  SR_BOOL,   0, 1, 1 },
-    { "speed",           MI_SPEED,        SR_ENUM,   0, 2, 1 },
+    { "speed",           MI_SPEED,        SR_ENUM,   0, APP_NSPEED - 1, 1 },   /* by stored code: VLO 3, ULO 4 (issue #70) */
     { "f5_key",          MI_F5_KEY,       SR_ENUM,   0, F5_N - 1, 1 },
     { "cont_threshold",  MI_THRESHOLD,    SR_INT,    1, 1000, 1 },
     { "diode_threshold", MI_DIODE_TH,     SR_INT,    APP_DIODE_TH_MIN, APP_DIODE_TH_MAX, 1 },
@@ -166,7 +166,6 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
 static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
 {
     static const char *const gauge[] = { "AUTO", "ON", "OFF" };
-    static const char *const speed[] = { "LOW", "MID", "HIGH" };
     static const char *const f5[] = { "SPEED", "BEEPER", "THEME", "OFF" };
     static const char *const tunit[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };
     switch (d->item) {
@@ -180,7 +179,7 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
         break;
     case MI_THEME:        snprintf(o, cap, "%s", app_themes[i]->name); break;
     case MI_BATT_GAUGE:   snprintf(o, cap, "%s", gauge[i]); break;
-    case MI_SPEED:        snprintf(o, cap, "%s", speed[i]); break;
+    case MI_SPEED:        snprintf(o, cap, "%s", app_speed_name[i]); break;
     case MI_F5_KEY:       snprintf(o, cap, "%s", f5[i]); break;
     case MI_SERIAL_SHOW:  snprintf(o, cap, "%s", app_serial_show[i]); break;
     case MI_TEMP_UNIT:    snprintf(o, cap, "%s", tunit[i]); break;

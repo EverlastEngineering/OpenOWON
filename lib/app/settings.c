@@ -8,7 +8,8 @@
  *   17     beeper
  *   18     backlight %
  *   19     theme index
- *   20     rate (0 S, 1 M, 2 F)
+ *   20     rate (0 S, 1 M, 2 F; 3 VLO, 4 ULO since issue #70, which older
+ *          builds ignore: they keep LOW)
  *   21     temperature unit (0 C, 1 F, 2 K)
  *   22     backlight dim timeout index (menu_dim_s)
  *   23     baud index (menu_baud)
@@ -59,7 +60,7 @@ _Static_assert(SETTINGS_MAX_LEN <= STORE_MAX_PAYLOAD, "a settings record must fi
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
-    if (cap < 53) return 0;
+    if (cap < 54) return 0;
     b[0] = (uint8_t)a->fn;
     for (int f = 0; f < MEAS_NFUNC; f++) b[1 + f] = (uint8_t)a->range[f];
     b[12] = a->autorange;
@@ -122,7 +123,7 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (b[18] <= 100) a->backlight_pct = b[18];
     if (b[19] < APP_NTHEMES) a->theme_idx = b[19];
     if (len >= 22) {                       /* added after the first layout */
-        if (b[20] <= 2) a->rate = b[20];
+        if (b[20] < APP_NSPEED) a->rate = b[20];
         if (b[21] <= 2) a->temp_unit = (meas_tunit_t)b[21];
     }
     if (len >= 25) {

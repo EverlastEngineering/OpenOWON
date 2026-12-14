@@ -93,6 +93,9 @@ void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c);
 int  fb_text_w(const char *s, int scale);
 int  fb_text_h(int scale);
 int  fb_text_missing(const char *s, int scale);
+/* s as written, never Title Case (the unit size has no lower case), its right
+ * edge at xr. */
+void fb_word_right(fb_t *f, int xr, int y, const char *s, int scale, rgb565_t c);
 /* Draw all-capital words in Title Case (set from theme_t.title_case by every
  * screen; exposed for tests and tools). */
 void ui_set_title_case(bool on);

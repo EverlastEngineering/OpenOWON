@@ -27,7 +27,8 @@ function push(t, v, s) {
 }
 function rateDt() {
   var r = meter.state.rate, f = meter.state.fn;
-  if (f === 'VOLT' || f === 'CURR' || f === 'RES' || f === 'TEMP') return r === 'S' ? 246 : r === 'M' ? 123 : 61.5;
+  /* VLO (V) and ULO (U) convert at S's rate; the meter averages its display (issue #70) */
+  if (f === 'VOLT' || f === 'CURR' || f === 'RES' || f === 'TEMP') return r === 'M' ? 123 : r === 'F' ? 61.5 : 246;
   if (f === 'VOLT AC' || f === 'CURR AC') return 100;
   return 250;
 }
@@ -150,7 +151,9 @@ function showReading() {
   $('rd').textContent = d[0];
   $('ru').textContent = d[1];
   $('rng').textContent = d[2] || '—';
-  $('readwrap').classList.toggle('over', /overload|open/i.test(d[0]));
+  var kind = OO.readingKind(d[0]);
+  $('readwrap').classList.toggle('over', kind === 'over');
+  $('readwrap').classList.toggle('low', kind === 'low');
   var st = meter.state, tags = [];
   if (st.auto === '1') tags.push('<span class="tag" style="background:transparent;color:var(--muted);padding:0">AUTO</span>');
   if (st.hold === '1') tags.push('<span class="tag">HOLD</span>');
@@ -194,7 +197,11 @@ function syncControls() {
 }
 function wireControls() {
   $('ranges').addEventListener('click', function (e) { var r = e.target.dataset.r; if (!r) return; cmd(r === 'AUTO' ? 'AUTO ON' : 'RANGE ' + r); });
-  $('speed').addEventListener('click', function (e) { if (e.target.dataset.r) cmd('RATE ' + e.target.dataset.r); });
+  $('speed').addEventListener('click', function (e) {
+    var r = e.target.dataset.r;
+    if (r === 'V' || r === 'U') setting('speed', r === 'V' ? 3 : 4);     /* not in stock's RATE (issue #70) */
+    else if (r) cmd('RATE ' + r);
+  });
   $('hold').onclick = function () { key('RUNSTOP'); };
   $('rel').onclick = function () { cmd(meter.state.rel === '1' ? 'CALC:STAT OFF' : 'CALC:FUNC NULL'); };
   $('math').addEventListener('click', function (e) { var m = e.target.dataset.m; if (m) cmd(m === 'OFF' ? 'CALC:STAT OFF' : 'CALC:FUNC ' + m); });
@@ -292,6 +299,8 @@ function refreshStatus() {
     if (s.idn && s.idn !== meter.idn) { meter.idn = s.idn; meterInfo(); }
     $('wb').textContent = s.wayback ? 'stock V4.9.1 kept ✓' : 'not yet';
     $('restore-stock').hidden = !s.wayback;
+    $('wb-where').hidden = !!s.wayback;              /* none kept: where V4.9.1 is (#75) */
+    $('wb-where-a').href = OO.WAY_BACK_URL;
     $('fw-link').textContent = OO.linkLine(s);
     if (picked) fwCard();
     if (OO.needsMet('wifi', s.caps)) { refreshNtp(); refreshRelease(); }
@@ -428,7 +437,8 @@ function btn(label, fn, go) {
   return b;
 }
 function fwCard() {
-  var c = OO.fwCard(picked.k, picked.buf.byteLength, linkSt), acts = $('fw-acts');
+  var st = { wayback: !!linkSt.wayback, ours: linkSt.meter === 'ours' };
+  var c = OO.fwCard(picked.k, picked.buf.byteLength, st), acts = $('fw-acts');
   var go = { install: ['Install on the meter', installPicked, true],
              wayback: ['Choose the stock file…', function () { $('wb-file').click(); }, true],
              restore: ['Put stock back on the meter…', restoreStock, false],
@@ -925,7 +935,7 @@ var demo = { seq: 0, lv: 4.4, tgt: 4.4, st: 'fn=RES;range=2;auto=1;rate=F;hold=0
 function demoStart() {
   conn(true);
   onMessage({ t: 'hello', fw: 'demo', node: 'openowon-demo', meter: 'ours', idn: 'OWON,XDM1241,0,OpenOWON-0.1.1' });
-  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;bargraph|B|1|ON|;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
+  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;bargraph|B|1|ON|;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH/VLO/ULO;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
   onMessage({ t: 'state', raw: demo.st });
   var items = [];
   for (var i = 0; i < 16 * 60 * 5; i++) items.push(demoReading());

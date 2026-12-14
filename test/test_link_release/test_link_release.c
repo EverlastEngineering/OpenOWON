@@ -448,9 +448,11 @@ static void test_what_may_be_installed(void)
     TEST_ASSERT_FALSE(rc_may_install(&m, RC_METER, &s, why, sizeof why));
     s.meter_idn = "OWON,XDM1241,1,OpenOWON-0.2.1";
 
-    s.way_back = false;                                       /* every meter install needs the way back */
+    s.way_back = false;                                       /* OpenOWON over OpenOWON: no way back needed (#75) */
+    TEST_ASSERT_TRUE_MESSAGE(rc_may_install(&m, RC_METER, &s, why, sizeof why), why);
+    s.meter_ours = false;                                     /* and never from stock, kept or not */
     TEST_ASSERT_FALSE(rc_may_install(&m, RC_METER, &s, why, sizeof why));
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(why, "V4.9.1"), why);
+    s.meter_ours = true;
     s.way_back = true;
 
     s.busy = true;

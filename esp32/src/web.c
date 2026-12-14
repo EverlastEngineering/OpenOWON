@@ -491,7 +491,12 @@ static esp_err_t api_install(httpd_req_t *req)
     lu_json_int(b, "source", &source);
     lu_json_int(b, "entry", &entry);
     if (link_busy() || release_busy()) return json_reply(req, "{\"ok\":false,\"why\":\"an install is running (here or over USB)\"}");
-    if (!update_way_back_ok()) return json_reply(req, "{\"ok\":false,\"why\":\"load the way back (stock V4.9.1) first\"}");
+    char why[128], e[160], j[200];
+    if (!update_may_install(source ? 1 : 0, link_meter(), why, sizeof why)) {   /* #75: not for ours over ours */
+        lu_json_esc(e, sizeof e, why);
+        snprintf(j, sizeof j, "{\"ok\":false,\"why\":\"%s\"}", e);
+        return json_reply(req, j);
+    }
     link_req_t r = { .kind = REQ_INSTALL, .arg = source ? 1 : 0, .arg2 = entry ? 1 : 0 };
     return json_reply(req, link_post(&r) ? "{\"ok\":true}" : "{\"ok\":false,\"why\":\"busy\"}");
 }

@@ -101,3 +101,13 @@ bool update_way_back_ok(void)
     const uint8_t *img = update_image(1, &n, NULL);
     return img && mupd_is_stock_way_back(img, n);
 }
+
+bool update_may_install(int source, meter_kind_t meter, char *why, size_t cap)
+{
+    size_t len;
+    bool restore = false;
+    if (!update_image(source, &len, &restore)) { snprintf(why, cap, "no image stored"); return false; }
+    mupd_meter_t m = meter == METER_OURS ? MUPD_METER_OURS : meter == METER_STOCK ? MUPD_METER_STOCK
+                   : MUPD_METER_UNKNOWN;
+    return mupd_way_back_gate(m, restore || source == 1, update_way_back_ok(), why, cap);
+}

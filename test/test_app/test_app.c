@@ -417,6 +417,35 @@ static void test_rel_hold_stats(void)
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "MAX 3"));
 }
 
+/* Issue #69 (forum #361): the STATS line keeps its digits. "%.6g" dropped a
+ * trailing zero (9.99860 read "9.9986"), the line got shorter and the draw
+ * switched it to the large font; from one reading to the next it changed
+ * size. Two averages that differ only by a trailing zero must give lines of
+ * the same width, drawn at the same size. */
+static void test_stats_line_keeps_its_width(void)
+{
+    const int room = SCR_W - RAIL_W - 24;            /* draw_screen's rule */
+    app.math = MATH_STATS;
+    app.st_min = 9.99852;
+    app.st_max = 9.99871;
+    app.st_n = 1;
+    app.st_sum = 9.99861;
+    app_build_view(&app);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "AVG 9.99861"));
+    int w1 = fb_text_w(app.view.sub, 2);
+    app.st_sum = 9.99860;
+    app_build_view(&app);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "AVG 9.99860"));
+    int w2 = fb_text_w(app.view.sub, 2);
+    TEST_ASSERT_EQUAL_INT(w1, w2);
+    TEST_ASSERT_EQUAL(w1 <= room, w2 <= room);       /* same font size */
+    app.st_min = 2.0;                                /* round values keep theirs too */
+    app.st_max = 3.0;
+    app.st_sum = 2.5;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("MIN 2.00000  MAX 3.00000  AVG 2.50000", app.view.sub);
+}
+
 static void test_noise_is_averaged(void)
 {
     w->dcv = 2.5;
@@ -585,7 +614,7 @@ static uint32_t cont_worst_latency(int speed)
 
 static void test_continuity_beeps_promptly_while_drawing(void)
 {
-    for (int speed = 0; speed <= 2; speed++) {
+    for (int speed = 0; speed <= APP_SPEED_HIGH; speed++) {   /* VLO, ULO: issue #70's test */
         setUp();
         uint32_t worst = cont_worst_latency(speed);
         char msg[64];
@@ -1200,7 +1229,7 @@ static void test_browse_recording(void)
     for (int i = 0; i < 40; i++) app_key(&app, KEY_DOWN);      /* to the start */
     sim_board_run(&app, 50);
     TEST_ASSERT_EQUAL_INT(0, app.view.cursor);
-    TEST_ASSERT_EQUAL_STRING_LEN("#1: 0 ", app.view.sub, 6);
+    TEST_ASSERT_EQUAL_STRING_LEN("#1: 0.00000 ", app.view.sub, 12);   /* issue #69: digits kept */
     app_key(&app, KEY_LEFT);                                   /* fine again */
     app_key(&app, KEY_UP);
     sim_board_run(&app, 50);
@@ -1926,7 +1955,7 @@ static void test_f5_default_cycles_speed(void)
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
     TEST_ASSERT_EQUAL_STRING("HIGH", app.view.key_value[4]);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(0, app.rate);     /* wraps */
+    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);   /* wraps to the slowest (issue #70) */
     TEST_ASSERT_TRUE(app.dirty);                                      /* saved like a menu change */
 }
 
@@ -2625,6 +2654,18 @@ static void test_link_D_record_matches_view(void)
     TEST_ASSERT_EQUAL(2, sscanf(d, "%31[^,],%31[^,]", reading, unit));
     TEST_ASSERT_EQUAL_STRING(app.view.reading, reading);
     TEST_ASSERT_EQUAL_STRING(app.view.unit, unit);
+}
+
+/* Issue #71: the page gets LOW as the display shows it. */
+static void test_link_D_record_says_low(void)
+{
+    app_key(&app, KEY_V);
+    w->acv = 0.003;
+    link_on();
+    link_run(6000);
+    const char *d = link_last('D');
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_STRING_LEN("LOW,mV AC,", d, 10);
 }
 
 static void test_link_S_record_on_function_change_and_on_menu_change(void)
@@ -3748,6 +3789,454 @@ static void test_power_settings_persist_and_older_records_keep_defaults(void)
     TEST_ASSERT_FALSE(fresh.low_batt_off);
 }
 
+/* ---- issue #71 (forum #358): AC below 1% of the range shows LOW ---------- */
+
+/* A reading put straight into the app, for the exact floor. */
+static void ac_view(meas_fn_t fn, int range, double si)
+{
+    app_select(&app, fn);
+    app.autorange = false;
+    app.range[fn] = range;
+    app.have = true;
+    app.overload = false;
+    app.value = si;
+    app_build_view(&app);
+}
+
+static void test_ac_below_floor_shows_low(void)
+{
+    double v;
+    ac_view(MEAS_ACV, 0, 4.9e-3);                    /* 0.98% of 500 mV */
+    READS("LOW");
+    TEST_ASSERT_TRUE(app.view.low);
+    TEST_ASSERT_EQUAL_STRING("mV AC", app.view.unit);
+    TEST_ASSERT_EQUAL_INT(0, fb_text_missing("LOW", 4));   /* drawn at the unit size */
+    TEST_ASSERT_TRUE(app_measurement(&app, &v));     /* SCPI, recording, SAVE: stock's 0 */
+    TEST_ASSERT_EQUAL_DOUBLE(0.0, v);
+    ac_view(MEAS_ACV, 0, 5.0e-3);                    /* 1.0%: the value */
+    READS("5.00");
+    TEST_ASSERT_FALSE(app.view.low);
+    TEST_ASSERT_TRUE(app_measurement(&app, &v));
+    TEST_ASSERT_EQUAL_DOUBLE(5.0e-3, v);
+
+    ac_view(MEAS_ACV, 0, 4.9e-3);                    /* REL bypasses the floor, as before */
+    app.rel = true;
+    app.rel_value = 0.0;
+    app_build_view(&app);
+    READS("4.90");
+    TEST_ASSERT_FALSE(app.view.low);
+    app.rel = false;
+
+    ac_view(MEAS_ACI, 0, 4.9e-6);                    /* AC current: 1% of 500 uA */
+    READS("LOW");
+    TEST_ASSERT_EQUAL_STRING("uA AC", app.view.unit);
+    ac_view(MEAS_ACI, 0, 5.0e-6);
+    READS("5.00");
+
+    ac_view(MEAS_CAP, 0, 0.4e-9);                    /* capacitance keeps stock's 0 */
+    TEST_ASSERT_FALSE(app.view.low);
+    TEST_ASSERT_NULL(strstr(app.view.reading, "LOW"));
+}
+
+/* Dual display: LOW where the AC reading is, main or swapped below. */
+static void test_ac_low_in_dual_display(void)
+{
+    ac_view(MEAS_ACV, 0, 1.0e-3);
+    app.dual = true;
+    app.dual_fn = MEAS_FREQ;
+    app.sec_have = true;
+    app.sec_value = 50.0;
+    app_build_view(&app);
+    READS("LOW");
+    TEST_ASSERT_EQUAL_STRING("50.000 Hz   500 mV   FREQ", app.view.sub);
+    app.dual_swapped = true;
+    app_build_view(&app);
+    READS("50.000");
+    TEST_ASSERT_FALSE(app.view.low);
+    TEST_ASSERT_EQUAL_STRING("LOW mV AC   500 mV   ACV", app.view.sub);
+    app.dual = app.dual_swapped = app.sec_have = false;
+}
+
+/* On the simulated board, end to end; SCPI answers as stock did. */
+static void test_ac_low_end_to_end_scpi_keeps_zero(void)
+{
+    ask("CONF:VOLT:AC", 5);
+    w->acv = 0.004;
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACV]);
+    READS("LOW");
+    TEST_ASSERT_EQUAL_STRING("0.000000E+00", ask("MEAS?", 5));
+    TEST_ASSERT_EQUAL_STRING("0.000000E+00", ask("MEAS1?", 5));
+    TEST_ASSERT_EQUAL_STRING("000.00mVAC", ask("MEAS:SHOW?", 5));   /* the display as stock shows it */
+    w->acv = 0.006;
+    sim_board_run(&app, 3000);
+    READS("6.00");
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 6e-3, atof(ask("MEAS?", 5)));
+    TEST_ASSERT_EQUAL_STRING("006.00mVAC", ask("MEAS:SHOW?", 5));
+
+    ask("CONF:CURR:AC", 5);
+    w->acv = 0.0;
+    w->aci = 4e-6;
+    sim_board_run(&app, 8000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACI]);
+    READS("LOW");
+    TEST_ASSERT_EQUAL_STRING("uA AC", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("0.000000E+00", ask("MEAS?", 5));
+    w->aci = 0.0;
+}
+
+/* STATS skips LOW readings: MIN and AVG are of readings that were shown. */
+static void test_ac_low_skipped_by_stats(void)
+{
+    app_key(&app, KEY_V);
+    TEST_ASSERT_EQUAL_INT(MEAS_ACV, app.fn);
+    w->acv = 0.002;
+    sim_board_run(&app, 6000);
+    READS("LOW");
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_UINT32(0, app.st_n);
+    TEST_ASSERT_EQUAL_STRING("", app.view.sub);
+    w->acv = 0.1;
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_TRUE(app.st_n > 0);
+    TEST_ASSERT_TRUE(app.st_min >= 5e-3);            /* no zeros from the LOW readings */
+}
+
+/* ---- issue #70 (EEVblog #359, #361): SPEED VLO and ULO --------------------- */
+
+static void set_speed(uint8_t code)
+{
+    app.rate = code;
+    app_apply_prefs(&app);
+}
+
+/* Display ticks (window ends) in the next `ms`. */
+static int ticks_in(uint32_t ms)
+{
+    int n = 0;
+    uint32_t t = app.last_update;
+    for (uint32_t i = 0; i < ms; i++) {
+        sim_board_run(&app, 1);
+        if (app.last_update != t) { n++; t = app.last_update; }
+    }
+    return n;
+}
+
+/* Run until the display takes its next tick (a window ends). */
+static void run_to_next_tick(void)
+{
+    uint32_t t = app.last_update;
+    for (int i = 0; i < 5000 && app.last_update == t; i++) sim_board_run(&app, 1);
+}
+
+/* Run until a reading is shown again after a restart (`have` set). */
+static void run_to_reading(void)
+{
+    for (int i = 0; i < 5000 && !app.have; i++) sim_board_run(&app, 1);
+}
+
+static void test_slow_speeds_window_only_where_speed_applies(void)
+{
+    static const meas_fn_t slow[] = { MEAS_DCV, MEAS_DCI, MEAS_OHM2, MEAS_TEMP };
+    static const meas_fn_t fast[] = { MEAS_ACV, MEAS_ACI, MEAS_CONT, MEAS_DIODE, MEAS_CAP, MEAS_FREQ };
+    for (uint8_t sp = 0; sp < APP_NSPEED; sp++) {
+        app.rate = sp;
+        uint32_t want = sp == APP_SPEED_VLO ? 1000u : sp == APP_SPEED_ULO ? 2000u : 0u;
+        for (size_t i = 0; i < sizeof slow / sizeof slow[0]; i++) {
+            app.fn = slow[i];
+            TEST_ASSERT_EQUAL_UINT32(want, app_window_ms(&app));
+        }
+        for (size_t i = 0; i < sizeof fast / sizeof fast[0]; i++) {
+            app.fn = fast[i];
+            TEST_ASSERT_EQUAL_UINT32(0, app_window_ms(&app));       /* their own pace */
+        }
+        TEST_ASSERT_EQUAL_INT(sp <= APP_SPEED_HIGH ? sp : APP_SPEED_LOW, app_ad1_rate(&app));
+    }
+    app.rate = APP_SPEED_ULO;
+    app.fn = MEAS_DCI;
+    app.power = true;                                               /* power keeps its V/I pairs */
+    TEST_ASSERT_EQUAL_UINT32(0, app_window_ms(&app));
+    app.power = false;
+    app.fn = MEAS_DCV;
+}
+
+/* VLO and ULO convert at LOW's rate and show the mean of each window. */
+static void test_vlo_and_ulo_show_each_windows_mean(void)
+{
+    w->dcv = 1.0;
+    sim_board_run(&app, 2000);
+    TEST_ASSERT_INT_WITHIN(2, 25, ticks_in(5000));                  /* LOW: the 200 ms tick */
+
+    set_speed(APP_SPEED_VLO);
+    sim_board_run(&app, 1500);
+    uint32_t s0 = app.samples;
+    TEST_ASSERT_INT_WITHIN(1, 5, ticks_in(5000));                   /* a reading a second */
+    TEST_ASSERT_INT_WITHIN(3, 20, (int)(app.samples - s0));         /* at LOW's ~4 conversions a second */
+    READS("1.0000");
+
+    run_to_next_tick();                                             /* half a window at 1.0 V, */
+    sim_board_run(&app, 500);
+    w->dcv = 1.2;                                                   /* half at 1.2 V */
+    run_to_next_tick();
+    char msg[64];
+    snprintf(msg, sizeof msg, "VLO shows %.4f", app.value);
+    TEST_ASSERT_TRUE_MESSAGE(app.value > 1.03 && app.value < 1.17, msg);   /* their mean */
+    run_to_next_tick();
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 1.2, app.value);
+
+    set_speed(APP_SPEED_ULO);
+    sim_board_run(&app, 2500);
+    TEST_ASSERT_INT_WITHIN(1, 5, ticks_in(10000));                  /* one every two seconds */
+    run_to_next_tick();
+    sim_board_run(&app, 1000);
+    w->dcv = 1.4;
+    run_to_next_tick();
+    snprintf(msg, sizeof msg, "ULO shows %.4f", app.value);
+    TEST_ASSERT_TRUE_MESSAGE(app.value > 1.23 && app.value < 1.37, msg);
+
+    /* STATS takes the shown readings: one a window */
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
+    sim_board_run(&app, 6100);
+    TEST_ASSERT_INT_WITHIN(1, 3, (int)app.st_n);
+}
+
+/* A range change, function change, overload or REL starts a new window: the
+ * first reading after one is not an average across it. */
+static void test_slow_window_restarts(void)
+{
+    set_speed(APP_SPEED_VLO);
+    w->dcv = 1.0;
+    sim_board_run(&app, 3000);
+    READS("1.0000");
+
+    /* range */
+    run_to_next_tick();
+    sim_board_run(&app, 500);
+    w->dcv = 1.2;
+    app_key(&app, KEY_UP);                                          /* 50 V, manual */
+    TEST_ASSERT_FALSE(app.have);
+    run_to_reading();
+    TEST_ASSERT_DOUBLE_WITHIN(2e-3, 1.2, app.value);
+
+    /* function */
+    w->ohm = 220.0;
+    app_select(&app, MEAS_OHM2);
+    run_to_reading();
+    TEST_ASSERT_DOUBLE_WITHIN(0.05, 220.0, app.value);
+
+    /* overload on a manual range: shown within a conversion or two, and the
+     * reading after it holds none of the overloaded conversions (5.6 V is
+     * within 10% of 5.4 V, so the step rule would not have restarted it) */
+    app_select(&app, MEAS_DCV);
+    app.autorange = false;
+    app.range[MEAS_DCV] = 2;                                        /* 5 V */
+    w->dcv = 5.4;
+    app_select(&app, MEAS_DCV);
+    sim_board_run(&app, 3000);
+    READS("5.4000");
+    run_to_next_tick();
+    sim_board_run(&app, 300);
+    w->dcv = 5.6;
+    uint32_t t = sim_board_millis();
+    while (!app.overload && sim_board_millis() - t < 3000) sim_board_run(&app, 1);
+    TEST_ASSERT_TRUE(app.overload);
+    TEST_ASSERT_TRUE_MESSAGE(sim_board_millis() - t < 600, "overload waited for the window");
+    sim_board_run(&app, 700);
+    w->dcv = 5.4;
+    t = sim_board_millis();
+    while (app.overload && sim_board_millis() - t < 5000) sim_board_run(&app, 1);
+    TEST_ASSERT_FALSE(app.overload);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 5.4, app.value);
+
+    /* REL */
+    w->dcv = 1.0;
+    sim_board_run(&app, 3000);
+    run_to_next_tick();
+    sim_board_run(&app, 500);
+    app_key(&app, KEY_F1);                                          /* REL at 1.0 V */
+    TEST_ASSERT_TRUE(app.rel);
+    w->dcv = 1.2;
+    run_to_next_tick();
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 0.2, app.value - app.rel_value);
+    READS("0.2000");
+}
+
+/* Continuity, diode and the beeper keep their pace at every speed. */
+static void test_slow_speeds_leave_continuity_and_diode_fast(void)
+{
+    for (uint8_t sp = APP_SPEED_VLO; sp <= APP_SPEED_ULO; sp++) {
+        setUp();
+        uint32_t worst = cont_worst_latency(sp);
+        char msg[64];
+        snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads", sp, (unsigned)worst);
+        TEST_ASSERT_TRUE_MESSAGE(worst <= 25, msg);
+        TEST_ASSERT_INT_WITHIN(2, 10, ticks_in(2000));              /* the 200 ms tick */
+        app_key(&app, KEY_OHM);                                     /* diode */
+        TEST_ASSERT_EQUAL_INT(MEAS_DIODE, app.fn);
+        TEST_ASSERT_INT_WITHIN(2, 10, ticks_in(2000));
+    }
+}
+
+static void test_f5_and_menu_step_through_five_speeds(void)
+{
+    static const char *const cycle[] = { "MID", "HIGH", "ULO", "VLO", "LOW" };
+    app_select(&app, MEAS_DCV);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+    for (int i = 0; i < 5; i++) {
+        app_key(&app, KEY_F5);
+        app_build_view(&app);
+        TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+        TEST_ASSERT_EQUAL_STRING(cycle[i], app.view.key_value[4]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+
+    char b[24];
+    app_key(&app, KEY_UTILITY);
+    menu_goto(MI_SPEED);
+    app_key(&app, KEY_LEFT);                                        /* slower: VLO, ULO, then stays */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
+    menu_value(&app, MI_SPEED, b, sizeof b); TEST_ASSERT_EQUAL_STRING("VLO", b);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);
+    menu_value(&app, MI_SPEED, b, sizeof b); TEST_ASSERT_EQUAL_STRING("ULO", b);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);
+    for (int i = 0; i < 3; i++) app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    app_key(&app, KEY_UTILITY);
+}
+
+static void test_slow_speeds_persist_and_old_records_load(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app.rate = APP_SPEED_ULO;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT8(4, rec[20]);                            /* byte 20: values appended */
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, fresh.rate);
+    rec[20] = 3;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, fresh.rate);
+    for (uint8_t v = 0; v <= 2; v++) {                              /* a 0.2.2 record: LOW, MID, HIGH */
+        rec[20] = v;
+        settings_apply(&fresh, rec, 54, SETTINGS_VERSION);
+        TEST_ASSERT_EQUAL_UINT8(v, fresh.rate);
+    }
+    rec[20] = APP_NSPEED;                                           /* unknown: ignored */
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(2, fresh.rate);
+
+    /* through flash and a reboot: VLO comes back, the board at LOW's rate */
+    ask("SYST:SETT speed,3", 5);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
+    TEST_ASSERT_INT_WITHIN(2, 18, dcv_samples_in(5000));
+}
+
+/* HI-RES needs SPEED low: VLO and ULO convert at that rate, so it works there. */
+static void test_hires_at_vlo_and_ulo(void)
+{
+    app.hires = true;
+    w->dcv = 1.23456;
+    for (uint8_t sp = APP_SPEED_VLO; sp <= APP_SPEED_ULO; sp++) {
+        set_speed(sp);
+        sim_board_run(&app, 5000);
+        READS("1.23456");
+        TEST_ASSERT_TRUE(app.view.hires);
+    }
+    set_speed(APP_SPEED_MID);
+    sim_board_run(&app, 3000);
+    READS("1.2346");                                                /* MID: as before */
+}
+
+/* SCPI: stock's RATE answers S at VLO and ULO; SYST:SETT reaches them. */
+static void test_scpi_and_link_at_vlo_and_ulo(void)
+{
+    ask("SYST:SETT speed,3", 5);
+    TEST_ASSERT_EQUAL_STRING("3,VLO", ask("SYST:SETT? speed", 5));
+    TEST_ASSERT_EQUAL_STRING("S", ask("RATE?", 5));
+    char st[256];
+    link_state_text(&app, st, sizeof st);
+    TEST_ASSERT_NOT_NULL(strstr(st, "rate=V;"));
+    ask("SYST:SETT speed,4", 5);
+    TEST_ASSERT_EQUAL_STRING("4,ULO", ask("SYST:SETT? speed", 5));
+    TEST_ASSERT_EQUAL_STRING("S", ask("RATE?", 5));
+    link_state_text(&app, st, sizeof st);
+    TEST_ASSERT_NOT_NULL(strstr(st, "rate=U;"));
+    ask("SYST:SETT speed,5", 5);
+    TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range\"", ask("SYST:ERR?", 5));
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);
+    char opt[96];
+    setreg_options(&app, setreg_find("speed"), opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("LOW/MID/HIGH/VLO/ULO", opt);
+    ask("RATE M", 5);                                               /* stock's command still sets */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_MID, app.rate);
+    TEST_ASSERT_EQUAL_STRING("M", ask("RATE?", 5));
+    ask("RATE S", 5);
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
+
+    /* MEAS? is the shown reading: the window's mean, at the window's pace */
+    set_speed(APP_SPEED_VLO);
+    w->dcv = 2.0;
+    sim_board_run(&app, 3000);
+    run_to_next_tick();
+    sim_board_run(&app, 500);
+    w->dcv = 2.2;
+    sim_board_run(&app, 200);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 2.0, atof(ask("MEAS?", 5)));    /* mid-window: the last mean */
+}
+
+/* Recording at VLO / ULO takes the shown readings: an interval shorter than
+ * the window records once a window, and the session says so. */
+static void test_recording_at_slow_speeds(void)
+{
+    set_speed(APP_SPEED_VLO);
+    w->dcv = 1.0;
+    sim_board_run(&app, 2000);
+    ask("LOG:INT 0.2", 5);
+    ask("LOG:STAR", 5);
+    TEST_ASSERT_TRUE(app.log.active);
+    TEST_ASSERT_EQUAL_UINT32(1000, app.log.interval_ms);
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_INT_WITHIN(1, 5, (int)app.log.count);
+    ask("LOG:STOP", 5);
+    ask("LOG:INT 2", 5);
+    ask("LOG:STAR", 5);
+    TEST_ASSERT_EQUAL_UINT32(2000, app.log.interval_ms);            /* longer than the window: as set */
+    ask("LOG:STOP", 5);
+    set_speed(APP_SPEED_ULO);
+    ask("LOG:INT 1", 5);
+    ask("LOG:STAR", 5);
+    TEST_ASSERT_EQUAL_UINT32(2000, app.log.interval_ms);
+    ask("LOG:STOP", 5);
+}
+
+/* Auto-hold counts readings in tolerance: at VLO and ULO it needs fewer of
+ * them, so it still holds within seconds. The graph's span follows the pace. */
+static void test_auto_hold_and_graph_span_at_slow_speeds(void)
+{
+    set_speed(APP_SPEED_VLO);
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);                                     /* auto-hold */
+    TEST_ASSERT_TRUE(app.autohold);
+    w->dcv = 3.3;
+    sim_board_run(&app, 4500);
+    TEST_ASSERT_TRUE(app.ah_holding);
+    set_speed(APP_SPEED_LOW);
+    TEST_ASSERT_EQUAL_UINT32(51, app_span_seconds(&app, 0));
+    set_speed(APP_SPEED_VLO);
+    TEST_ASSERT_EQUAL_UINT32(256, app_span_seconds(&app, 0));
+    set_speed(APP_SPEED_ULO);
+    TEST_ASSERT_EQUAL_UINT32(512, app_span_seconds(&app, 0));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -3798,6 +4287,7 @@ int main(void)
     RUN_TEST(test_capacitance_and_frequency);
     RUN_TEST(test_temperature);
     RUN_TEST(test_rel_hold_stats);
+    RUN_TEST(test_stats_line_keeps_its_width);
     RUN_TEST(test_noise_is_averaged);
     RUN_TEST(test_settings_survive_a_reboot);
     RUN_TEST(test_saves_are_debounced);
@@ -3848,6 +4338,7 @@ int main(void)
     RUN_TEST(test_link_off_by_default_no_records);
     RUN_TEST(test_link_on_streams_R_with_increasing_seq);
     RUN_TEST(test_link_D_record_matches_view);
+    RUN_TEST(test_link_D_record_says_low);
     RUN_TEST(test_link_S_record_on_function_change_and_on_menu_change);
     RUN_TEST(test_state_query_matches_S);
     RUN_TEST(test_key_injection_hold);
@@ -3913,5 +4404,19 @@ int main(void)
     RUN_TEST(test_a_board_where_pa12_does_nothing_carries_on);
     RUN_TEST(test_no_power_control_hides_the_rows);
     RUN_TEST(test_power_settings_persist_and_older_records_keep_defaults);
+    RUN_TEST(test_ac_below_floor_shows_low);
+    RUN_TEST(test_ac_low_in_dual_display);
+    RUN_TEST(test_ac_low_end_to_end_scpi_keeps_zero);
+    RUN_TEST(test_ac_low_skipped_by_stats);
+    RUN_TEST(test_slow_speeds_window_only_where_speed_applies);
+    RUN_TEST(test_vlo_and_ulo_show_each_windows_mean);
+    RUN_TEST(test_slow_window_restarts);
+    RUN_TEST(test_slow_speeds_leave_continuity_and_diode_fast);
+    RUN_TEST(test_f5_and_menu_step_through_five_speeds);
+    RUN_TEST(test_slow_speeds_persist_and_old_records_load);
+    RUN_TEST(test_hires_at_vlo_and_ulo);
+    RUN_TEST(test_scpi_and_link_at_vlo_and_ulo);
+    RUN_TEST(test_recording_at_slow_speeds);
+    RUN_TEST(test_auto_hold_and_graph_span_at_slow_speeds);
     return UNITY_END();
 }

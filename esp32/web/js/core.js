@@ -414,20 +414,27 @@ OO.fwKind = function (b) {
   return { kind: 'unknown' };
 };
 
+/* Where the way back (stock V4.9.1) is, for a Link that has none (#75):
+ * the page shows it under "Way back to stock" while none is kept. */
+OO.WAY_BACK_URL = 'https://github.com/halucinatedhex/OpenOWON/blob/main/firmware/XDM1041_OS_V4.9.1_20260111.bin';
+
 /* The Update card for a chosen file (k from fwKind, its size in bytes, st:
  * the Link's status, wayback and ours). A line or two: what it is, what the
  * button does, the warning that matters; alternatives live in link.md (#47).
- *   act  the one button: install, wayback (choose stock first), restore,
- *        keep (as the way back), ota (update the Link), or none
- *   wire offer the reset-wire box (the meter isn't running OpenOWON) */
+ *   act   the one button: install, wayback (choose stock first), restore,
+ *         keep (as the way back), ota (update the Link), or none
+ *   wire  offer the reset-wire box (the meter isn't running OpenOWON)
+ * OpenOWON over OpenOWON installs without a way back kept; from stock or an
+ * unknown meter the way back comes first, and putting stock back needs it
+ * (issue #75; the Link checks the same, mupd_way_back_gate). */
 OO.fwCard = function (k, size, st) {
   var kb = ' · ' + (size / 1024).toFixed(0) + ' KB';
   var erase = 'Erases the meter\'s settings, recordings and saved readings. Calibration is untouched.';
   if (k.kind === 'openowon') {
-    if (!st.wayback) return { what: 'OpenOWON ' + k.version + ' for the meter' + kb, act: 'wayback',
+    if (!st.wayback && !st.ours) return { what: 'OpenOWON ' + k.version + ' for the meter' + kb, act: 'wayback',
       note: 'First, once: keep stock V4.9.1 as the way back (firmware/XDM1041_OS_V4.9.1_20260111.bin).' };
     return { what: 'OpenOWON ' + k.version + ' for the meter' + kb, act: 'install', wire: !st.ours,
-      note: erase + (st.ours ? '' : ' Switch the meter off and on when asked.') };
+      note: erase + (st.ours ? '' : ' Switch the meter off and on when asked.') + (st.wayback ? '' : ' No way back kept on this Link.') };
   }
   if (k.kind === 'stock') return st.wayback
     ? { what: 'OWON\'s stock firmware', act: 'restore', note: 'Already kept as the way back. Putting it back replaces OpenOWON.' }
@@ -453,6 +460,14 @@ OO.secText = function (dual, v) {
   if (!isFinite(v)) return '—';
   var p = OO.si(v, 5);
   return p[0] + ' ' + p[1] + u;
+};
+
+/* The display record's reading, for its style: 'over' for overload and
+ * Open (red), 'low' for AC below 1% of the range (issue #71, dim), '' for a
+ * number. */
+OO.readingKind = function (text) {
+  var t = String(text || '');
+  return /overload|open/i.test(t) ? 'over' : t === 'LOW' ? 'low' : '';
 };
 
 /* *IDN? as people read it, without the serial number field (screenshots of

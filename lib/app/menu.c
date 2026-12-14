@@ -72,6 +72,40 @@ const uint16_t menu_thresholds[MENU_NTHRESH] = { 5, 10, 20, 30, 50, 100, 200, 50
 #define BACKLIGHT_MIN  10      /* the menu never turns the panel fully dark */
 #define BACKLIGHT_STEP 10
 
+/* SPEED (issue #70): stored codes, and the order the menu and F5 step in.
+ * Declared in app.h; here because this file is built for size. */
+const char *const app_speed_name[APP_NSPEED] = { "LOW", "MID", "HIGH", "VLO", "ULO" };
+static const uint8_t speed_order[APP_NSPEED] = {
+    APP_SPEED_ULO, APP_SPEED_VLO, APP_SPEED_LOW, APP_SPEED_MID, APP_SPEED_HIGH
+};
+
+uint8_t app_speed_step(uint8_t code, int dir, bool wrap)
+{
+    int i = 0;
+    while (i < APP_NSPEED - 1 && speed_order[i] != code) i++;
+    i += dir;
+    if (wrap) i = (i % APP_NSPEED + APP_NSPEED) % APP_NSPEED;
+    else i = i < 0 ? 0 : i >= APP_NSPEED ? APP_NSPEED - 1 : i;
+    return speed_order[i];
+}
+
+int app_ad1_rate(const app_t *a)
+{
+    return a->rate <= APP_SPEED_HIGH ? a->rate : APP_SPEED_LOW;
+}
+
+uint32_t app_window_ms(const app_t *a)
+{
+    if (a->rate != APP_SPEED_VLO && a->rate != APP_SPEED_ULO) return 0;
+    if (a->power) return 0;              /* B21: watts and integrals follow every V/I pair */
+    switch (a->fn) {
+    case MEAS_DCV: case MEAS_DCI: case MEAS_OHM2: case MEAS_OHM4: case MEAS_TEMP:
+        return a->rate == APP_SPEED_VLO ? APP_VLO_MS : APP_ULO_MS;
+    default:
+        return 0;                        /* AC, continuity, diode, capacitance, frequency: their own pace */
+    }
+}
+
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* An action row waiting for its second press (only the row under the cursor). */
@@ -79,7 +113,6 @@ static bool armed(const app_t *a, menu_item_t it) { return a->menu_armed && a->m
 
 void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
 {
-    static const char *const speeds[] = { "LOW", "MID", "HIGH" };
     static const char *const tunits[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };
     const platform_t *p = a->p;
     out[0] = 0;
@@ -131,7 +164,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_WIFI_SETUP:
         snprintf(out, cap, "%s >", a->wifi.state[0] ? a->wifi.state : "NO LINK");
         break;
-    case MI_SPEED:     snprintf(out, cap, "%s", speeds[a->rate % 3]); break;
+    case MI_SPEED:     snprintf(out, cap, "%s", app_speed_name[a->rate % APP_NSPEED]); break;
     case MI_F5_KEY: {
         static const char *const f5[F5_N] = { "SPEED", "BEEPER", "THEME", "OFF" };
         snprintf(out, cap, "%s", f5[a->f5_key < F5_N ? a->f5_key : F5_OFF]);
@@ -263,7 +296,7 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_DIODE_TH:
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
-    case MI_SPEED:     a->rate = (uint8_t)clampi(a->rate + dir, 0, 2); break;
+    case MI_SPEED:     a->rate = app_speed_step(a->rate, dir, false); break;   /* ULO .. HIGH (issue #70) */
     case MI_SERIAL_SHOW: a->serial_show = (uint8_t)((a->serial_show + APP_NSERIAL + dir) % APP_NSERIAL); break;
     case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
     case MI_TEMP_UNIT: a->temp_unit = (meas_tunit_t)((a->temp_unit + 3 + dir) % 3); break;

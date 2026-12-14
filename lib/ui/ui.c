@@ -242,6 +242,14 @@ static const char *title_case(const char *s, char *buf, size_t cap)
 
 int fb_text_h(int scale) { return lf_for(scale)->cap; }
 
+void fb_word_right(fb_t *f, int xr, int y, const char *s, int scale, rgb565_t c)
+{
+    bool tc = title_case_on;
+    title_case_on = false;
+    fb_text(f, xr - fb_text_w(s, scale), y, s, scale, c);
+    title_case_on = tc;
+}
+
 int fb_text_w(const char *s, int scale)
 {
     char tc[96];

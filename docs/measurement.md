@@ -173,6 +173,14 @@ reading = sqrt((double)rms_sq) / 262143.0 * K[range] * coef / 1e6;
 262143 = 2¹⁸ − 1. **ACI only:** outside calibration mode, readings below 1% of
 full scale (`FS × 0.01`) are forced to 0. There is no AC offset term.
 
+Ours zeroes ACV and ACI below 1% of full scale (`meas_suppress_small`, as
+the finaliser does, step 3 below), except with REL on. Where it applies the
+display says **LOW** instead of 0 (`meas_below_floor`, issue #71, forum
+#358: a 0 reads as "no signal"). Only the display changes: `MEAS?`,
+`MEAS:SHOW?`, recording and saved readings keep stock's 0, and statistics
+leave those readings out. Whether the HY3131's RMS reads usefully below 1%
+is a bench question, not settled.
+
 With DC on the input, the coupling capacitor's step reads as AC for about a
 second after each reconfiguration; ours waits it out (`docs/app.md`, #61).
 
@@ -322,7 +330,8 @@ is the one that matches Digilent's HY3131 driver (`125e-1 / 1.8 / 8388608`),
 which is evidence that this AD1 path's front-end scaling is common to both.
 
 Outside calibration mode, readings below 1% of full scale are shown as 0 (same
-compare-and-zero pattern as ACI, which was confirmed in disassembly).
+compare-and-zero pattern as ACI, which was confirmed in disassembly). Ours
+keeps the 0 here; only AC shows LOW (issue #71).
 
 ## Frequency and period — func 9
 

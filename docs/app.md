@@ -72,7 +72,9 @@ Every 200 ms (`APP_DISPLAY_MS`):
 3. Autorange: up on overload, down below 90% of the next range down.
 4. HOLD freezes the view here.
 5. REL, then low-reading suppression (ACV, ACI, capacitance), then
-   min/max/avg and the trend trace.
+   min/max/avg and the trend trace. In ACV and ACI a suppressed reading
+   shows LOW (`app_view_t.low`, issue #71) and min/max/avg skip it; SCPI,
+   recording and SAVE still get stock's 0 from `app_measurement`.
 
 Rendering only happens when something changed, at two levels:
 
@@ -142,7 +144,7 @@ Every change applies at once and is saved like any other setting.
 | DIM AFTER | never, 1, 5, 15, 30 min; dims to 10% | ours (wishlist: power) |
 | BEEPER | on / off | stock Beeper menu |
 | CONT THRESHOLD | 5 … 1000 Ω, 9 steps; an odd value set over SCPI snaps to the next step | stock Threshold, default 50 |
-| SPEED | LOW / MID / HIGH | stock Speed; same as SCPI `RATE S/M/F` |
+| SPEED | ULO / VLO / LOW / MID / HIGH | stock Speed; LOW/MID/HIGH are SCPI `RATE S/M/F`. VLO and ULO (ours, issue #70) convert at LOW's rate and show the mean of each 1 s / 2 s window (`app_window_ms`: the display tick becomes the window; a restart, REL or an overloaded conversion starts a new one). Stored as codes 3 and 4 in settings byte 20, which older builds ignore (they keep LOW) |
 | TEMP UNIT | C / F / K | |
 | DBM REFERENCE | the 17 stock references | |
 | THEME | the 4 themes | ours |

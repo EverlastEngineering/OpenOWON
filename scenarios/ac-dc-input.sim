@@ -18,17 +18,31 @@ expect sub 0.0000 V AC   5 V   ACV
 expect reading 1.3600
 shot build/sim-61-dual-dc-ac.bmp
 
-# AC volts, auto: settles on 500 mV at 0 and stays.
+# AC volts, auto: settles on 500 mV at 0 and stays. Below 1% of the range
+# the display says LOW (issue #71), where stock shows 0.00.
 key F5
 key V
 run 6000
 expect range AUTO 500 mV
-expect reading 0.00
+expect reading LOW
 run 3000
 expect range AUTO 500 mV
 run 3000
 expect range AUTO 500 mV
-expect reading 0.00
+expect reading LOW
+expect unit mV AC
+shot build/sim-71-ac-low.bmp
+
+# Issue #71: 4 mV (0.8% of 500 mV) is LOW, 6 mV is a value.
+set acv 0.004
+run 3000
+expect reading LOW
+set acv 0.006
+run 3000
+expect reading 6.00
+set acv 0
+run 3000
+expect reading LOW
 
 # AC current with 20 mA DC in the mA jack: the same, on the lowest range.
 set dcv 0
@@ -37,9 +51,9 @@ key I
 key I
 run 8000
 expect range AUTO 500 uA
-expect reading 0.00
+expect reading LOW
 run 3000
 expect range AUTO 500 uA
 run 3000
 expect range AUTO 500 uA
-expect reading 0.00
+expect reading LOW

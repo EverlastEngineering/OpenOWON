@@ -187,8 +187,8 @@ downloads the `meter` file into its meter-image store and checks its size
 and SHA-256 against the manifest, then checks it again as it lies in
 flash. It installs it the usual way: OpenOWON restarts into its
 bootloader on `DIAG:RESET`, and only the application area is sent. There
-is no way from here to send any other area. As with every install from
-the page, the Link must already keep the way back (stock V4.9.1, below).
+is no way from here to send any other area. Since the meter already runs
+OpenOWON, the Link needs no way back kept for this (stock V4.9.1, below).
 
 Anything that fails says why in words, in the bar and in ⚙: no memory for
 HTTPS, the file missing (404), a size or SHA-256 that doesn't match, a
@@ -225,7 +225,9 @@ itself good changes nothing.
   `OpenOWON-<version>-xdm1241.bin`. The page shows what the file is and
   one button, with a line on what it does: the install erases the meter's
   settings, recordings and saved readings (calibration is untouched), and
-  from stock you switch the meter off and on when asked.
+  from stock you switch the meter off and on when asked. Over OpenOWON it
+  installs straight away; from stock, or while the Link can't tell what
+  the meter runs, it asks for the way back first (below).
 
 **The Link, other ways:**
 
@@ -237,10 +239,27 @@ itself good changes nothing.
   the way for a new Link or one that won't start. It erases the Wi-Fi
   settings, so set Wi-Fi up again afterwards.
 
-**Putting stock back from the page:** before its first install the Link
-asks for OWON's stock file, `XDM1041_OS_V4.9.1_20260111.bin` (in the
-repo's [`firmware/`](../firmware/)), and keeps it. **Put stock back…** then
-restores it, in place of OpenOWON.
+**The way back, and putting stock back from the page:** the Link keeps
+OWON's stock file, `XDM1041_OS_V4.9.1_20260111.bin` (in the repo's
+[`firmware/`](../firmware/),
+[on GitHub](https://github.com/halucinatedhex/OpenOWON/blob/main/firmware/XDM1041_OS_V4.9.1_20260111.bin)),
+as the way back: choose it with **Choose a firmware file…** and it is
+checked by its SHA-256 and kept. **Put stock back…** then restores it, in
+place of OpenOWON. The Link asks for it before an install only where it
+matters (issue #75):
+
+| The meter runs | Install OpenOWON (a chosen file, or from GitHub) | Put stock back |
+| --- | --- | --- |
+| OpenOWON | goes ahead, way back kept or not | needs the way back kept |
+| stock | needs the way back kept first | needs the way back kept |
+| not known (off, not answering) | needs the way back kept first | needs the way back kept |
+
+The page and the Link both check this (`OO.fwCard` in `web/js/core.js`;
+`mupd_way_back_gate` in `lib/mupd`, asked by `/api/install` and by the
+installer itself). While none is kept, ⚙ → Firmware says so under "Way
+back to stock" and links the file. A meter that came to OpenOWON another
+way (the installer app, `serial-update.py`) can be updated from the page
+without it; keep it anyway if you may want stock back.
 
 With OpenOWON running, no power button is needed. Every install clears
 OpenOWON's settings, recordings and saved readings; calibration is never

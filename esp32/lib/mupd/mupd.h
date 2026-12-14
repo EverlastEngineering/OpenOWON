@@ -67,6 +67,14 @@ int  mupd_check(const uint8_t *img, size_t len, bool restore, char *why, size_t 
 /* The way back: stock V4.9.1, by SHA-256 (firmware/README.md). */
 bool mupd_is_stock_way_back(const uint8_t *img, size_t len);
 void mupd_sha256(const uint8_t *d, size_t n, uint8_t out[32]);
+/* Does this install need the way back kept first (issue #75)? OpenOWON
+ * over OpenOWON goes ahead without it: the meter is known to run ours, so
+ * nothing about getting back to stock changes. From stock, from a meter
+ * whose state is unknown, and for any stock restore: only with the way
+ * back kept. false with the reason in why ("" when true). */
+typedef enum { MUPD_METER_UNKNOWN, MUPD_METER_OURS, MUPD_METER_STOCK } mupd_meter_t;
+#define MUPD_WAY_BACK_NEEDED "first keep the way back (stock V4.9.1) on the Link: Firmware, Choose a firmware file"
+bool mupd_way_back_gate(mupd_meter_t meter, bool restore, bool way_back, char *why, size_t cap);
 /* The same, a piece at a time (a file streamed from the network). */
 typedef struct { uint32_t h[8]; uint64_t n; uint8_t buf[64]; } mupd_sha_t;
 void mupd_sha_init(mupd_sha_t *s);

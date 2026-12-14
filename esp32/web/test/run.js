@@ -62,14 +62,23 @@ var cs = card({ kind: 'openowon', version: '0.2.2' }, { wayback: true, ours: fal
 yes(/off and on/.test(cs.note) && cs.wire && cs.act === 'install', 'card: from stock, off and on, the reset-wire box');
 var cw = card({ kind: 'openowon', version: '0.2.2' }, { wayback: false });
 yes(/way back/.test(cw.note) && /V4\.9\.1/.test(cw.note) && cw.act === 'wayback', 'card: the way back first: ' + cw.note);
+/* issue #75: OpenOWON over OpenOWON needs no way back kept; from stock or an
+ * unknown meter it does, and so does putting stock back */
+var cn = card({ kind: 'openowon', version: '0.2.2' }, { wayback: false, ours: true });
+yes(cn.act === 'install' && !cn.wire && !/off and on/.test(cn.note), 'card: ours without a way back installs: ' + cn.act);
+yes(/No way back kept/.test(cn.note) && /[Cc]alibration/.test(cn.note), 'card: ours without, says none is kept: ' + cn.note);
+var cx = card({ kind: 'openowon', version: '0.2.2' }, { wayback: false, ours: false });
+eq(cx.act, 'wayback', 'card: stock without a way back: the way back first');
+eq(OO.WAY_BACK_URL, 'https://github.com/halucinatedhex/OpenOWON/blob/main/firmware/XDM1041_OS_V4.9.1_20260111.bin', 'the way back\'s address');
 var cr = card({ kind: 'stock' }, { wayback: true });
 yes(/replaces OpenOWON/.test(cr.note) && cr.act === 'restore', 'card: putting stock back replaces OpenOWON: ' + cr.note);
 var ck2 = card({ kind: 'stock' }, { wayback: false });
 yes(/way back/.test(ck2.note) && ck2.act === 'keep', 'card: stock kept as the way back');
+eq(card({ kind: 'stock' }, { wayback: false, ours: true }).act, 'keep', 'card: no restore without the way back, even over ours');
 var cf = card({ kind: 'link-full' }), cu = card({ kind: 'unknown' });
 yes(cf.bad && !cf.act && /c3-update/.test(cf.note), 'card: full image, refused, names the update file');
 yes(cu.bad && !cu.act, 'card: unknown, refused');
-[cl, co, cs, cw, cr, ck2, cf, cu].forEach(function (c) {
+[cl, co, cs, cw, cn, cx, cr, ck2, cf, cu].forEach(function (c) {
   yes(c.note.length <= 130 && c.note.indexOf('\n') < 0, 'card: a line or two (' + c.note.length + '): ' + c.note);
 });
 
@@ -83,12 +92,17 @@ eq(OO.secText('VOLT AC', 0.0012346), '1.2346 mV AC', '2nd text: AC volts');
 eq(OO.secText('VOLT', -2.5), '-2.5000 V DC', '2nd text: DC volts');
 eq(OO.secText('FREQ', 50.02), '50.020 Hz', '2nd text: frequency');
 eq(OO.secText('CURR AC', NaN), '—', '2nd text: no value yet');
+eq(OO.readingKind('overload'), 'over', 'reading style: overload');
+eq(OO.readingKind('Open'), 'over', 'reading style: open continuity');
+eq(OO.readingKind('LOW'), 'low', 'reading style: AC below 1% of the range (issue #71)');
+eq(OO.readingKind('0.00'), '', 'reading style: a number');
+eq(OO.readingKind(undefined), '', 'reading style: nothing yet');
 
 /* the meter's identity, without its serial number (screenshots get shared) */
 eq(OO.describeIdn('OWON,XDM1241,0,OpenOWON-0.2.0-rc7'), 'OpenOWON 0.2.0-rc7 · XDM1241', 'idn: OpenOWON');
-var stockIdn = OO.describeIdn('OWON,XDM1241,24512247,V4.3.0,3');
+var stockIdn = OO.describeIdn('OWON,XDM1241,12345678,V4.3.0,3');
 eq(stockIdn, 'stock firmware V4.3.0 · XDM1241', 'idn: stock');
-yes(stockIdn.indexOf('24512247') < 0, 'idn: no serial number');
+yes(stockIdn.indexOf('12345678') < 0, 'idn: no serial number');
 eq(OO.describeIdn(''), '', 'idn: none yet');
 
 /* statistics */

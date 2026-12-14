@@ -82,7 +82,7 @@ void link_display(app_t *a)
 
 size_t link_state_text(const app_t *a, char *o, size_t cap)
 {
-    static const char *const rate[] = { "S", "M", "F" };
+    static const char *const rate[APP_NSPEED] = { "S", "M", "F", "V", "U" };   /* V, U: issue #70 */
     static const char *const math[] = { "OFF", "STATS", "DBM" };
     uint8_t set[SETTINGS_MAX_LEN];
     size_t sn = settings_pack(a, set, sizeof set);
@@ -90,7 +90,7 @@ size_t link_state_text(const app_t *a, char *o, size_t cap)
     const char *dual = !a->dual ? "NONE" : a->power ? "POW" : app_scpi_fn_name(a->dual_fn);
     int n = snprintf(o, cap, "fn=%s;range=%d;auto=%d;rate=%s;hold=%d;rel=%d;math=%s;dual=%s;power=%d;"
                      "rec=%d;baud=%lu;wifi=%u;setup=%u;cfg=%08lx",
-                     app_scpi_fn_name(a->fn), a->range[a->fn], a->autorange, rate[a->rate % 3],
+                     app_scpi_fn_name(a->fn), a->range[a->fn], a->autorange, rate[a->rate % APP_NSPEED],
                      a->hold, a->rel, mth, dual, a->power, a->log.active,
                      (unsigned long)menu_baud[a->baud_idx], a->wifi_on, a->wifi_setup_req,
                      (unsigned long)fnv(2166136261u, set, sn));

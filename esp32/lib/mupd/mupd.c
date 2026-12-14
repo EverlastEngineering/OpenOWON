@@ -70,6 +70,13 @@ bool mupd_is_stock_way_back(const uint8_t *img, size_t len)
     return !memcmp(h, V491, 32);
 }
 
+bool mupd_way_back_gate(mupd_meter_t meter, bool restore, bool way_back, char *why, size_t cap)
+{
+    bool ok = way_back || (meter == MUPD_METER_OURS && !restore);
+    if (cap) snprintf(why, cap, "%s", ok ? "" : MUPD_WAY_BACK_NEEDED);
+    return ok;
+}
+
 static uint32_t now(const mupd_t *u) { return u->io->now_ms(u->io->ctx); }
 static void say(const mupd_t *u, const char *m) { if (u->io->log) u->io->log(u->io->ctx, m); }
 static void put(const mupd_t *u, const void *b, size_t n) { u->io->write(u->io->ctx, b, n); }

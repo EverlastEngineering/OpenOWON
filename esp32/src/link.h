@@ -211,5 +211,10 @@ void update_discard(int which);
 /* The stored image (mapped flash), or NULL. */
 const uint8_t *update_image(int which, size_t *len, bool *restore);
 bool update_way_back_ok(void);
+/* May the stored image `source` (0 uploaded, 1 the way back) go on now,
+ * with the meter as `meter`? OpenOWON over OpenOWON needs no way back;
+ * from stock, an unknown meter, or a restore it does (mupd_way_back_gate,
+ * issue #75). false with the reason in why. */
+bool update_may_install(int source, meter_kind_t meter, char *why, size_t cap);
 
 #endif

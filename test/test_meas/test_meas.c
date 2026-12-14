@@ -360,6 +360,23 @@ static void test_suppress_small(void)
     CLOSE(4e-3, meas_suppress_small(MEAS_DCV, 0, 4e-3, false, false), 0.0);
 }
 
+/* Issue #71: the same floor, as a question (the display shows LOW there). */
+static void test_below_floor(void)
+{
+    TEST_ASSERT_TRUE(meas_below_floor(MEAS_ACV, 0, 4.9e-3, false, false));    /* 0.98% of 500 mV */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACV, 0, 5.0e-3, false, false));   /* 1.0%: shown */
+    TEST_ASSERT_TRUE(meas_below_floor(MEAS_ACV, 0, 0.0, false, false));
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACV, 0, 4.9e-3, false, true));    /* REL bypasses */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACV, 0, 4.9e-3, true, false));    /* calibrating */
+    TEST_ASSERT_TRUE(meas_below_floor(MEAS_ACV, 4, 7.49, false, false));      /* 1% of 750 V */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACV, 4, 7.5, false, false));
+    TEST_ASSERT_TRUE(meas_below_floor(MEAS_ACI, 0, 4.9e-6, false, false));    /* 1% of 500 uA */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACI, 0, 5.0e-6, false, false));
+    TEST_ASSERT_TRUE(meas_below_floor(MEAS_CAP, 0, 0.4e-9, false, false));    /* same floor */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_DCV, 0, 0.0, false, false));      /* no floor */
+    TEST_ASSERT_FALSE(meas_below_floor(MEAS_ACV, 9, 0.0, false, false));      /* no such range */
+}
+
 static void test_filter(void)
 {
     static meas_filter_t f;
@@ -439,6 +456,7 @@ int main(void)
     RUN_TEST(test_capacitance_charge_rate);
     RUN_TEST(test_frequency);
     RUN_TEST(test_suppress_small);
+    RUN_TEST(test_below_floor);
     RUN_TEST(test_filter);
     RUN_TEST(test_dbm);
     free(img);

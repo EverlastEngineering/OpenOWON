@@ -36,7 +36,7 @@
     <div class="bg"><i id="bgi"></i></div>
     <div class="ctlrow">
       <div class="seg" id="ranges"></div>
-      <div class="seg" id="speed"><span data-r="S">S</span><span data-r="M">M</span><span data-r="F">F</span></div>
+      <div class="seg" id="speed" title="Speed"><span data-r="U" title="ULO: the mean of each 2 s">U</span><span data-r="V" title="VLO: the mean of each second">V</span><span data-r="S" title="LOW: a reading every ~246 ms">S</span><span data-r="M" title="MID: ~123 ms">M</span><span data-r="F" title="HIGH: ~61 ms">F</span></div>
       <button class="btn" id="hold">Hold</button>
       <button class="btn" id="rel">REL</button>
       <div class="seg" id="math"><span data-m="OFF">Math off</span><span data-m="DB">dB</span><span data-m="DBM">dBm</span><span data-m="AVER">Avg</span></div>
@@ -153,6 +153,7 @@
         <div class="progress"><i id="upd-bar"></i></div>
         <div class="msg" id="upd-msg"></div>
         <div class="row">Way back to stock<span class="grow"></span><span class="val" id="wb">—</span><button class="btn" id="restore-stock" hidden>Put stock back…</button></div>
+        <div class="msg" id="wb-where" hidden>No way back kept on this Link. Stock V4.9.1: <a id="wb-where-a" target="_blank" rel="noopener">XDM1041_OS_V4.9.1_20260111.bin</a> (keep it here with Choose a firmware file…)</div>
         <div class="msg">Installs never touch calibration. <a href="/api/calib">Save the calibration list</a> (with OpenOWON running).</div>
       </div>
     </div>

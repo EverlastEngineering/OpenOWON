@@ -108,8 +108,9 @@ bool rc_dl_feed(rc_dl_t *d, const void *b, size_t n);     /* false: more than it
 bool rc_dl_end(rc_dl_t *d, char *why, size_t cap);
 
 /* May the page's click install part p from m now? Only what rc_offer
- * offers; the meter only while OpenOWON runs on it, after the Link when
- * both are newer, and with the way back kept (as every meter install). */
+ * offers; the meter only while OpenOWON runs on it and after the Link when
+ * both are newer. OpenOWON over OpenOWON needs no way back kept
+ * (mupd_way_back_gate, issue #75). */
 typedef struct {
     bool have;                 /* a manifest from a good check */
     bool busy;                 /* an install, an installer on USB, or a download running */

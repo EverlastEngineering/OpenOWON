@@ -208,13 +208,16 @@ class SimMeter:
             self.out += b"OWON,XDM1241,SIM,OpenOWON-sim\r\n"
         elif u == "SYST:SETT:LIST?":
             self.out += (f"backlight|I|{self.backlight}|{self.backlight}%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;"
-                         "beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH;wifi|B|1|ON|;version|T|0|OpenOWON-sim|;model|T|0|XDM1241|\r\n").encode()
+                         "beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH/VLO/ULO;wifi|B|1|ON|;version|T|0|OpenOWON-sim|;model|T|0|XDM1241|\r\n").encode()
         elif u.startswith("SYST:SETT BACKLIGHT,"):
             self.backlight = int(c.split(",")[1])
             self.st["cfg"] = f"{int(self.st['cfg'], 16) + 1:08x}"
             self.out += b"\x1eS," + self.state().encode() + b"\r\n"
         elif u.startswith("RATE "):
             self.st["rate"] = u[5:6]
+            self.out += b"\x1eS," + self.state().encode() + b"\r\n"
+        elif u.startswith("SYST:SETT SPEED,"):           # LOW MID HIGH VLO ULO (issue #70)
+            self.st["rate"] = "SMFVU"[min(max(int(c.split(",")[1]), 0), 4)]
             self.out += b"\x1eS," + self.state().encode() + b"\r\n"
         elif u.endswith("?"):
             self.out += b"0\r\n"

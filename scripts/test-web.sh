@@ -111,6 +111,14 @@ cat > "$drive" <<'JS'
   elements.clear.onclick();
   sock.onopen(); c3frames(0, 140); flush();
   want(render() === '10', 'Clear survives a reconnect: only readings after it, got ' + render());
+  /* SPEED (issue #70): VLO and ULO by the setting, S / M / F by stock's RATE */
+  var spd = function (r) { elements.speed._l.click({ target: { dataset: { r: r } } }); return sent[sent.length - 1]; };
+  var m = spd('V');
+  want(m.t === 'set' && m.name === 'speed' && m.value === 3, 'V sets speed 3 (VLO): ' + JSON.stringify(m));
+  m = spd('U');
+  want(m.t === 'set' && m.name === 'speed' && m.value === 4, 'U sets speed 4 (ULO): ' + JSON.stringify(m));
+  m = spd('M');
+  want(m.t === 'cmd' && m.scpi === 'RATE M', 'M is RATE M: ' + JSON.stringify(m));
   return fail.length ? 'FAIL ' + fail.join('; ') : 'ok ' + sent.length + ' sent';
 })();
 JS
@@ -489,6 +497,77 @@ JS
 out=$(run esp32/web/test/smoke.js esp32/web/js/core.js esp32/web/js/app.js "$drive")
 rm -f "$drive"
 echo "test-web update card: $out"
+case "$out" in ok*) ;; *) exit 1 ;; esac
+# 11b. the way back (issue #75) against a stand-in /api/status: OpenOWON over
+#    OpenOWON installs with no way back kept; from stock or an unknown meter
+#    the page asks for the way back first, and stock can't be put back
+#    without it. Where none is kept, the page says where V4.9.1 is.
+drive=$(mktemp)
+cat > "$drive" <<'JS'
+;(function () {
+  var fail = [], calls = [], thrown = [], status = {};
+  function want(c, what) { if (!c) fail.push(what); }
+  function now(v) { return { then: function (f) { try { var r = f(v); return r && r.then ? r : now(r); } catch (e) { thrown.push(e.message); return now(); } }, catch: function () { return this; } }; }
+  fetch = function (path, o) {
+    var post = !!(o && o.method === 'POST');
+    calls.push({ path: path, post: post, body: post && typeof o.body === 'string' ? JSON.parse(o.body) : null });
+    var d = path === '/api/status' ? status : path === '/api/release' ? {} : path === '/api/ntp' ? { on: false } : { ok: true };
+    return now({ json: function () { return d; } });
+  };
+  confirm = function () { return true; };
+  var E = elements;
+  function image(stock) {             /* a meter image fwKind knows: SP, reset, and the version string */
+    var b = new Uint8Array(200000), w = [0x00, 0x63, 0x00, 0x20, 0xad, 0x2a, 0x00, 0x08], tag = 'OpenOWON-0.2.3', i;
+    for (i = 0; i < 8; i++) b[i] = w[i];
+    if (!stock) for (i = 0; i < tag.length; i++) b[5000 + i] = tag.charCodeAt(i);
+    return b;
+  }
+  function pick(stock) {
+    var b = image(stock), f = { name: 'x.bin', arrayBuffer: function () { return { then: function (k) { k(b.buffer); } }; } };
+    E['fw-file'].files = [f];
+    E['fw-file'].onchange.call(E['fw-file']);
+    var c = E['fw-acts'].children;
+    return c.length ? c[c.length - 1] : null;
+  }
+  function at(meter, wayback) {
+    status = { fw: 'link-0.2.3+abc', node: 'm', meter: meter, idn: 'x', wayback: wayback };
+    E.gear.onclick();
+  }
+  var where = function () { return !E['wb-where'].hidden; };
+  at('ours', false);
+  var b = pick(false);
+  want(b && b.textContent === 'Install on the meter', 'ours, no way back: Install: ' + (b && b.textContent));
+  want(E['fw-wire-row'].hidden, 'ours: no reset-wire box');
+  want(/No way back kept/.test(E['fw-note'].textContent), 'ours, no way back: says so: ' + E['fw-note'].textContent);
+  want(where(), 'and where V4.9.1 is');
+  calls.length = 0;
+  b.onclick();
+  var inst = calls.filter(function (c) { return c.path === '/api/install'; });
+  want(calls.some(function (c) { return /^\/api\/image\?restore=0/.test(c.path) && c.post; }), 'the image goes up');
+  want(inst.length === 1 && inst[0].body.source === 0 && inst[0].body.confirm === 'INSTALL', 'then /api/install source 0: ' + JSON.stringify(inst));
+  at('stock', false);
+  b = pick(false);
+  want(b && b.textContent === 'Choose the stock file…', 'stock, no way back: the way back first: ' + (b && b.textContent));
+  want(where(), 'stock: where V4.9.1 is');
+  at('none', false);
+  b = pick(false);
+  want(b && b.textContent === 'Choose the stock file…', 'unknown, no way back: the way back first: ' + (b && b.textContent));
+  at('ours', false);
+  b = pick(true);
+  want(b && b.textContent === 'Keep it as the way back', 'stock image, none kept: kept, not put back: ' + (b && b.textContent));
+  want(E['restore-stock'].hidden, 'no Put stock back without the way back');
+  at('ours', true);
+  b = pick(false);
+  want(b && b.textContent === 'Install on the meter' && !where(), 'way back kept: Install, no pointer');
+  want(!E['restore-stock'].hidden, 'way back kept: Put stock back');
+  want(E['wb-where-a'].href === OO.WAY_BACK_URL, 'the link is the way back\'s address: ' + E['wb-where-a'].href);
+  want(!thrown.length, 'nothing threw: ' + thrown.join('; '));
+  return fail.length ? 'FAIL ' + fail.join('; ') : 'ok';
+})();
+JS
+out=$(run esp32/web/test/smoke.js esp32/web/test/proto.js esp32/web/js/core.js esp32/web/js/app.js "$drive")
+rm -f "$drive"
+echo "test-web the way back: $out"
 case "$out" in ok*) ;; *) exit 1 ;; esac
 # 12. the restart message goes once the page is back with a running Link
 #    (issue #57), even when its version didn't change and the asking had

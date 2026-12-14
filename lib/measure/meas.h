@@ -163,6 +163,12 @@ int    meas_freq_code(double hz, bool period);
 double meas_suppress_small(meas_fn_t fn, int range, double value,
                            bool cal_mode, bool rel_on);
 
+/* True where meas_suppress_small zeroes the value: below 1% of the range in
+ * ACV, ACI or capacitance, not calibrating, REL off. The display shows LOW
+ * there in AC (issue #71); SCPI and recording keep stock's 0. */
+bool   meas_below_floor(meas_fn_t fn, int range, double value,
+                        bool cal_mode, bool rel_on);
+
 /* Sample filter (0x08008B5E + 0x0800A30A): accumulate samples between display
  * updates; a step larger than 10% of full scale restarts the average at the
  * new sample and holds it until the next update, as stock does. */

@@ -16,8 +16,9 @@ calibration is used as is and never modified.
 
 - **Fast autoranging:** goes straight to the right range, typically in
   under a second (stock takes several).
-- **Up to 16 readings a second** (stock: 1–3), and a continuity beeper
-  that reacts within tens of milliseconds.
+- **Up to 16 readings a second** (stock: 1–3), or as calm as one
+  averaged reading every two seconds (SPEED VLO and ULO), and a continuity
+  beeper that reacts within tens of milliseconds.
 - **Graphs and statistics:** a live trend graph and histogram, full screen
   or under the reading; min, max, average and standard deviation.
 - **Data logging:** 10,668 readings (stock: 1,000), from every 15 ms to

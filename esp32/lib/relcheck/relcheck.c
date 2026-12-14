@@ -398,7 +398,7 @@ bool rc_may_install(const rc_manifest_t *m, rc_part_t p, const rc_now_t *s, char
     else if (!s->meter_ours) no = "the meter isn't running OpenOWON now (switch it on)";
     else if (!o.meter) no = "the meter already runs this version or newer";
     else if (o.link) no = "update the Link first, then the meter";
-    else if (!s->way_back) no = "first load the way back (stock V4.9.1): Firmware, Choose a firmware file";
-    if (no) snprintf(why, cap, "%s", no);
-    return !no;
+    if (no) { snprintf(why, cap, "%s", no); return false; }
+    /* OpenOWON answering (checked above): no way back needed (#75) */
+    return p == RC_LINK || mupd_way_back_gate(MUPD_METER_OURS, false, s->way_back, why, cap);
 }

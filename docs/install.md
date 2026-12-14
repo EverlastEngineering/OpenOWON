@@ -70,11 +70,12 @@ and GitHub.
 | XDM1241 | not stated | V4.2 | works | forum #327 |
 | XDM1241 | not stated | not stated | works | forum #312 |
 | XDM1241 | not stated | V4.3.0 | works (OpenOWON version not stated) | forum #342 |
-| XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11; 0.2.1 works too | GitHub issue #1, forum #313, #326, #345 |
+| XDM1241 | not stated | V4.2.0 | works (0.2.2) | forum #343, #361 |
+| XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11; 0.2.1 and 0.2.2 work too | GitHub issue #1, forum #313, #326, #345, #359 |
 | XDM1041 | XDM1041_dig V1.5 | V3.7.0 | installed and running | forum #322 |
 | XDM1041 | XDM1041_dig V1.3 | V3.3.0 | works; installed with the installer app | forum #334 |
 | XDM1041 | XDM1041_dig V1.1 | V3.01 | works with 0.2.x, after choosing the right file | forum #339-#341 |
-| XDM1041 | not stated | not stated | the [OpenOWON Link](link.md) fitted and working ("not thoroughly tested"), with a 1N5817 diode; OpenOWON version not stated | forum #348 |
+| XDM1041 | not stated | not stated | the [OpenOWON Link](link.md) fitted and working ("not thoroughly tested"), with a 1N5817 diode; 0.2.2 installed through the Link | forum #348, #362 |
 | not stated | XDM1041_dig V1.1 | V3.0.1 | "everything looks good" | forum #323 |
 
 ### The way back, and what is unknown

@@ -343,14 +343,19 @@ int meas_freq_code(double hz, bool period)
 
 /* ---- post-processing ------------------------------------------------------- */
 
+bool meas_below_floor(meas_fn_t fn, int range, double value,
+                      bool cal_mode, bool rel_on)
+{
+    if (cal_mode || rel_on) return false;
+    if (fn != MEAS_ACV && fn != MEAS_ACI && fn != MEAS_CAP) return false;
+    if (!valid(fn, range)) return false;
+    return fabs(value) < meas_to_si(fn, range, fullscale[fn][range] * 0.01);
+}
+
 double meas_suppress_small(meas_fn_t fn, int range, double value,
                            bool cal_mode, bool rel_on)
 {
-    if (cal_mode || rel_on) return value;
-    if (fn != MEAS_ACV && fn != MEAS_ACI && fn != MEAS_CAP) return value;
-    if (!valid(fn, range)) return value;
-    double lim = meas_to_si(fn, range, fullscale[fn][range] * 0.01);
-    return fabs(value) < lim ? 0.0 : value;
+    return meas_below_floor(fn, range, value, cal_mode, rel_on) ? 0.0 : value;
 }
 
 void meas_filter_reset(meas_filter_t *f)

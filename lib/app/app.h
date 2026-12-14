@@ -52,6 +52,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_ALARM_EVERY_MS   1000u
 /* Auto-hold (B15): freeze the display on a stable reading and beep. */
 #define APP_AH_STABLE_N     5     /* display updates in tolerance (~1 s at 200 ms) */
+#define APP_AH_STABLE_SLOW_N 2    /* ... at VLO and ULO: each is a 1-2 s mean (issue #70) */
 #define APP_AH_TOL_FRAC     0.001 /* stable: within 0.1% of the reading ... */
 #define APP_AH_TOL_COUNTS   10    /* ... or 10 counts of the range, whichever is more */
 #define APP_AH_MIN_FRAC     0.02  /* a measurement, not idle leads: 2% of full scale */
@@ -62,10 +63,16 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_DIM_PCT       10     /* backlight while dimmed */
 #define APP_NSPAN          3     /* graph time spans */
 #define APP_RATE_REC       3     /* platform_t.afe_rate: the 15 ms rate for fast recording (B24) */
+/* SPEED (B11; VLO and ULO: issue #70, EEVblog #359/#361). The stored codes
+ * (settings byte 20, SYST:SETT speed): append only. VLO and ULO convert at
+ * LOW's rate and show the mean of each 1 s / 2 s window. */
+enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEED_ULO, APP_NSPEED };
+#define APP_VLO_MS      1000u
+#define APP_ULO_MS      2000u
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.2"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.3"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
@@ -91,6 +98,7 @@ typedef struct {
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     bool overload;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
+    bool low;                 /* AC below 1% of the range: reading is "LOW", drawn as a word (issue #71) */
     int8_t  battery;          /* B47: 0-100, -1 not measured */
     int16_t cursor;           /* record screen: plot point under the cursor, -1 none (B36) */
     bool  bar;                /* bar graph under the reading (B37) */
@@ -195,7 +203,7 @@ typedef struct app {
     uint8_t   baud_idx;               /* menu_baud[] */
     uint32_t  baud_set;               /* last rate given to the board */
     int       theme_idx;
-    uint8_t   rate;                   /* 0 S, 1 M, 2 F (recorded; acquisition rate not yet wired) */
+    uint8_t   rate;                   /* SPEED: APP_SPEED_* (0 S, 1 M, 2 F, 3 VLO, 4 ULO) */
     app_f5_t  f5_key;                 /* preference: the F5 shortcut (0.2.0) */
     meas_tunit_t temp_unit;
     bool      db_mode;                /* MATH_DBM shows dB relative to db_ref */
@@ -396,7 +404,24 @@ bool app_saved_row(const app_t *a, int i, char *lab, size_t ln, char *val, size_
  * number and unit (with spaces), and stock's function name for INT:RECord?. */
 const char *app_point_text(uint8_t fn, uint8_t tag, float f, char *num, size_t ncap,
                            char *unit, size_t ucap);
-/* Time shown across the graph for span index i, in seconds. */
-uint32_t app_span_seconds(int i);
+/* Time shown across the graph for span index i, in seconds (a point a
+ * display tick: VLO and ULO stretch it). */
+uint32_t app_span_seconds(const app_t *a, int i);
+
+/* SPEED (issue #70). Names by stored code ("LOW", ..., "VLO", "ULO"). */
+extern const char *const app_speed_name[APP_NSPEED];
+/* One step along ULO < VLO < LOW < MID < HIGH: the menu stops at the ends,
+ * F5 wraps from HIGH to ULO. */
+uint8_t  app_speed_step(uint8_t code, int dir, bool wrap);
+/* The AD1 rate SPEED asks of the board (platform_t.afe_rate): VLO and ULO
+ * convert at LOW's. */
+int      app_ad1_rate(const app_t *a);
+/* The averaging window, ms: 1000 at VLO, 2000 at ULO in the functions
+ * SPEED applies to (DC volts, DC current, ohms, temperature), not in power
+ * (its watts and integrals follow every V/I pair); 0 elsewhere, where the
+ * display ticks every APP_DISPLAY_MS. */
+uint32_t app_window_ms(const app_t *a);
+/* Start a new window now (a REL change; a restart does it too). */
+void     app_window_restart(app_t *a);
 
 #endif

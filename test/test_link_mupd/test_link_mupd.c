@@ -384,6 +384,63 @@ static void test_stock_way_back_hash(void)
     TEST_ASSERT_FALSE(mupd_is_stock_way_back(img, n));
 }
 
+/* Issue #75: the way back (stock V4.9.1 kept on the Link) is needed only
+ * where it could matter. OpenOWON over OpenOWON goes ahead without it; from
+ * stock or an unknown meter, and any stock restore, it doesn't. */
+static void test_way_back_gate(void)
+{
+    char why[200];
+    /* ours without a way back: allowed */
+    why[0] = 'x';
+    TEST_ASSERT_TRUE(mupd_way_back_gate(MUPD_METER_OURS, false, false, why, sizeof why));
+    TEST_ASSERT_EQUAL_STRING("", why);
+    /* stock without: refused, and it says what to keep */
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_STOCK, false, false, why, sizeof why));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(why, "V4.9.1"), why);
+    /* unknown without: refused */
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_UNKNOWN, false, false, why, sizeof why));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(why, "V4.9.1"), why);
+    /* a restore without: refused, whatever the meter runs */
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_OURS, true, false, why, sizeof why));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(why, "V4.9.1"), why);
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_STOCK, true, false, why, sizeof why));
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_UNKNOWN, true, false, why, sizeof why));
+    /* with the way back kept, every case goes ahead */
+    TEST_ASSERT_TRUE(mupd_way_back_gate(MUPD_METER_OURS, false, true, why, sizeof why));
+    TEST_ASSERT_TRUE(mupd_way_back_gate(MUPD_METER_STOCK, false, true, why, sizeof why));
+    TEST_ASSERT_TRUE(mupd_way_back_gate(MUPD_METER_UNKNOWN, false, true, why, sizeof why));
+    TEST_ASSERT_TRUE(mupd_way_back_gate(MUPD_METER_OURS, true, true, why, sizeof why));
+    /* a short buffer is cut, never overrun */
+    char small[8];
+    TEST_ASSERT_FALSE(mupd_way_back_gate(MUPD_METER_STOCK, false, false, small, sizeof small));
+    TEST_ASSERT_EQUAL_size_t(7, strlen(small));
+}
+
+/* The Link's glue asks mupd_way_back_gate, never update_way_back_ok alone:
+ * update.c's update_may_install holds the one call, and both /api/install
+ * (web.c) and the installer itself (link.c, which the GitHub update also
+ * goes through) ask it */
+static int count_in(const char *path, const char *what, const char *never)
+{
+    FILE *f = fopen(path, "r");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, "run from the repository root");
+    char line[512];
+    int n = 0;
+    while (fgets(line, sizeof line, f)) {
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, never), line);
+        if (strstr(line, what)) n++;
+    }
+    fclose(f);
+    return n;
+}
+
+static void test_the_glue_gates_through_the_helper(void)
+{
+    TEST_ASSERT_EQUAL_INT(1, count_in("esp32/src/update.c", "mupd_way_back_gate(", "!update_way_back_ok()"));
+    TEST_ASSERT_EQUAL_INT(1, count_in("esp32/src/web.c", "update_may_install(", "!update_way_back_ok()"));
+    TEST_ASSERT_EQUAL_INT(1, count_in("esp32/src/link.c", "update_may_install(", "!update_way_back_ok()"));
+}
+
 /* The same hash fed in pieces (issue #41: a file streamed from GitHub),
  * split at every offset around the 64-byte blocks and the padding edge. */
 static void test_sha256_in_pieces(void)
@@ -458,6 +515,8 @@ int main(void)
     RUN_TEST(test_restore_limit);
     RUN_TEST(test_refuse_v212);
     RUN_TEST(test_stock_way_back_hash);
+    RUN_TEST(test_way_back_gate);
+    RUN_TEST(test_the_glue_gates_through_the_helper);
     RUN_TEST(test_sha256_in_pieces);
     RUN_TEST(test_area_2_unreachable);
     return UNITY_END();

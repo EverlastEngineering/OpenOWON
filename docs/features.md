@@ -52,7 +52,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default, labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | depends on the function: mA/A input (current), or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -68,6 +68,25 @@ menu to silence it). The colour theme is in the Utility menu.
 | DUAL | dual display (below) |
 
 <img src="screens/stats.png" width="480" alt="Statistics">
+
+### AC below 1% of the range: LOW
+
+AC volts and AC current can't measure below 1% of the range (5 mV on
+500 mV, the lowest AC volts range). Stock shows **0** there, which looks
+like no signal at all; OpenOWON shows **LOW**, dimmed, where the digits go,
+with the unit under it. 4.9 mV AC reads LOW; 5.0 mV reads 5.00 mV.
+
+- **REL on:** no floor, the value shows, as on stock.
+- **Dual display:** LOW where the AC reading is (the main reading, or the
+  line under it when swapped). An AC second reading beside DC has no
+  floor and shows its value.
+- **Statistics** (MIN/MAX/AVG) skip LOW readings; the trend graph draws
+  them at 0.
+- **Recording, SAVE, and the serial port** keep stock's 0: `MEAS?` gives
+  `0.000000E+00`, `MEAS:SHOW?` `000.00mVAC`, so scripts see no change.
+- **Live view** (the Link page) shows LOW, dimmed, as the meter does; its
+  plot has the raw readings, as before.
+- **Capacitance** keeps stock's 0 below 1% of its range.
 
 ### Capacitance
 
@@ -97,9 +116,10 @@ STATS or the histogram's mean average that out. Its noise was worked out
 from readings on our meter (`docs/measurement.md`, "How many digits AD1
 carries").
 
-It applies on the 5 V range and up, at SPEED low. On 50 mV and 500 mV the
-extra digit would be mostly noise, and at SPEED mid and high it is not
-measured, so those stay at five digits. Other functions are unchanged.
+It applies on the 5 V range and up, at SPEED low, VLO and ULO (which
+convert at low's rate and then average, so the extra digit steadies). On
+50 mV and 500 mV the extra digit would be mostly noise, and at SPEED mid
+and high it is not measured, so those stay at five digits. Other functions are unchanged.
 Remote readings (`MEAS?`, `READ?`) already carry seven significant figures
 whatever the setting.
 
@@ -114,7 +134,8 @@ a little higher). When the current drops it counts down **10 A INPUT: REST
 ### Auto-hold
 
 Press **RUN/STOP** twice (Run → Hold → Auto-hold; the top bar shows A-HOLD). When a
-reading holds steady for about a second (within 0.1%) and is a real
+reading holds steady for about a second (within 0.1%; at SPEED VLO or ULO
+three readings in a row, about 3 or 6 s) and is a real
 measurement (not open leads, above 2% of the range), the display freezes
 on it and the meter beeps once. Take the probes away and the reading stays,
 so you can probe a point, look down and read it. Probe the next point and
@@ -164,8 +185,8 @@ reads low** (or **> 500 Hz**).
 current block DC with a capacitor, which takes about a second to recharge
 each time the meter changes range or switches between DC and AC. The meter
 waits it out: after each change an AC reading is shown only once two in a
-row agree, so a battery reads 0 V AC and autoranging settles on the lowest
-range instead of cycling. The first reading takes about 1.4 s with DC
+row agree, so a battery reads LOW (no AC: below 1% of the range, above)
+and autoranging settles on the lowest range instead of cycling. The first reading takes about 1.4 s with DC
 present (at most 2.5 s), about 1 s without.
 
 ## Power and energy
@@ -198,7 +219,8 @@ reading. POWER keeps the lead connected, so on the A jack it measures and
 subtracts that error.
 
 The volts range itself; the current ranges as usual. Volts and current
-each update about every 1.5 s at SPEED low, faster at mid and high. The
+each update about every 1.5 s at SPEED low, VLO and ULO, faster at mid
+and high. The
 graph (VIEW) follows the watts. **F5 EXIT** ends it; changing function
 ends it too, and the totals start again next time.
 
@@ -232,7 +254,7 @@ live reading stays in the top bar.
 
 | Key | Does |
 | --- | --- |
-| F1 | **span**: 51 s, 4 min or 26 min across the screen |
+| F1 | **span**: 51 s, 4 min or 26 min across the screen (a point a reading: at SPEED VLO 4 min, 21 min or 2 h; at ULO twice that) |
 | F2 | **scale**: fit the trace, or the range's full scale (e.g. ±5 V) |
 | F3 | the histogram (below) |
 | F4 | clear |
@@ -256,7 +278,7 @@ RECORD opens the record screen.
 | --- | --- |
 | F1 | start / stop. Starting a new recording replaces the old one |
 | F2 | **AUTO**: a reading every interval. **MANUAL**: one per F4 press |
-| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts every 15 ms and records every reading, as stock's internal recorder does: 10,668 readings is about 2.7 minutes, for catching transients. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode |
+| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts every 15 ms and records every reading, as stock's internal recorder does: 10,668 readings is about 2.7 minutes, for catching transients. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode. At SPEED VLO or ULO it records the readings shown, each a 1 s or 2 s mean: an interval shorter than that records one a window, and the session's interval is the window's (200 ms at VLO records a reading a second, and says 1 s) |
 | F4 | manual mode: take a reading. Auto mode, before starting: **WHEN FULL**, STOP (the recording ends at 10,668 readings) or ROLL (it carries on, overwriting the oldest readings, so it always holds the latest 10,668) |
 | F5 (**EXIT**) or RECORD | back to the measurement. Recording carries on, with REC in the top bar |
 | ▲ / ▼ | browse: a cursor on the plot, moved forward / back. The top line shows that reading exactly (the plot shows averages), its number, and when it was taken: the clock time if the meter's clock is set (`#13: 3  14:05:32`), else the time since the start (`#13: 3  +0:00:12`) |
@@ -334,7 +356,8 @@ meter's clock is set), and the value with its unit.
   flash can't rewrite what it holds), so a full list can only be cleared.
 - **Power cuts lose nothing already saved.** A save cut by a power loss
   leaves no half-written reading.
-- **Overloads are saved** as OVERLOAD. With no reading on screen yet
+- **Overloads are saved** as OVERLOAD; a LOW AC reading is saved as 0, as
+  stock shows it. With no reading on screen yet
   (`-----`), F5 says `SAVED: NO READING`.
 - **An update erases the list**, as it erases the recording and settings
   (B8).
@@ -365,8 +388,8 @@ line between: display, measuring, sound, system.
 | Hi-res | OFF / DC V (default OFF): one digit more in DC volts, drawn dimmer, from the 5 V range up at SPEED low: see HI-RES above |
 | Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
-| Speed | low / mid / high: a reading every ~246 / 123 / 61 ms for DC volts, DC current, ohms and temperature (low is the quietest; even low is faster than stock's fastest). AC, continuity, diode, capacitance and frequency keep their own rates |
-| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current and dBm keep their F5; in frequency, FREQ switches to period |
+| Speed | ULO / VLO / low / mid / high (default low): a reading every ~246 / 123 / 61 ms at low / mid / high for DC volts, DC current, ohms and temperature (low is the quietest of those; even low is faster than stock's fastest). **VLO** shows a reading a second and **ULO** one every two seconds, each the **mean** of the conversions in that window (taken at low's rate), so the display is calmer as well as slower. A range or function change, an overload or REL starts a new window, so the first reading after one is not averaged across it; a step bigger than a tenth of the range shows at once. STATS, recording, auto-hold and `MEAS?` take the shown readings; power mode keeps low's pace (its watts and Wh follow every volts/current pair). AC, continuity, diode (and the beeper), capacitance and frequency keep their own rates at every speed |
+| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current and dBm keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
 | Temperature unit | °C, °F, K |
@@ -437,8 +460,10 @@ the USB cable (OpenOWON 0.2.0 or later; [install guide](install.md#live-view)):
   scroll to zoom;
 - statistics (mean, median, σ, RMS, peak-peak, min, max, slope) and a
   histogram, for the whole view or the stretch you selected;
-- every function, range, speed, hold, REL, math and dual control, and every
-  Utility setting (⚙), which change the meter as you click;
+- every function, range, speed (U V S M F: ULO, VLO, low, mid, high), hold,
+  REL, math and dual control, and every Utility setting (⚙), which change
+  the meter as you click. The plot keeps every conversion at VLO and ULO
+  too; the big reading is the meter's, a window's mean;
 - eight themes, the meter's Stock (yellow and cyan), Dark and Amber among
   them; PNG and CSV export.
 
@@ -476,6 +501,14 @@ download and choose ([details](link.md#updating-from-github-in-one-click)):
   a meter update **erases its settings, recordings and saved readings**
   (as every install does; calibration is never touched), and the meter
   must stay on until it shows the new version.
+
+Over OpenOWON, an update (from GitHub or a file chosen in ⚙ → Firmware)
+needs no copy of stock kept on the Link. An install from stock, or onto a
+meter the Link can't identify, first asks for the way back: stock
+V4.9.1, `XDM1041_OS_V4.9.1_20260111.bin`, which ⚙ → Firmware links while
+none is kept ([on GitHub](https://github.com/halucinatedhex/OpenOWON/blob/main/firmware/XDM1041_OS_V4.9.1_20260111.bin)).
+Putting stock back always needs it
+([details](link.md#updating-from-github-in-one-click)).
 
 A download that doesn't match the release is never used, and the page
 says what went wrong. A Link last flashed over USB (Flash Link) with

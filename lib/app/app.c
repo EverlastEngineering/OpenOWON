@@ -8,6 +8,16 @@
 
 #include "readout.h"
 
+/* Code off the measuring path (keys, setup, saved readings, text for the
+ * calibration page) is built for size, as the -Os files are: the image must
+ * fit 18 bootloader packs (linker/app.ld). The sample, update and drawing
+ * paths stay at -O2. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define APP_COLD __attribute__((optimize("Os")))
+#else
+#define APP_COLD
+#endif
+
 const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper,
                                                    &theme_synthwave, &theme_bench, &theme_studio,
                                                    &theme_phosphor };   /* append only: stored by index */
@@ -17,9 +27,18 @@ const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
 #define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
 
-uint32_t app_span_seconds(int i)
+void app_window_restart(app_t *a)
 {
-    return (uint32_t)TRACE_MAX * APP_DISPLAY_MS * app_span_decim[i] / 1000u;
+    if (!app_window_ms(a)) return;       /* LOW, MID, HIGH: the 200 ms tick, as before */
+    meas_filter_reset(&a->filt);
+    a->sample_over = false;
+    a->last_update = a->p->millis();
+}
+
+uint32_t app_span_seconds(const app_t *a, int i)
+{
+    uint32_t tick = app_window_ms(a);
+    return (uint32_t)TRACE_MAX * (tick ? tick : APP_DISPLAY_MS) * app_span_decim[i] / 1000u;
 }
 
 /* Power-on ranges: auto, starting mid-ladder. Our choice. */
@@ -86,6 +105,7 @@ static void restart(app_t *a)
     set_hunting(a, false);               /* a ranging restart sets it again */
     a->low_run = 0;
     a->acq.ct_short = a->autorange && a->fn == MEAS_CAP;   /* B60: range_step refines it */
+    app_window_restart(a);               /* issue #70: VLO/ULO's window starts again */
     a->dirty = true;
 }
 
@@ -144,7 +164,7 @@ static void prefs_defaults(app_t *a)
 static void f5_shortcut(app_t *a)
 {
     switch (a->f5_key) {
-    case F5_SPEED:  a->rate = (uint8_t)((a->rate + 1) % 3); break;
+    case F5_SPEED:  a->rate = app_speed_step(a->rate, 1, true); break;   /* ... HIGH, ULO, VLO, LOW ... */
     case F5_BEEPER: a->beeper = !a->beeper; break;
     case F5_THEME:  a->theme_idx = (a->theme_idx + 1) % APP_NTHEMES; break;
     default:        return;
@@ -169,7 +189,7 @@ void app_apply_prefs(app_t *a)
                                                                              : a->backlight_pct);
     if (p->afe_rate && a->rate_set != a->rate + 1) {   /* B11: only on change */
         a->rate_set = (uint8_t)(a->rate + 1);
-        p->afe_rate(a->rate);
+        p->afe_rate(app_ad1_rate(a));                     /* VLO, ULO: LOW's rate (issue #70) */
         restart(a);                                       /* reconfigure at the new speed */
     }
     uint32_t baud = a->link ? LINK_BAUD : menu_baud[a->baud_idx];   /* B42: 115200 while claimed */
@@ -532,7 +552,7 @@ static bool dual_key(app_t *a, app_key_t k)
     }
 }
 
-void app_key(app_t *a, app_key_t k)
+APP_COLD void app_key(app_t *a, app_key_t k)
 {
     a->dirty = true;
     if (a->menu_open && a->wifi_page && wifi_page_key(a, k)) return;   /* B42 */
@@ -572,6 +592,7 @@ void app_key(app_t *a, app_key_t k)
     case KEY_F1:
         if (a->rel) a->rel = false;
         else if (a->have && !a->overload) { a->rel = true; a->rel_value = a->value; }
+        app_window_restart(a);
         stats_reset(a);
         break;
     case KEY_F3:     /* VIEW: NUM -> NUM+G -> NUM+H (B58) -> GRAPH -> HISTO (B38) -> NUM */
@@ -678,6 +699,8 @@ int app_rec_start(app_t *a)
     uint32_t iv = a->rec_manual ? 0 : app_rec_interval_ms[a->rec_int_idx];
     if (iv == REC_FAST_MS && (!rec_fast_ok(a->fn) || a->power))   /* power alternates: not every conversion */
         iv = app_rec_interval_ms[1];                                  /* 200 ms: every reading */
+    uint32_t win = app_window_ms(a);
+    if (iv && iv != REC_FAST_MS && iv < win) iv = win;   /* issue #70: a point a window, timed as such */
     uint32_t now = a->p->clock_now ? a->p->clock_now() : 0;      /* B33: stamp the session */
     int r = dlog_start_at(&a->log, (uint8_t)a->fn, app_rec_tag(a), iv, a->rec_roll && !a->rec_manual, now);
     if (r) return -1;
@@ -933,6 +956,12 @@ static void sample(app_t *a, const acq_sample_t *s)
     }
     double step = meas_step_threshold(a->fn, a->range[a->fn]);
     if (a->fn == MEAS_TEMP || a->fn == MEAS_FREQ) step = INFINITY;
+    /* Issue #70: at VLO and ULO an overloaded conversion starts a new window
+     * and is shown at once; the reading after it averages none of it. */
+    if (app_window_ms(a) && (s->overrange || readout_overload(a->fn, a->range[a->fn], s->value))) {
+        meas_filter_reset(&a->filt);
+        a->show_now = true;
+    }
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
     /* A step bigger than 10% of full scale restarts the average (stock); show
@@ -984,7 +1013,10 @@ static void autohold(app_t *a, double mean, bool over, int r)
     a->ah_prev = mean;
     a->ah_stable = steady ? (uint8_t)(a->ah_stable < 255 ? a->ah_stable + 1 : 255) : 0;
     bool real = !over && (fs <= 0 || fabs(mean) >= APP_AH_MIN_FRAC * fs);
-    if (a->ah_stable < APP_AH_STABLE_N || !real) return;
+    /* VLO / ULO (issue #70): each reading is already a second or two of
+     * conversions; two in a row in tolerance hold within ~3 s / ~6 s */
+    uint8_t need = app_window_ms(a) ? APP_AH_STABLE_SLOW_N : APP_AH_STABLE_N;
+    if (a->ah_stable < need || !real) return;
     if (a->ah_holding) {
         double held = a->ah_value;
         if (a->ah_range == r && fabs(mean - held) <= fmax(fabs(held) * APP_AH_NEW_FRAC, 50 * counts)) return;
@@ -1039,12 +1071,18 @@ static void update(app_t *a)
 
     if (!over) {
         double v = displayed(a);
-        if (a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP)
-            v = meas_suppress_small(a->fn, r, v, false, a->rel);
-        if (v < a->st_min) a->st_min = v;
-        if (v > a->st_max) a->st_max = v;
-        a->st_sum += v;
-        a->st_n++;
+        bool low = false;                /* issue #71: AC below 1% shows LOW; STATS skip it */
+        if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
+            meas_below_floor(a->fn, r, v, false, a->rel)) {
+            v = 0.0;                     /* stock's suppression: the graph draws 0 */
+            low = a->fn != MEAS_CAP;
+        }
+        if (!low) {
+            if (v < a->st_min) a->st_min = v;
+            if (v > a->st_max) a->st_max = v;
+            a->st_sum += v;
+            a->st_n++;
+        }
         if (a->power) {                  /* B21: the graph follows the power */
             if (!a->pw_have) goto traced;
             v = a->pw_w;
@@ -1064,7 +1102,7 @@ traced:;
      * (none while HOLD is on). Overloads are logged as such. */
     uint32_t now = a->p->millis();
     if (a->log.active && !a->rec_manual && !a->rec_fast && (int32_t)(now - a->rec_next_at) >= 0) {
-        uint32_t iv = app_rec_interval_ms[a->rec_int_idx];
+        uint32_t iv = a->log.interval_ms;         /* the session's: VLO/ULO may lengthen it */
         a->rec_next_at += iv;
         if ((int32_t)(now - a->rec_next_at) >= 0) a->rec_next_at = now + iv;   /* fell behind */
         app_rec_point(a);
@@ -1192,7 +1230,8 @@ void app_step(app_t *a)
         a->dimmed = true;
         app_apply_prefs(a);
     }
-    if (a->show_now || now - a->last_update >= APP_DISPLAY_MS) {
+    uint32_t tick = app_window_ms(a);    /* issue #70: VLO / ULO average a whole window */
+    if (a->show_now || now - a->last_update >= (tick ? tick : APP_DISPLAY_MS)) {
         a->show_now = false;
         a->last_update = now;
         update(a);
@@ -1218,13 +1257,16 @@ void app_step(app_t *a)
 
 /* ---- view -------------------------------------------------------------------- */
 
+/* Six significant digits, trailing zeros kept ("%#.6g": 9.99860, not 9.9986),
+ * so a line of these keeps its width, and its font size, from one reading to
+ * the next (issue #69, forum #361). */
 static void fmt_si(char *out, size_t cap, double v)
 {
     static const char *pfx[] = { "n", "u", "m", "", "k", "M" };
     double av = fabs(v);
     int i = av == 0 ? 3 : av < 1e-6 ? 0 : av < 1e-3 ? 1 : av < 1 ? 2 : av < 1e3 ? 3 : av < 1e6 ? 4 : 5;
     static const double mul[] = { 1e9, 1e6, 1e3, 1, 1e-3, 1e-6 };
-    snprintf(out, cap, "%.6g%s", v * mul[i], pfx[i]);   /* 5.5 digits */
+    snprintf(out, cap, "%#.6g%s", v * mul[i], pfx[i]);  /* 5.5 digits */
 }
 
 /* B21: five significant digits with an m / k prefix on `base`: "451.20" "mW". */
@@ -1513,12 +1555,19 @@ void app_build_view(app_t *a)
     }
     int code = r;
     double shown = d;
+    bool low = false;
 
     if (a->fn == MEAS_FREQ) {
         code = meas_freq_code(d, a->period);
         shown = a->period ? (d != 0.0 ? 1.0 / d : 0.0) : d;
     } else if (a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) {
-        shown = meas_suppress_small(a->fn, r, d, false, a->rel);
+        /* Issue #71 (forum #358): below 1% of the range stock shows 0; in AC
+         * the display says LOW. SCPI, recording and SAVE keep stock's 0
+         * (app_measurement); capacitance keeps its 0 on the display too. */
+        if (meas_below_floor(a->fn, r, d, false, a->rel)) {
+            shown = 0.0;
+            low = !over && a->fn != MEAS_CAP;
+        }
     } else if (a->fn == MEAS_TEMP) {
         shown = meas_temp_unit(d, a->temp_unit);
     }
@@ -1527,11 +1576,14 @@ void app_build_view(app_t *a)
         snprintf(v->reading, sizeof v->reading, "-----");
     else {
         /* Issue #24 (EEVblog #341): HI-RES, one digit more in DC volts, 5 V
-         * range and up at SPEED LOW only. There the noise measured on our
-         * meter is 1-2 counts of the extra digit; on 50 and 500 mV it is
-         * ~6, so they stay as stock (docs/measurement.md). */
-        v->hires = a->hires && a->fn == MEAS_DCV && code >= 2 && !a->rate && !over;
+         * range and up at SPEED LOW only (and VLO and ULO, which convert at
+         * LOW's rate: issue #70). There the noise measured on our meter is
+         * 1-2 counts of the extra digit; on 50 and 500 mV it is ~6, so they
+         * stay as stock (docs/measurement.md). */
+        v->hires = a->hires && a->fn == MEAS_DCV && code >= 2 && app_ad1_rate(a) == APP_SPEED_LOW && !over;
         readout_value_ex(v->reading, sizeof v->reading, a->fn, code, shown, over, v->hires);
+        if (low) snprintf(v->reading, sizeof v->reading, "LOW");    /* issue #71: not a number */
+        v->low = low;
     }
     v->overload = over;
 
@@ -1610,6 +1662,7 @@ void app_build_view(app_t *a)
             snprintf(v->unit, sizeof v->unit, "%s", fu);
             v->overload = false;
             v->hires = false;             /* the DC reading went below */
+            v->low = false;               /* so did a LOW: it says so in the line below */
             snprintf(v->sub, sizeof v->sub, "%s %s   %s   %s", main_val, main_unit, rl, readout_fn_name(a->fn));
         } else {
             snprintf(v->sub, sizeof v->sub, "%s %s   %s   %s", fv, fu, rl,
@@ -1684,7 +1737,7 @@ void app_build_view(app_t *a)
         return;
     }
     if (a->screen == SCREEN_GRAPH) {
-        uint32_t sec = app_span_seconds(a->span_idx);
+        uint32_t sec = app_span_seconds(a, a->span_idx);
         if (sec < 120) snprintf(b1, sizeof b1, "%lu s", (unsigned long)sec);
         else snprintf(b1, sizeof b1, "%lu min", (unsigned long)((sec + 30) / 60));
         key(v, 0, "SPAN", b1);
@@ -1835,13 +1888,15 @@ static void draw_screen(const app_t *a, fb_t *f)
     if (v->sub2[0] && th->glow_h > 8) { low = *th; low.glow_h = 8; th = &low; }
     if (a->mini) {                        /* B58: the unit goes small, the history under the digits */
         const int w = SCR_W - RAIL_W, uw = fb_text_w(v->unit, 3);
-        screen_measure(f, th, v->reading, "", v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, "", v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
         fb_text(f, w - 12 - uw, BAR_H + 128, v->unit, 3, th->accent);
         int mx = 12, my = BAR_H + 118, mw = w - 24 - uw - 16, mh = 46;
         if (a->mini == 1) ui_mini_trend(f, th, &a->trace, mx, my, mw, mh);
         else ui_mini_hist(f, th, &a->trace, mx, my, mw, mh);
     } else
-        screen_measure(f, th, v->reading, v->unit, v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+        screen_measure(f, th, v->low ? "" : v->reading, v->unit, v->status, keys, UI_NKEYS, v->range, v->func, a->fixed_digits);
+    if (v->low)       /* issue #71: the big font has no L or W; the word, dim, where the digits go */
+        fb_word_right(f, SCR_W - RAIL_W - 12, BAR_H + 48, v->reading, 4, th->dim);   /* centred on the big font's 96 rows */
     if (v->hires) {   /* issue #24: the extra digit again, dim, on its own pixels: resolution, not accuracy */
         const char *d = v->reading + strlen(v->reading) - 1;
         fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), BAR_H + 14,
@@ -1956,7 +2011,7 @@ void app_render(app_t *a)
         bool fast = a->hunting || acq_timing_critical(&a->acq);
         bool cont = a->fn == MEAS_CONT;
         uint8_t room = fast ? 1 : APP_NPEND;
-        if (b && (fast || a->rec_fast || a->rate || cont)) {
+        if (b && (fast || a->rec_fast || app_ad1_rate(a) || cont)) {
             acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
             if (s && acq_poll(&a->acq, p, s)) {
                 if (cont) { cont_beeper(a, s); sound_out(a, p->millis()); }

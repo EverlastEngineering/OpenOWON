@@ -5,7 +5,7 @@
  *   - MEAS? replies "%E" in SI base units; overload replies "1E+9";
  *     with a secondary reading, "%s,%s" (stock 0x080115C8 region)
  *   - FUNC? replies quoted names from stock's table at 0x0801E310
- *   - RATE replies S / M / F and accepts either case
+ *   - RATE replies S / M / F and accepts either case (S at VLO and ULO, issue #70)
  * Where stock's syntax is not recovered, conventional SCPI is used.
  *
  * One deliberate difference: FUNC? reports "CONT" in continuity and "DIOD" in
@@ -338,6 +338,11 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     }
     const app_view_t *vw = &a->view;
     const char *num = vw->reading;
+    char zero[24];
+    if (vw->low) {                       /* issue #71: the display says LOW; stock's 0 here */
+        readout_value(zero, sizeof zero, a->fn, a->range[a->fn], 0.0, false);
+        num = zero;
+    }
     char out[64];
     /* Stock pads the integer part to the range's width: "000.00" on 500 mV. */
     int r = a->range[a->fn], pad = 0;
@@ -397,7 +402,8 @@ static void h_rate(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
     static const char rates[] = "SMF";
-    if (c->query) { char r[2] = { rates[a->rate], 0 }; scpi_reply(s, r); return; }
+    /* VLO and ULO (issue #70) convert at S's rate: stock's nearest answer */
+    if (c->query) { char r[2] = { rates[app_ad1_rate(a)], 0 }; scpi_reply(s, r); return; }
     if (!c->argc || strlen(c->argv[0]) != 1) { scpi_error(s, SCPI_E_PARAM); return; }
     if (a->fn >= MEAS_CONT) { scpi_error(s, SCPI_E_SETTINGS); return; }   /* stock: not for 6..10 */
     const char *p = strchr(rates, c->argv[0][0] & ~0x20);
@@ -421,6 +427,7 @@ static void h_calc_func(scpi_t *s, const scpi_call_t *c)
     if (scpi_match_word(f, "NULL")) {
         if (!a->have || a->overload) { scpi_error(s, SCPI_E_SETTINGS); return; }
         a->rel = true; a->rel_value = a->value;
+        app_window_restart(a);                /* issue #70 */
     } else if (scpi_match_word(f, "AVERage")) {
         a->math = MATH_STATS;                 /* fresh statistics, as the MATH key does */
         a->st_min = INFINITY; a->st_max = -INFINITY; a->st_sum = 0; a->st_n = 0;
@@ -438,7 +445,10 @@ static void h_calc_state(scpi_t *s, const scpi_call_t *c)
     if (c->query) { scpi_reply(s, (a->rel || a->math != MATH_OFF) ? "1" : "0"); return; }
     bool on;
     if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
-    if (!on) { a->rel = false; a->math = MATH_OFF; a->dirty = true; }
+    if (!on) {
+        if (a->rel) app_window_restart(a);    /* issue #70 */
+        a->rel = false; a->math = MATH_OFF; a->dirty = true;
+    }
 }
 
 static void h_null_offset(scpi_t *s, const scpi_call_t *c)
@@ -448,6 +458,7 @@ static void h_null_offset(scpi_t *s, const scpi_call_t *c)
     double v;
     if (!c->argc || !scpi_parse_number(c->argv[0], &v)) { scpi_error(s, SCPI_E_PARAM); return; }
     a->rel = true; a->rel_value = v; a->dirty = true;
+    app_window_restart(a);                    /* issue #70 */
 }
 
 static void h_db_ref(scpi_t *s, const scpi_call_t *c)

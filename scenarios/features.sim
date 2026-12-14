@@ -50,13 +50,24 @@ shot build/sim-34-beep-settings.bmp
 key UTILITY
 run 300
 
-# F5 KEY (0.2.0, forum #326): in DC volts F5 steps the speed.
+# F5 KEY (0.2.0, forum #326): in DC volts F5 steps the speed, through ULO
+# and VLO since issue #70: LOW, MID, HIGH, ULO, VLO, LOW.
 run 300
 expect key5 LOW
 key F5
 run 300
 expect key5 MID
 key F5
+key F5
+run 300
+expect key5 ULO
+key F5
+run 300
+expect key5 VLO
+# VLO: the mean of each second, at LOW's conversion rate
+set dcv 1.5
+run 2500
+expect reading 1.5000
 key F5
 run 300
 expect key5 LOW

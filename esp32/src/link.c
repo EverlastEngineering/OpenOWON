@@ -338,7 +338,9 @@ static void start_install(int source, int entry)
 {
     size_t len;
     bool restore = false;
-    if (!update_way_back_ok()) { upd_say(NULL, "load the way back (stock V4.9.1) first"); return; }
+    char why[128];
+    /* the way back first, unless OpenOWON goes over OpenOWON (#75) */
+    if (!update_may_install(source, kind, why, sizeof why)) { upd_say(NULL, why); return; }
     const uint8_t *img = update_image(source, &len, &restore);   /* stays mapped until the next upload */
     if (!img) { upd_say(NULL, "no image stored"); return; }
     mux_hold(&mux, true);
