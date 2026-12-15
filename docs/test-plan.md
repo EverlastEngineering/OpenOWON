@@ -282,7 +282,7 @@ in ~10 s. Both parts are unmeasured electrolytics: accuracy is still open.
 | T-TEMP | **type K complete 2026-11-14** (owner's call, no ice): cold junction 20.05 °C and probe in air 19.35 °C vs a 20 °C thermometer; fingers → past 30 °C; in the app 19.9–20.1 °C. PT100/PT1000 enabled on the confirmed ohms rows (500 Ω / 5 kΩ, as stock's PT100 row); live (thermocouple wire reads over range); not yet checked with a resistor |
 | T-CAP | **ranges 0–4 (50 nF–500 µF) done** with 11 LCR-measured parts; **5 mF and 50 mF done 2026-11-15**: 1000 µF reads 1.085 mF ±0.3%, 18 mF reads 17.64 mF ±0.45% (`features.md`) |
 | T-ACV | **60 Hz on all five ranges done** (agree within 0.25%; transformer within 0.2%); band characterised on 5 V and 50 V. **Open: the 5 V range rolls off above ~100 Hz** |
-| T-FREQ | **60 Hz–10 kHz done** (~0.01%); 10 Hz, 100 kHz, 1 MHz and duty not run |
+| T-FREQ | **60 Hz–10 kHz done** (~0.01%) on a 4 MHz meter. A 4.9152 MHz meter read 1.2288x low (2026-12-16); after the clock fix it reads 10 Hz–10 MHz within −24 to −25 ppm of the generator, duty 10/50/90% exact. On the 4 MHz meter 10 Hz, 100 kHz, 1 MHz and duty not run |
 | T-DUAL | **AC + DC done 2026-11-16** in the app; DC V + DC I (power) done |
 | T-DCI | **2026-11-14, panel build** (`results/dci-20261114.md`): rows configure and read on ranges 0–3, but against V/R (third meter's DC volts across a measured 4.7 kΩ) ranges 0–1 read **−0.9%** and 2–3 **+1.3%**: a 2.2% split between the two shunt taps, probably a v2/v3 routing difference. With the factory mapping the low pair is right at 82 µA (−0.03%) and the high pair at 41 mA (+0.1%); an unexplained 2% gap between the pairs at 1–4 mA. **A jack** ~1 A: 5 A 1.0084, 10 A 1.0089 (supply 1.001). **All six ranges in the app** |
 | T-ACI | **done 2026-11-17, all six ranges in the app**: 500 µA–50 mA within 0.4% (2026-11-16), 500 mA −0.2% against 50 mA at 28 mA, 5 A +0.25% and 10 A +0.5% at 1.77 A. Open: 500 mA above 6% of its scale |
@@ -489,7 +489,8 @@ reading took 17 s (one range at a time from 500 nF).
 
 **In the app since 2026-11-13** (`results/acv-freq-20261113.md`,
 `docs/afe-table.md`). AC waits for RMSF; R26 is 0x80 (AD2 at 62.5 kHz) on
-every range; frequency counts SYSCLK at 4.0 MHz with a 0xF00000 gate preset.
+every range; frequency counts SYSCLK (4.0 MHz on that meter; 4.9152 MHz on
+some, by factory record +0x86) with a 0xF00000 gate preset.
 Ranges are 0–4 = 500 mV, 5 V, 50 V, 500 V, 750 V (`DIAG:ROW ACV 1` is 5 V,
 `ACV 2` is 50 V).
 
@@ -515,9 +516,20 @@ transformer within 0.2% of the scope. Still to run:
   sources, so it is the meter's, and the trim does not change it. It is
   not a flat reference for the other ranges.
 
-**T-FREQ.** Done: 60 Hz–10 kHz to ~0.01%. Still to run: 10 Hz, 100 kHz,
-1 MHz (square, 3 Vpp), and duty 25/50/75% at 1 kHz (computed from CTC,
-unchecked). **Pass:** frequency within the generator's accuracy +
+**T-FREQ.** Done: 60 Hz–10 kHz to ~0.01% (that meter: SYSCLK 4.0 MHz).
+**On a second XDM1241 (2026-12-16), whose HY3131 runs at 4.9152 MHz:** a
+generator's 1 kHz square, 4 Vpp, read 813.7826 Hz on every reading:
+1000 / 813.78 = 4.9152 / 4. Not a regression: every version divided by
+4 MHz. Stock V4.9.1 picks the clock by factory record +0x86
+(`docs/measurement.md`); the app now does too. **Re-checked on that meter
+after the change** (square, 4 Vpp): 10 Hz, 100 Hz, 1 kHz, 10 kHz,
+100 kHz, 1 MHz and 10 MHz read −24.1 to −25.2 ppm from the generator's
+setting, spread ≤ 1 ppm (one crystal against the other), a second handheld
+meter agreeing within two counts; 24 MHz read on neither meter. Duty 10,
+50 and 90% at 1 kHz read 10.0, 50.0 and 90.0%. At 1 Vpp the counter did
+not lock (18-100 Hz at random, every frequency): the input sensitivity is
+open. On the 4 MHz meter still to run: 10 Hz, 100 kHz, 1 MHz (square,
+3 Vpp), and duty 25/50/75% at 1 kHz. **Pass:** frequency within the generator's accuracy +
 1 count; duty within ±1%.
 
 **T-DUAL.** AC volts with frequency (DUAL) in the app: both readings as in

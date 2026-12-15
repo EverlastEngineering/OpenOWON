@@ -54,6 +54,7 @@ typedef struct {
     int32_t zero[MEAS_NFUNC][MEAS_NSLOT];   /* record +0x3B0 */
     int32_t cj_g;                           /* record +0x56C */
     uint8_t acc[2];                         /* record +0x568, +0x56A: bits 6:0 */
+    uint32_t sysclk_hz;                     /* the HY3131's clock, by record +0x86 */
 } meas_cal_t;
 
 #define MEAS_CAL_RECORD_LEN   0x570u
@@ -65,6 +66,15 @@ typedef struct {
  * its factory reset writes 0x74 (116, 23.2 pF). */
 #define MEAS_CAL_ACC_OFF      0x566u
 #define MEAS_ACC_DEFAULT      0x74u
+
+/* The HY3131's clock (SYSCLK, which the frequency counter counts) is not
+ * the same on every meter: 4.0 MHz on one, the datasheet's 4.9152 MHz on
+ * another. Stock V4.9.1 takes 4.9152 MHz when record +0x86 is 1, else
+ * 4 MHz (both constants side by side in its frequency code, 0x0800C24E).
+ * docs/measurement.md, "Frequency and period". */
+#define MEAS_CAL_CLK_OFF      0x86u
+#define MEAS_SYSCLK_4M        4000000u
+#define MEAS_SYSCLK_4M9152    4915200u
 
 /* The model name stock shows (System page, *IDN?) is in the same record,
  * not in the firmware, NUL-terminated in 20-byte fields: +0x50 holds it in
@@ -165,7 +175,7 @@ double meas_cap_rate(const meas_cal_t *cal, int range, double dvdt);
 #define MEAS_CAP_V_REST 0.097           /* phase A's rest level, on our meter */
 
 /* Frequency from counters CTA/CTB/CTC. Writes duty cycle in % if non-NULL. */
-double meas_freq(uint32_t cta, uint32_t ctb, uint32_t ctc, double *duty_pct);
+double meas_freq(const meas_cal_t *cal, uint32_t cta, uint32_t ctb, uint32_t ctc, double *duty_pct);
 
 /* Stock's auto unit code for frequency/period (meas_unit_exp(MEAS_FREQ, c)):
  * 0 Hz, 1 kHz, 2 MHz; period mode 3 s, 4 ms, 5 us. */

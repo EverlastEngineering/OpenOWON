@@ -93,6 +93,7 @@ void meas_cal_defaults(meas_cal_t *cal)
         }
     cal->cj_g = CJ_G_RAW_DEFAULT;
     cal->acc[0] = cal->acc[1] = MEAS_ACC_DEFAULT;
+    cal->sysclk_hz = MEAS_SYSCLK_4M;
 }
 
 int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
@@ -106,6 +107,7 @@ int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
         }
     cal->cj_g = le32(rec + MEAS_CAL_CJG_OFF);
     for (int r = 1; r <= 2; r++) cal->acc[r - 1] = rec[MEAS_CAL_ACC_OFF + r * 2] & 0x7Fu;
+    cal->sysclk_hz = rec[MEAS_CAL_CLK_OFF] == 1 ? MEAS_SYSCLK_4M9152 : MEAS_SYSCLK_4M;
     return 0;
 }
 
@@ -326,12 +328,15 @@ double meas_cap_rate(const meas_cal_t *cal, int range, double dvdt)
 
 /* ---- frequency ------------------------------------------------------------- */
 
-/* 0x08009B4E: gate = (CTA + 2^20) / 4 MHz. */
-double meas_freq(uint32_t cta, uint32_t ctb, uint32_t ctc, double *duty_pct)
+/* 0x08009B4E: gate = (CTA + 2^20) / SYSCLK. v2.1.2 has 4 MHz only; V4.9.1
+ * picks 4 or 4.9152 MHz by record +0x86 (meas.h). Duty is a ratio of
+ * ticks, the same on either clock. */
+double meas_freq(const meas_cal_t *cal, uint32_t cta, uint32_t ctb, uint32_t ctc, double *duty_pct)
 {
     double ref = (double)(cta & 0xFFFFFFu) + 1048576.0;
+    double clk = cal && cal->sysclk_hz ? (double)cal->sysclk_hz : (double)MEAS_SYSCLK_4M;
     if (duty_pct) *duty_pct = (double)(ctc & 0xFFFFFFu) / ref * 100.0;
-    return (double)(ctb & 0xFFFFFFu) / (ref / 4e6);
+    return (double)(ctb & 0xFFFFFFu) / (ref / clk);
 }
 
 int meas_freq_code(double hz, bool period)

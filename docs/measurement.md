@@ -338,10 +338,40 @@ keeps the 0 here; only AC shows LOW (issue #71).
 Wait for CTF, read CTA (index 9), CTB (8) and CTC (7):
 
 ```c
-gate = (CTA + 0x100000) / 4e6;         /* seconds; 4 MHz reference      */
+gate = (CTA + 0x100000) / SYSCLK;      /* seconds                       */
 f    = CTB / gate;                     /* Hz                            */
 duty = CTC / (CTA + 0x100000) * 100;   /* %, to state+0x60             */
 ```
+
+**SYSCLK is not the same on every meter.** v2.1.2 divides by 4e6 only.
+V4.9.1 holds two float constants side by side, 4e6 and 4.9152e6 (literals
+at 0x0800C57C/0x0800C580 and again at 0x0800CEC8/0x0800CED0), and picks
+4.9152 MHz when byte +0x86 of the factory record (RAM 0x20001608 in that
+image; the coef table is its +0x1F8) is 1 (0x0800C24E, 0x0800CD84). The
+same byte also selects other code paths in V4.9.1 (0x0800500E,
+0x08005058), so it looks like a board-revision flag. The datasheet's
+crystal is 4.9152 MHz; one XDM1241 runs at 4.0 MHz (below, 2026-11-13;
+its +0x86 not yet read, 0 expected); a second XDM1241 has +0x86 = 1, and
+its counter and AD1 both run at 4.9152 MHz: AD1 at R22 0x07 (OSR 32768,
+no chop) converts every 200 ms, not 246, and a 1 kHz square read
+813.78 Hz with 4 MHz assumed (18.6% low; 1000 / 813.78 = 4.9152 / 4).
+The XDM2041 record in `test/data/` has +0x86 = 0.
+
+`meas_cal_parse()` reads the clock from the record (`meas_cal_t.sysclk_hz`:
++0x86 = 1 gives 4.9152 MHz, anything else, a blank 0xFF included, 4 MHz),
+as V4.9.1 does, and `meas_freq()` divides by it. The clock is kept when the
+record's calibration is rejected: it describes the board, not a
+calibration. Duty is a ratio of ticks, right on either clock. On the
+second meter after the change (2026-12-16, square, 4 Vpp, from a
+generator): 10 Hz, 100 Hz, 1 kHz, 10 kHz, 100 kHz, 1 MHz and 10 MHz read
+between −24.1 and −25.2 ppm of the generator's setting, the same offset at
+every step (spread ≤ 1 ppm: the two crystals' difference), and a second
+handheld meter agreed within two counts of its four digits; duty 10, 50
+and 90% at 1 kHz read 10.0, 50.0 and 90.0%. 24 MHz did not read on
+either meter. In the simulator, `world.sysclk_hz` sets the clock
+(`test_frequency_on_a_4m9_clock`). Capacitance (CTC/CTB, also SYSCLK
+ticks) has no such switch in stock: its factory coefs carry the clock
+(that meter's counter ranges have coefs 0.76-0.81, near 4/4.9152 = 0.814).
 
 REL (if enabled for func 9) is subtracted before unit scaling. Then:
 
