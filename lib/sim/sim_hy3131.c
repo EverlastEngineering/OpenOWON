@@ -171,7 +171,7 @@ const hy3131_io_t sim_hy3131_io = {
 
 /* ---- analog model ------------------------------------------------------------ */
 
-/* splitmix64: uniform in (0, 1). Box-Muller needs independent pairs; a
+/* splitmix64: uniform in (0, 1). The normal generator needs independent pairs; a
  * 32-bit LCG's consecutive outputs fall on a lattice, which made the noise's
  * histogram come out lumpy and the same shape whatever the level. */
 static double uniform(void)
@@ -183,10 +183,18 @@ static double uniform(void)
     return ((z >> 11) + 0.5) / 9007199254740992.0;
 }
 
+/* Normal, mean 0, sd 1: Marsaglia's polar method. Box-Muller's cos() would
+ * pull about 5 KB of libm into the meter image (it runs the simulated front
+ * end); this needs only log() and sqrt(), which the image has anyway. */
 static double gauss(void)
 {
-    double u1 = uniform(), u2 = uniform();
-    return sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2);
+    double u, v, s;
+    do {
+        u = 2.0 * uniform() - 1.0;
+        v = 2.0 * uniform() - 1.0;
+        s = u * u + v * v;
+    } while (s >= 1.0 || s == 0.0);
+    return u * sqrt(-2.0 * log(s) / s);
 }
 
 static int32_t clamp24(double c)

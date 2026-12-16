@@ -454,6 +454,44 @@ static void test_noise_is_averaged(void)
     TEST_ASSERT_DOUBLE_WITHIN(2e-4, 2.5, app.value);
 }
 
+/* The simulated front end's noise is normal with the RMS asked for: over
+ * 20,000 AD1 conversions the mean, the standard deviation and the share
+ * within 1 and 2 sd match a normal distribution's, within sampling error.
+ * The Box-Muller generator this replaced gave mean -10.7, sd 998.0, 0.6852
+ * and 0.9535 here; the polar method 11.3, 997.7, 0.6810 and 0.9545. */
+static void test_sim_noise_is_normal(void)
+{
+    enum { N = 20000 };
+    const double rms = 1000.0;
+    static int32_t c[N];
+    sim_hy3131_reset();
+    sim_hy3131_world()->noise_counts = rms;          /* dcv 0: the counts are the noise */
+    sim_hy3131_configure(MEAS_DCV, 2, AFE_AUX_NONE);
+    sim_hy3131_set_rate(3);                          /* a conversion every 15 ms */
+    double sum = 0.0, sq = 0.0;
+    for (int i = 0; i < N; i++) {
+        for (int t = 0; t < 15; t++) sim_hy3131_tick_ms();
+        uint32_t u = (uint32_t)sim_hy3131_reg(HY_AD1_DATA) | (uint32_t)sim_hy3131_reg(HY_AD1_DATA + 1) << 8 |
+                     (uint32_t)sim_hy3131_reg(HY_AD1_DATA + 2) << 16;
+        c[i] = (int32_t)(u << 8) >> 8;
+        sum += c[i];
+    }
+    double mean = sum / N;
+    for (int i = 0; i < N; i++) sq += (c[i] - mean) * (c[i] - mean);
+    double sd = sqrt(sq / (N - 1));
+    int in1 = 0, in2 = 0;
+    for (int i = 0; i < N; i++) {
+        in1 += fabs(c[i] - mean) <= sd;
+        in2 += fabs(c[i] - mean) <= 2.0 * sd;
+    }
+    TEST_ASSERT_DOUBLE_WITHIN(4.0 * rms / sqrt(N), 0.0, mean);     /* 4 standard errors */
+    TEST_ASSERT_DOUBLE_WITHIN(0.03 * rms, rms, sd);                 /* se of sd: 0.5 % */
+    TEST_ASSERT_DOUBLE_WITHIN(0.013, 0.6827, (double)in1 / N);      /* se 0.0033 */
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, 0.9545, (double)in2 / N);      /* se 0.0015 */
+    printf("  sim noise: mean %.1f  sd %.1f  within 1 sd %.4f  2 sd %.4f\n",
+           mean, sd, (double)in1 / N, (double)in2 / N);
+}
+
 /* ---- Utility menu, dimming, graph ------------------------------------------ */
 
 static void reboot(void);
@@ -4832,6 +4870,7 @@ int main(void)
     RUN_TEST(test_rel_hold_stats);
     RUN_TEST(test_stats_line_keeps_its_width);
     RUN_TEST(test_noise_is_averaged);
+    RUN_TEST(test_sim_noise_is_normal);
     RUN_TEST(test_settings_survive_a_reboot);
     RUN_TEST(test_saves_are_debounced);
     RUN_TEST(test_power_cut_during_save_keeps_old_settings);
