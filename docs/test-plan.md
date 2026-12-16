@@ -499,10 +499,14 @@ transformer within 0.2% of the scope. Still to run:
   band (#288: −3 dB at 8.4 kHz on stock).
 - 1.000 Vrms checked on a reference meter at 50 Hz and 1 kHz.
   **Pass:** within ±(1% + 5 counts).
-- **The 5 V range (open):** −3.4% at 1 kHz, −11.5% at 3 kHz against the
-  50 V range. The app warns above 500 Hz on that range. Each candidate tap
-  setting (R2D, R2E) needs readings at two frequencies with `DIAG:ROW ACV 1
-  n RR=HH`.
+- **The 5 V range:** −3.4% at 1 kHz, −11.5% at 3 kHz against the
+  50 V range, with R30's ACC bits at 0x7F from the emulated row. The app
+  warns above 500 Hz on that range. Cause (issue #11): stock writes a
+  per-meter trim from the factory record into ACC (`afe-table.md`); the
+  app now does too. **Check:** `scripts/ac-sweep.py <link-host>` plays
+  tones from the computer's audio out and reads 5 V against 50 V from
+  100 Hz to 15 kHz. **Pass:** within 1% of 100 Hz up to 4 kHz (stock
+  −0.85% at 4 kHz, forum #368). Then the 500 Hz warning can go.
 
 **T-FREQ.** Done: 60 Hz–10 kHz to ~0.01%. Still to run: 10 Hz, 100 kHz,
 1 MHz (square, 3 Vpp), and duty 25/50/75% at 1 kHz (computed from CTC,

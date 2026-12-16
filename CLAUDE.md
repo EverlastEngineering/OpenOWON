@@ -166,6 +166,7 @@ symbols ported (`docs/firmware-versions.md`).
 | Install the one-pack **flash dumper** (no way back to stock: OWON won't supply V4.x) | `! ./scripts/serial-update.py <port> .pio/build/xdm1241-dumper/firmware.bin --dumper` | **YES** |
 | Read all 256 KB from the dumper; report survivors + calibration check | `./scripts/read-boot.py <port> --all` | No |
 | **Guided validation against reference parts** (`docs/test-plan.md`) | `./scripts/bench-check.py <port> <check>` (`--list`) | No |
+| **AC volts frequency response**: tones from the computer's audio out, the 5 V range against 50 V, 100 Hz-15 kHz (#11) | `./scripts/ac-sweep.py <link-host or port>` (`--compare before.csv`) | No |
 | Capture RTT console | `./scripts/rtt-capture.sh [s] [out]` | No |
 | Capture HY3131 writes per range | `./scripts/capture-afe.py --dump ... --port ...` | No |
 | First-flash smoke test (needs you at a terminal) | `! ./scripts/hil-smoke.sh` | **YES** |
@@ -308,8 +309,11 @@ Open, roughly in priority order (`docs/backlog.md` has the rest, and the
 GitHub issues labelled `help wanted`):
 
 1. **AC on the 5 V range reads low as the frequency rises** (forum #368:
-   about -10% at 4 kHz where stock is flat). Stock's 5 V AC row differs
-   from ours; needs a signal generator to confirm a fix.
+   about -10% at 4 kHz where stock is flat). Cause: stock writes a
+   per-meter trim from the factory record into the HY3131's AC bandwidth
+   capacitor array (R30 `ACC`); ours used the emulator's blank value. The
+   app now writes the trim (#11); confirm with `scripts/ac-sweep.py`,
+   then drop the 500 Hz warning (`APP_AC_BAND_5V_HZ`).
 2. **Power:** charging with the Link fitted (B63), and the 0.5-1 mA
    off-state drain (B46, B49; plan `docs/power-controller.md`).
 3. Known gaps, documented: frequency untested at 10 Hz, 100 kHz, 1 MHz;

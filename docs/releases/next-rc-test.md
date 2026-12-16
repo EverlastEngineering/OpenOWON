@@ -50,6 +50,7 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
+| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock | open PR | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | open PR |
 
 ## Merge notes
 
@@ -59,6 +60,22 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
   between the strips (a scan is ~20 us).
 
 ## Tests (in order of play; ~20 min)
+
+### R5: AC 5 V range against frequency (~10 min, the computer's audio out)
+
+A 3.5 mm lead from the computer's headphone socket: tip (left) to V,
+sleeve to COM. Output volume up (about 1 V RMS). No generator needed.
+
+1. **Before the install (on RC2):** `scripts/ac-sweep.py <link-host>
+   --out results/ac-before.csv`. It sets AC volts with no tone playing,
+   checks the level, then sweeps 100 Hz-15 kHz. Expect RC2's roll-off:
+   CHECK from about 1 kHz (-2% at 1 kHz, -10% at 4 kHz).
+2. Install the RC (owner's OK).
+3. `scripts/ac-sweep.py <link-host> --compare results/ac-before.csv`.
+   **Pass:** every row up to 4 kHz within 1% of 100 Hz (stock: -0.85% at
+   4 kHz). Note the 8-15 kHz rows for the band (stock: -3 dB at 8.4 kHz).
+4. AC volts at 60 Hz on a known source, 5 V and 50 V ranges: as before
+   (within 0.25% of each other): the trim must not move the scale.
 
 ### R3 and R4: digit cells and the whole image (~10 min, RC2)
 
