@@ -286,8 +286,19 @@ Hardware rules, which the scripts enforce:
 
 ## Releasing
 
-Releases go on the public repo, halucinatedhex/OpenOWON, from a fresh
-export of this one. The checklist:
+Work lands on `main` through pull requests (CI runs `make check` on each).
+Releases are tagged from `main`.
+
+**A release candidate** is a GitHub pre-release, for testers who choose
+it: set the version strings to `<version>-rcN` (step 1, no notes file
+needed), `make check`, commit to `main`, then `gh release create
+v<version>-rcN --prerelease --target main` with the notes (what changed,
+what to check, how to install and go back) and the `.bin`, `.hex` and
+`SHA256SUMS`. CI attaches the rest as for a release (step 4). No manifest:
+pre-releases are never offered. Add the RC's section to
+`docs/releases/next-rc-test.md`.
+
+**A release**, the checklist:
 
 1. **Version.** Set it in `lib/app/app.h` (`APP_VERSION`),
    `esp32/src/board.h` (`LINK_FW_VERSION`) and `scenarios/scpi.sim`, and
