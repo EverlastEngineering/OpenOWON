@@ -329,7 +329,13 @@ its own scope as the reference (3.24 Vpp at 10 kHz; ~1.02 kHz at the
   compensates on the board or with a tap choice this emulated v2.1.2 row
   does not have. Tap variants at 3 kHz alone (2E=08: 0.735, 2E=80: 0.925,
   2D=50: 0.022) cannot tell flatness from scale: a variant has to be read
-  at two frequencies. Open.
+  at two frequencies. **Cause found (2026-12-15, issue #11): R30.** Its
+  bits 6:0 are `ACC<6:0>`, the AC bandwidth compensation capacitor array
+  (0.2 pF steps, datasheet §12). Stock writes them from the factory
+  record on the 5 V and 50 V ranges (+0x568, +0x56A: `calibration.md`),
+  trimmed per meter; the emulator's record was blank, so both emulated
+  rows carry R30 = 0xFF (ACC 127, the maximum). The app now writes this
+  meter's trims (`meas_acv_r30`); to be checked with `scripts/ac-sweep.py`.
 - `R34` bit 0 sometimes reads 1 after writing 0 (datasheet: not a
   settable bit); read-back checks mask it.
 - **Not yet checked:** frequency's other ranges, the 5 V range's

@@ -125,12 +125,16 @@ static void test_cal_parse_offsets(void)
     put32(rec + 0x298 + 8, 999000);                  /* coef f4 r2 */
     put32(rec + 0x3B0 + 8 * 0x28 + 12, -4242);       /* zero f8 r3 */
     put32(rec + 0x56C, 1694);
+    rec[0x568] = 0x65; rec[0x569] = 0x00;            /* ACC, ACV 5 V (int16) */
+    rec[0x56A] = 0xF3; rec[0x56B] = 0x00;            /* ACC, ACV 50 V: bit 7 dropped */
     meas_cal_t c;
     TEST_ASSERT_EQUAL_INT(0, meas_cal_parse(&c, rec, sizeof rec));
     TEST_ASSERT_EQUAL_INT32(1000123, c.coef[MEAS_DCV][0]);
     TEST_ASSERT_EQUAL_INT32(999000, c.coef[MEAS_OHM2][2]);
     TEST_ASSERT_EQUAL_INT32(-4242, c.zero[MEAS_CAP][3]);
     TEST_ASSERT_EQUAL_INT32(1694, c.cj_g);
+    TEST_ASSERT_EQUAL_UINT8(0x65, c.acc[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x73, c.acc[1]);
     TEST_ASSERT_EQUAL_INT(-1, meas_cal_parse(&c, rec, 100));
 }
 
@@ -149,6 +153,8 @@ static void test_cal_real_xdm2041_record(void)
     TEST_ASSERT_EQUAL_INT32(1025169, c.coef[MEAS_DCV][0]);
     TEST_ASSERT_EQUAL_INT32(-200598, c.zero[MEAS_DCV][0]);
     TEST_ASSERT_EQUAL_INT32(1701, c.cj_g);
+    TEST_ASSERT_EQUAL_UINT8(105, c.acc[0]);          /* its AC bandwidth trims */
+    TEST_ASSERT_EQUAL_UINT8(127, c.acc[1]);
     TEST_ASSERT_EQUAL_MEMORY("XDM2041", rec, 7);
     /* Its model is only at +0x50 (+0x3C is blank): the field we read first. */
     char model[MEAS_REC_MODEL_LEN];
@@ -203,6 +209,26 @@ static void test_record_serial(void)
     TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
     memset(rec, 0xFF, sizeof rec);                    /* blank flash */
     TEST_ASSERT_NULL(meas_record_serial(rec, sizeof rec, s, sizeof s));
+}
+
+/* Issue #11: stock puts the record's ACC trim (+0x568 for the 5 V range,
+ * +0x56A for 50 V) into HY3131 R30 bits 6:0, the AC bandwidth capacitor
+ * array, and keeps bit 7 (SREFO). Other ranges keep the row's R30. */
+static void test_acv_r30_takes_factory_acc(void)
+{
+    meas_cal_t c;
+    meas_cal_defaults(&c);
+    TEST_ASSERT_EQUAL_UINT8(0x74, c.acc[0]);         /* stock's factory-reset value */
+    TEST_ASSERT_EQUAL_UINT8(0x74, c.acc[1]);
+    c.acc[0] = 0x65;
+    c.acc[1] = 0x12;
+    TEST_ASSERT_EQUAL_UINT8(0xE5, meas_acv_r30(&c, 1, 0xFF));
+    TEST_ASSERT_EQUAL_UINT8(0x65, meas_acv_r30(&c, 1, 0x7F));
+    TEST_ASSERT_EQUAL_UINT8(0x92, meas_acv_r30(&c, 2, 0xFF));
+    TEST_ASSERT_EQUAL_UINT8(0x80, meas_acv_r30(&c, 0, 0x80));
+    TEST_ASSERT_EQUAL_UINT8(0x80, meas_acv_r30(&c, 3, 0x80));
+    TEST_ASSERT_EQUAL_UINT8(0x80, meas_acv_r30(&c, 4, 0x80));
+    TEST_ASSERT_EQUAL_UINT8(0xFF, meas_acv_r30(&c, -1, 0xFF));
 }
 
 static void test_cal_validate(void)
@@ -446,6 +472,7 @@ int main(void)
     RUN_TEST(test_record_model);
     RUN_TEST(test_record_serial);
     RUN_TEST(test_cal_validate);
+    RUN_TEST(test_acv_r30_takes_factory_acc);
     RUN_TEST(test_cal_clamps);
     RUN_TEST(test_dcv);
     RUN_TEST(test_dci);

@@ -48,7 +48,7 @@ Some slots are read under other names, so not every slot is a plain gain:
 
 | Offset | Type | Use |
 | --- | --- | --- |
-| +0x566 + range·2 | int16 | `ACC`, shown for ACV ranges 1 and 2 (`%03d`) |
+| +0x566 + range·2 | int16 | `ACC`, the AC bandwidth trim of ACV ranges 1 (5 V, +0x568) and 2 (50 V, +0x56A). Stock writes its low byte's bits 6:0 into HY3131 R30 `ACC<6:0>`, a capacitor array of 0.2 pF steps that "can compensate ACV measurement bandwidth" (datasheet §12), keeping bit 7; the other AC ranges get 0 (v2.1.2 0x08007EE8, V4.7.0 0x08009094, V4.9.1 0x080090D0). Tuned per meter at the factory: the calibration screen shows it (`%03d`) and steps it, and a factory reset writes 0x74. OpenOWON applies it too (`meas_acv_r30`, issue #11) |
 | +0x56C | int32 | sanity-checked and defaulted (0x69E) by `FUN_08008EE0` |
 | +0x14, +0x133 | strings | identity/model text; `+0x78` selects which one is shown. `VERSION <arg>` writes the selected one and copies it to the version string `*IDN?` prints last |
 | +0x28 | 20 bytes | **the serial number**: `*IDN?`'s third field, and the 20 bytes the serial dump sends ahead of the record. Text, NUL-padded. OpenOWON reads it for `*IDN?` and SERIAL NUM (issue #31) |

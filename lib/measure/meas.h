@@ -45,17 +45,26 @@ typedef enum {
  * Parsed from the 1392-byte factory record (flash 0x0803F800). Values are
  * the raw stored integers: coef = gain x 1e6, zero = offset x 1e6 (x 1e4 for
  * capacitance, x 1e9 for diode), cj_g = cold-junction G x 1e4.
+ * acc = the AC bandwidth trims for ACV ranges 1 (5 V) and 2 (50 V): HY3131
+ * ACC<6:0>, a capacitor array in 0.2 pF steps, tuned per meter at the
+ * factory (issue #11).
  */
 typedef struct {
     int32_t coef[MEAS_NFUNC][MEAS_NSLOT];   /* record +0x1F8 */
     int32_t zero[MEAS_NFUNC][MEAS_NSLOT];   /* record +0x3B0 */
     int32_t cj_g;                           /* record +0x56C */
+    uint8_t acc[2];                         /* record +0x568, +0x56A: bits 6:0 */
 } meas_cal_t;
 
 #define MEAS_CAL_RECORD_LEN   0x570u
 #define MEAS_CAL_COEF_OFF     0x1F8u
 #define MEAS_CAL_ZERO_OFF     0x3B0u
 #define MEAS_CAL_CJG_OFF      0x56Cu
+/* ACC: int16 at +0x566 + range * 2 for ACV ranges 1 and 2. Stock reads the
+ * low byte and keeps bits 6:0 (v2.1.2 0x08007EE8, V4.9.1 0x080090D0);
+ * its factory reset writes 0x74 (116, 23.2 pF). */
+#define MEAS_CAL_ACC_OFF      0x566u
+#define MEAS_ACC_DEFAULT      0x74u
 
 /* The model name stock shows (System page, *IDN?) is in the same record,
  * not in the firmware, NUL-terminated in 20-byte fields: +0x50 holds it in
@@ -86,6 +95,12 @@ void meas_cal_defaults(meas_cal_t *cal);
 
 /* Parse a factory record (little-endian). Returns 0, or -1 if len is short. */
 int  meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len);
+
+/* HY3131 R30 for AC volts range `range`, from the row's r30: on the 5 V and
+ * 50 V ranges, bits 6:0 (ACC, the AC bandwidth capacitor array) become the
+ * record's trim and bit 7 (SREFO) stays, as stock does; other ranges keep
+ * r30. Without it the 5 V range reads low as the frequency rises (#11). */
+uint8_t meas_acv_r30(const meas_cal_t *cal, int range, uint8_t r30);
 
 /* The clamp stock's calibration routine enforces when it writes a coef
  * (0x08005700). Returns false where stock applies no clamp. */
