@@ -9,6 +9,18 @@ on GitHub, for anyone who wants to test. 0.2.3's card and results:
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC3: 0.2.4-rc3 (built 2026-12-16, public pre-release)
+
+RC2 plus #16 (R5): the 5 V AC range takes the meter's factory AC
+bandwidth trim, as stock, and its 500 Hz warning goes.
+
+- Meter: `OpenOWON-0.2.4-rc3-xdm1241.bin` 180,824 B (3,496 B free),
+  SHA-256 `dd2dd938…f18760ae`; `*IDN?` reports `OpenOWON-0.2.4-rc3`.
+  `make check` passes. R5 steps 1-3 passed on #16's image (2026-12-16),
+  the same code as RC3 but for the version string.
+- Link: no change since 0.2.3 (the version string only).
+- Still to run on the owner's meter: R3, R4, and R5 steps 4-5.
+
 ## RC2: 0.2.4-rc2 (built 2026-12-15, public pre-release)
 
 RC1 plus #9: bobbillybrown's #7 (link-time optimisation for the UI image)
@@ -50,7 +62,7 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
-| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | pass (PR #16's image, 2026-12-16); for RC3 |
+| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | in RC3; steps 1-3 pass (#16's image, 2026-12-16) |
 
 ## Merge notes
 
