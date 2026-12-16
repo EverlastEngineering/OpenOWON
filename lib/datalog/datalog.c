@@ -1,4 +1,9 @@
 /* See datalog.h. */
+/* Not time-critical: size over speed (the meter build is -O2, and the image
+ * must fit 18 bootloader packs; linker/app.ld). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("Os")
+#endif
 #include "datalog.h"
 
 #include <string.h>
