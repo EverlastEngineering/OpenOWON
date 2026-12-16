@@ -119,3 +119,4 @@ Generator into V/COM, AC volts, autorange:
 | 2026-12-15 | R2 | pass | The main reading changes whole at HIGH, MID and LOW; continuity and keys as before. |
 | 2026-12-15 | R1 | pass | SPEED changes AC's pace and calm as listed. Every row passes on RC1. |
 | 2026-12-15 | RC2 built | done | Owner's go ("merge #9 and publish rc2 as pre-release"). Public `main` after #9, version strings only. Published as the pre-release `v0.2.4-rc2` before a run on the owner's meter. |
+| 2026-12-15 | RC2 installed | done | Owner's go ("load rc2"). Meter through the Link (`/api/image?restore=0`, then `/api/install`, no power button), from `OpenOWON-0.2.4-rc1`, about 30 s: `*IDN?` reports `OpenOWON-0.2.4-rc2`, meter `ours`. Link unchanged (`link-0.2.3-rc2`). Next: R3 and R4. |
