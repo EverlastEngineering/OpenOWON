@@ -1942,17 +1942,20 @@ static uint32_t fnv1a(const rgb565_t *px, size_t n)
     return fnv1a_more(2166136261u, px, n * sizeof *px);
 }
 
-/* A fingerprint of everything app_draw reads: the view (cleared before each
- * build, so its bytes are stable), the theme, which screen and menu row,
- * and for the graph screens the trace and its scale. About 1 KB to hash,
- * against 300 KB of pixels for a full compose. */
-static uint32_t frame_key(const app_t *a)
+/* A fingerprint of everything app_draw reads except the reading: the rest
+ * of the view (cleared before each build, so its bytes are stable), the
+ * theme, which screen and menu row, and for the graph screens the trace and
+ * its scale. About 1 KB to hash, against 300 KB of pixels for a full
+ * compose. frame_key adds the reading. */
+static uint32_t frame_rest_key(const app_t *a)
 {
-    uint32_t h = fnv1a_more(2166136261u, &a->view, sizeof a->view);
+    const size_t at = offsetof(app_view_t, reading), after = at + sizeof a->view.reading;
+    uint32_t h = fnv1a_more(2166136261u, &a->view, at);
+    h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;
-        bool menu_open, graph_fixed, graph_hist, rel;
+        bool menu_open, graph_fixed, graph_hist, rel, fixed_digits;
         uint8_t mini, cal_sel;
         bool cal_page, wifi_page;
         int16_t save_sel;
@@ -1968,6 +1971,7 @@ static uint32_t frame_key(const app_t *a)
     s.graph_fixed = a->graph_fixed;
     s.graph_hist = a->graph_hist;
     s.rel = a->rel;
+    s.fixed_digits = a->fixed_digits;
     s.mini = a->mini;
     s.cal_page = a->cal_page;
     s.wifi_page = a->wifi_page;
@@ -1980,6 +1984,102 @@ static uint32_t frame_key(const app_t *a)
         h = fnv1a_more(h, &a->trace, sizeof a->trace);
     if (!a->menu_open && a->screen == SCREEN_RECORD) h = fnv1a_more(h, &a->rec_trace, sizeof a->rec_trace);
     return h;
+}
+
+static uint32_t frame_key(const app_t *a, uint32_t rest)
+{
+    return fnv1a_more(rest, a->view.reading, sizeof a->view.reading);
+}
+
+/* Between two pieces of a frame (bands, the reading's strips, digit
+ * cells): keep the front end and the keypad going. in_reading: the gap
+ * is inside the big reading (after its first strip or cell). */
+static void render_gap(app_t *a, bool in_reading)
+{
+    const platform_t *p = a->p;
+    /* While ranging, a frame (~150 ms on the meter) would hold up the
+     * hunt: keep the front end's settle, discards and fast conversions
+     * moving between bands (B10d). Not in steady state: each poll reads
+     * INTF over the slow isolated bus (~6 ms at 192 us a half bit). The
+     * sample itself waits for the next step, so the frame stays whole. */
+    /* At SPEED M and F (B11) too: a reading every 62-125 ms, and a frame
+     * takes ~150 ms, so drawing would cap them at ~5 a second (on our
+     * meter, 2026-11-16: 5.0/s at both). Queue them; while ranging, one. */
+    /* Continuity at every SPEED (issue #2): the beeper acts on each
+     * sample as it is read, and once the queue is full later samples
+     * still drive it (they are dropped after: the display averages
+     * anyway). */
+    /* Issue #78: SPEED's polls skip the gaps between the reading's
+     * strips (in_reading), so the number goes out in one run; a sample (61 ms
+     * apart at HIGH) waits the run (~40 ms). Ranging, 15 ms recording
+     * and continuity (a re-touch while "Open" is drawn: 29 ms) keep
+     * them, and so do the keys (~20 us a scan). */
+    bool fast = a->hunting || acq_timing_critical(&a->acq);
+    bool cont = a->fn == MEAS_CONT;
+    uint8_t room = fast ? 1 : APP_NPEND;
+    if (fast || a->rec_fast || (app_ad1_rate(a) && !in_reading) || cont) {
+        acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
+        if (s && acq_poll(&a->acq, p, s)) {
+            if (cont) { cont_beeper(a, s); sound_out(a, p->millis()); }
+            if (s != &spare) a->npend++;
+        }
+    }
+    /* Keep scanning the keypad mid-frame: it needs two scans 20 ms apart,
+     * and a tap is shorter than a frame. */
+    if (p->key_poll && a->nkeyq < sizeof a->keyq / sizeof a->keyq[0]) {
+        app_key_t kk = p->key_poll();
+        if (kk != KEY_NONE) a->keyq[a->nkeyq++] = kk;
+    }
+}
+
+/* Only digits of the big reading changed, nothing else on the screen, and
+ * each changed digit's cell is where the old one was (always with FIXED
+ * digits; with STOCK only when the new digit is as wide as the old):
+ * compose and send just those cells, each in one burst. Sending the reading
+ * band by band, composing each band in between, spreads a change over tens
+ * of milliseconds, and the panel's refresh scan can show it half drawn
+ * (the flicker, "tearing", of forum #334). A cell is composed by the same
+ * app_draw, clipped to it, so the panel ends up as a full frame would. */
+_Static_assert(sizeof ((app_t *)0)->drawn_reading == sizeof ((app_view_t *)0)->reading, "drawn_reading");
+static bool draw_digit_cells(app_t *a)
+{
+    const platform_t *p = a->p;
+    const char *now = a->view.reading, *was = a->drawn_reading;
+    const bool tab = a->fixed_digits;
+    if (a->menu_open || a->screen != SCREEN_MEASURE || strlen(now) != strlen(was)) return false;
+    int changed = 0;
+    for (int i = 0; now[i]; i++) {
+        if (now[i] == was[i]) continue;
+        if (now[i] < '0' || now[i] > '9' || was[i] < '0' || was[i] > '9') return false;
+        int x, y, w, h, x0, y0, w0, h0;
+        if (!screen_measure_cell(now, i, tab, &x, &y, &w, &h) ||
+            !screen_measure_cell(was, i, tab, &x0, &y0, &w0, &h0) ||
+            x != x0 || y != y0 || w != w0 || h != h0 || w * h > SCR_W * p->band_rows)
+            return false;
+        changed++;
+    }
+    if (!changed) return false;
+    bool first = true;
+    for (int i = 0; now[i]; i++) {
+        if (now[i] == was[i]) continue;
+        if (!first) render_gap(a, true);
+        first = false;
+        int x, y, w, h;
+        screen_measure_cell(now, i, tab, &x, &y, &w, &h);
+        fb_t f;
+        fb_init_band(&f, p->band, w, h, x, y);
+        app_draw(a, &f);
+        lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
+        a->cells_sent++;
+        /* Those pieces' hashes no longer match the panel: send them next
+         * time. A cell lies in the reading's strips (app_render): strip k is
+         * piece `above` + k, after the bands above the reading. */
+        int sw = SCR_W * p->band_rows / UI_READ_H, above = (UI_READ_Y + p->band_rows - 1) / p->band_rows;
+        if (sw <= 0 || sw >= SCR_W) a->band_stale = ~(uint64_t)0;
+        else for (int k = x / sw; k <= (x + w - 1) / sw && above + k < APP_NBANDS_MAX; k++)
+            a->band_stale |= (uint64_t)1 << (above + k);
+    }
+    return true;
 }
 
 /* Draw the screen one band at a time and push only the bands that changed.
@@ -1996,45 +2096,17 @@ void app_render(app_t *a)
     if (!p->band || rows <= 0) return;
     int sw = SCR_W * rows / UI_READ_H;            /* strip width: one band's pixels */
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
-    uint32_t key = frame_key(a);
+    uint32_t rest = frame_rest_key(a), key = frame_key(a, rest);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
-    a->frame_key = key;
     a->frames_drawn++;
+    bool cells = a->hash_valid && rest == a->frame_rest && draw_digit_cells(a);
+    a->frame_key = key;
+    a->frame_rest = rest;
+    memcpy(a->drawn_reading, a->view.reading, sizeof a->drawn_reading);
+    if (cells) return;
     /* Piece b is w x h at (x, y): along a row of strips, then down. */
     for (int b = 0, x = 0, y = 0, w, h; y < SCR_H && b < APP_NBANDS_MAX; b++, (x += w) < SCR_W || (x = 0, y += h)) {
-        /* While ranging, a frame (~150 ms on the meter) would hold up the
-         * hunt: keep the front end's settle, discards and fast conversions
-         * moving between bands (B10d). Not in steady state: each poll reads
-         * INTF over the slow isolated bus (~6 ms at 192 us a half bit). The
-         * sample itself waits for the next step, so the frame stays whole. */
-        /* At SPEED M and F (B11) too: a reading every 62-125 ms, and a frame
-         * takes ~150 ms, so drawing would cap them at ~5 a second (on our
-         * meter, 2026-11-16: 5.0/s at both). Queue them; while ranging, one. */
-        /* Continuity at every SPEED (issue #2): the beeper acts on each
-         * sample as it is read, and once the queue is full later samples
-         * still drive it (they are dropped after: the display averages
-         * anyway). */
-        /* Issue #78: SPEED's polls skip the gaps between the reading's
-         * strips (x > 0), so the number goes out in one run; a sample (61 ms
-         * apart at HIGH) waits the run (~40 ms). Ranging, 15 ms recording
-         * and continuity (a re-touch while "Open" is drawn: 29 ms) keep
-         * them, and so do the keys (~20 us a scan). */
-        bool fast = a->hunting || acq_timing_critical(&a->acq);
-        bool cont = a->fn == MEAS_CONT;
-        uint8_t room = fast ? 1 : APP_NPEND;
-        if (b && (fast || a->rec_fast || (app_ad1_rate(a) && !x) || cont)) {
-            acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
-            if (s && acq_poll(&a->acq, p, s)) {
-                if (cont) { cont_beeper(a, s); sound_out(a, p->millis()); }
-                if (s != &spare) a->npend++;
-            }
-        }
-        /* Keep scanning the keypad mid-frame: it needs two scans 20 ms apart,
-         * and a tap is shorter than a frame. */
-        if (b && p->key_poll && a->nkeyq < sizeof a->keyq / sizeof a->keyq[0]) {
-            app_key_t kk = p->key_poll();
-            if (kk != KEY_NONE) a->keyq[a->nkeyq++] = kk;
-        }
+        if (b) render_gap(a, x > 0);
         w = SCR_W; h = rows;
         if (y == UI_READ_Y && sw < SCR_W) { h = UI_READ_H; w = sw < SCR_W - x ? sw : SCR_W - x; }
         else if (y < UI_READ_Y && y + h > UI_READ_Y) h = UI_READ_Y - y;
@@ -2043,8 +2115,10 @@ void app_render(app_t *a)
         fb_init_band(&f, p->band, w, h, x, y);
         app_draw(a, &f);
         uint32_t hash = fnv1a(p->band, (size_t)w * h);
-        if (a->hash_valid && a->band_hash[b] == hash) continue;
+        uint64_t bit = (uint64_t)1 << b;
+        if (a->hash_valid && a->band_hash[b] == hash && !(a->band_stale & bit)) continue;
         a->band_hash[b] = hash;
+        a->band_stale &= ~bit;
         lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
         a->bands_sent++;
     }
