@@ -36,6 +36,9 @@ void     sim_board_set_panel_cost(unsigned bytes_per_ms);
  * changes the world there to have it change while the panel is drawn. */
 void     sim_board_set_tick_hook(void (*f)(uint32_t now));
 uint32_t sim_board_millis(void);
+/* The longest time between two key scans (key_poll calls) since the last
+ * call, in ms; resets it (issue #78). */
+uint32_t sim_board_key_gap(void);
 bool     sim_board_beeping(void);
 unsigned sim_board_beeps(void);     /* times the beeper has switched on */
 uint32_t sim_board_beep_edge_at(void);   /* the clock when it last switched on or off */

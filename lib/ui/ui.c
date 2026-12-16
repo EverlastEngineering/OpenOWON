@@ -501,6 +501,7 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool 
         const uint8_t *bits = F->bits + (size_t)gi * F->cols * F->colbytes;
         int left = F->met[gi].left, wide = stock_glyph_w(F, *s, gi);
         int adv = stock_adv(F, *s, gi, tab), pad = (adv - wide) / 2;   /* centred in its cell */
+        if (x + adv < f->x0 || x >= f->x0 + f->w) wide = 0;           /* outside this strip (issue #78) */
         for (int col = 0; col < wide; col++) {
             int sx = left + col;
             if (*s == 'O' && sx > STOCK_O_MIRROR / 2) sx = STOCK_O_MIRROR - sx;
@@ -571,7 +572,7 @@ void screen_measure(fb_t *f, const theme_t *th, const char *reading,
     fb_rect(f, 0, BAR_H, w, SCR_H - BAR_H - FOOT_H, th->bg);
     horizon(f, th, w);
     chrome(f, th, mode);
-    fb_stock_text(f, w - 12 - fb_stock_w(reading, 6, 1, tab), BAR_H + 14,
+    fb_stock_text(f, w - 12 - fb_stock_w(reading, 6, 1, tab), UI_READ_Y,
                   reading, 6, 1, tab, th->fg);
     fb_text(f, w - 12 - fb_text_w(unit, 4), BAR_H + 120, unit, 4, th->accent);
     footer(f, th, range_val, func_val);

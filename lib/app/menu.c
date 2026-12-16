@@ -96,13 +96,17 @@ int app_ad1_rate(const app_t *a)
 
 uint32_t app_window_ms(const app_t *a)
 {
+    bool ac = a->fn == MEAS_ACV || a->fn == MEAS_ACI;
+    if (ac && a->rate == APP_SPEED_LOW) return APP_AC_LOW_MS;   /* issue #77: R22 stays, */
+    if (ac && a->rate == APP_SPEED_MID) return APP_AC_MID_MS;   /* the RMS sums are averaged */
     if (a->rate != APP_SPEED_VLO && a->rate != APP_SPEED_ULO) return 0;
     if (a->power) return 0;              /* B21: watts and integrals follow every V/I pair */
     switch (a->fn) {
     case MEAS_DCV: case MEAS_DCI: case MEAS_OHM2: case MEAS_OHM4: case MEAS_TEMP:
+    case MEAS_ACV: case MEAS_ACI:
         return a->rate == APP_SPEED_VLO ? APP_VLO_MS : APP_ULO_MS;
     default:
-        return 0;                        /* AC, continuity, diode, capacitance, frequency: their own pace */
+        return 0;                        /* continuity, diode, capacitance, frequency: their own pace */
     }
 }
 

@@ -29,7 +29,7 @@ const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 
 
 void app_window_restart(app_t *a)
 {
-    if (!app_window_ms(a)) return;       /* LOW, MID, HIGH: the 200 ms tick, as before */
+    if (!app_window_ms(a)) return;       /* no window: the 200 ms tick, as before */
     meas_filter_reset(&a->filt);
     a->sample_over = false;
     a->last_update = a->p->millis();
@@ -962,6 +962,9 @@ static void sample(app_t *a, const acq_sample_t *s)
         meas_filter_reset(&a->filt);
         a->show_now = true;
     }
+    /* Issue #77: AC's first reading after a restart is shown at once (its
+     * coupling discards have already cost ~1 s); the windows follow it. */
+    if (!a->have && (a->fn == MEAS_ACV || a->fn == MEAS_ACI) && app_window_ms(a)) a->show_now = true;
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
     /* A step bigger than 10% of full scale restarts the average (stock); show
@@ -1899,7 +1902,7 @@ static void draw_screen(const app_t *a, fb_t *f)
         fb_word_right(f, SCR_W - RAIL_W - 12, BAR_H + 48, v->reading, 4, th->dim);   /* centred on the big font's 96 rows */
     if (v->hires) {   /* issue #24: the extra digit again, dim, on its own pixels: resolution, not accuracy */
         const char *d = v->reading + strlen(v->reading) - 1;
-        fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), BAR_H + 14,
+        fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), UI_READ_Y,
                       d, 6, 1, a->fixed_digits, th->dim);
     }
     if (v->bar) ui_bar(f, th, 12, SCR_H - FOOT_H - 24, SCR_W - RAIL_W - 24, 10, v->bar_frac, v->bar_bipolar);
@@ -1982,20 +1985,23 @@ static uint32_t frame_key(const app_t *a)
 /* Draw the screen one band at a time and push only the bands that changed.
  * The same drawing code runs once per band, clipped to that band. Skipped
  * entirely when nothing app_draw reads has changed since the last frame;
- * clearing hash_valid forces a full redraw. */
+ * clearing hash_valid forces a full redraw.
+ * Issue #78: the main reading's rows go in vertical strips instead, as
+ * tall as the digits and as wide as the band buffer allows (100 px), so a
+ * column of a digit is replaced in one blit: no top-new, bottom-old tear. */
 void app_render(app_t *a)
 {
     const platform_t *p = a->p;
     int rows = p->band_rows;
     if (!p->band || rows <= 0) return;
-    int nb = (SCR_H + rows - 1) / rows;
-    if (nb > APP_NBANDS_MAX) return;
+    int sw = SCR_W * rows / UI_READ_H;            /* strip width: one band's pixels */
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
     uint32_t key = frame_key(a);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
     a->frame_key = key;
     a->frames_drawn++;
-    for (int b = 0; b < nb; b++) {
+    /* Piece b is w x h at (x, y): along a row of strips, then down. */
+    for (int b = 0, x = 0, y = 0, w, h; y < SCR_H && b < APP_NBANDS_MAX; b++, (x += w) < SCR_W || (x = 0, y += h)) {
         /* While ranging, a frame (~150 ms on the meter) would hold up the
          * hunt: keep the front end's settle, discards and fast conversions
          * moving between bands (B10d). Not in steady state: each poll reads
@@ -2008,10 +2014,15 @@ void app_render(app_t *a)
          * sample as it is read, and once the queue is full later samples
          * still drive it (they are dropped after: the display averages
          * anyway). */
+        /* Issue #78: SPEED's polls skip the gaps between the reading's
+         * strips (x > 0), so the number goes out in one run; a sample (61 ms
+         * apart at HIGH) waits the run (~40 ms). Ranging, 15 ms recording
+         * and continuity (a re-touch while "Open" is drawn: 29 ms) keep
+         * them, and so do the keys (~20 us a scan). */
         bool fast = a->hunting || acq_timing_critical(&a->acq);
         bool cont = a->fn == MEAS_CONT;
         uint8_t room = fast ? 1 : APP_NPEND;
-        if (b && (fast || a->rec_fast || app_ad1_rate(a) || cont)) {
+        if (b && (fast || a->rec_fast || (app_ad1_rate(a) && !x) || cont)) {
             acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
             if (s && acq_poll(&a->acq, p, s)) {
                 if (cont) { cont_beeper(a, s); sound_out(a, p->millis()); }
@@ -2024,14 +2035,17 @@ void app_render(app_t *a)
             app_key_t kk = p->key_poll();
             if (kk != KEY_NONE) a->keyq[a->nkeyq++] = kk;
         }
-        int y = b * rows, h = SCR_H - y < rows ? SCR_H - y : rows;
+        w = SCR_W; h = rows;
+        if (y == UI_READ_Y && sw < SCR_W) { h = UI_READ_H; w = sw < SCR_W - x ? sw : SCR_W - x; }
+        else if (y < UI_READ_Y && y + h > UI_READ_Y) h = UI_READ_Y - y;
+        if (h > SCR_H - y) h = SCR_H - y;
         fb_t f;
-        fb_init_band(&f, p->band, SCR_W, h, 0, y);
+        fb_init_band(&f, p->band, w, h, x, y);
         app_draw(a, &f);
-        uint32_t hash = fnv1a(p->band, (size_t)SCR_W * h);
+        uint32_t hash = fnv1a(p->band, (size_t)w * h);
         if (a->hash_valid && a->band_hash[b] == hash) continue;
         a->band_hash[b] = hash;
-        lcd_blit(0, (uint16_t)y, SCR_W, (uint16_t)h, p->band, SCR_W);
+        lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
         a->bands_sent++;
     }
     a->hash_valid = true;

@@ -18,6 +18,10 @@ extern const lcd_io_t sim_lcd_io;          /* cmd_map = the stock DCS table */
 const rgb565_t *sim_lcd_pixels(void);      /* SCR_W x SCR_H */
 uint32_t sim_lcd_bytes(void);              /* bus bytes since reset */
 uint32_t sim_lcd_pixels_written(void);
+/* Tests (issue #78): blit runs as each RAMWR starts, with its window
+ * (inclusive), so the panel then holds every earlier blit whole; px runs
+ * for each pixel written. NULL: none. sim_lcd_reset clears both. */
+void sim_lcd_set_hooks(void (*blit)(int x0, int y0, int x1, int y1), void (*px)(int x, int y));
 
 /* Write the panel image as a 24-bit BMP. Returns 0 on success. */
 int sim_lcd_save_bmp(const char *path);

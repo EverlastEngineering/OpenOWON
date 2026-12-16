@@ -88,8 +88,12 @@ static bool      pwr_req, pwr_cut = true, pwr_dead;
 static unsigned  pwr_calls;
 static void      b_power_off(bool off) { pwr_calls++; pwr_req = off; if (off && pwr_cut) pwr_dead = true; }
 
+static uint32_t key_at, key_gap;     /* issue #78: the longest wait between scans */
+uint32_t sim_board_key_gap(void) { uint32_t g = key_gap; key_gap = 0; return g; }
 static app_key_t b_key(void)
 {
+    if (now_ms - key_at > key_gap && key_at) key_gap = now_ms - key_at;
+    key_at = now_ms;
     if (kq_head == kq_tail) return KEY_NONE;
     app_key_t k = keyq[kq_tail];
     kq_tail = (kq_tail + 1) % KEYQ;
@@ -177,7 +181,7 @@ void sim_board_reboot(void)
     if (clk_base) { clk_base = b_clock_now(); clk_set_at = 0; }   /* the RTC runs on its cell */
     rx_len = rx_pos = tx_len = 0;
     now_ms = 0;
-    kq_head = kq_tail = 0;
+    kq_head = kq_tail = 0; key_at = key_gap = 0;
     beeping = false;
     beep_onsets = 0;
     beep_edge_at = 0;
@@ -208,7 +212,7 @@ void sim_board_init(const meas_cal_t *c)
     sim_board_set_model("XDM1241");
     rx_len = rx_pos = tx_len = 0;
     now_ms = 0;
-    kq_head = kq_tail = 0;
+    kq_head = kq_tail = 0; key_at = key_gap = 0;
     beeping = false;
     beep_onsets = 0;
     beep_edge_at = 0;

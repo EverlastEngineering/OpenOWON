@@ -619,8 +619,256 @@ static void test_continuity_beeps_promptly_while_drawing(void)
         uint32_t worst = cont_worst_latency(speed);
         char msg[64];
         snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads", speed, (unsigned)worst);
+        TEST_MESSAGE(msg);
         TEST_ASSERT_TRUE_MESSAGE(worst <= 25, msg);
     }
+}
+
+/* Issue #78: a changing main reading must not tear through its digits.
+ * The panel is snapshotted between blits (as each RAMWR starts) while the
+ * reading changes at SPEED HIGH. No column of the reading's rectangle may
+ * show new pixels over old ones: each column is replaced in one blit. */
+#define RD_W (SCR_W - RAIL_W)
+#define RD_PX (RD_W * UI_READ_H)
+#define RD_SNAPS 24
+static rgb565_t rd_old[RD_PX], rd_snap[RD_SNAPS][RD_PX];
+static int      rd_nsnap, rd_mixed, rd_frames;
+static uint32_t rd_frame;
+
+static void rd_copy(rgb565_t *dst)
+{
+    const rgb565_t *p = sim_lcd_pixels();
+    for (int y = 0; y < UI_READ_H; y++)
+        memcpy(dst + y * RD_W, p + (UI_READ_Y + y) * SCR_W, RD_W * sizeof *dst);
+}
+
+/* The panel now holds the last frame whole: check that frame's snapshots. */
+static void rd_check(void)
+{
+    static rgb565_t now[RD_PX];
+    rd_copy(now);
+    if (memcmp(now, rd_old, sizeof now)) rd_frames++;
+    for (int k = 0; k < rd_nsnap; k++)
+        for (int x = 0; x < RD_W; x++) {
+            bool o = false, n = false;
+            for (int y = 0; y < UI_READ_H; y++) {
+                rgb565_t s = rd_snap[k][y * RD_W + x], a = rd_old[y * RD_W + x], b = now[y * RD_W + x];
+                if (a == b) continue;
+                if (s == a) o = true; else if (s == b) n = true;
+            }
+            if (o && n) rd_mixed++;
+        }
+}
+
+static void rd_blit(int x0, int y0, int x1, int y1)
+{
+    (void)x0; (void)y0; (void)x1; (void)y1;
+    if (app.frames_drawn != rd_frame) {           /* a new frame's first blit */
+        rd_check();
+        rd_frame = app.frames_drawn;
+        rd_copy(rd_old);
+        rd_nsnap = 0;
+    } else if (rd_nsnap < RD_SNAPS) rd_copy(rd_snap[rd_nsnap++]);
+}
+
+static void rd_volts(uint32_t now) { w->dcv = 1.1111 * (double)(1 + now / 170u % 4u); }
+
+static void test_reading_changes_without_tearing_through_digits(void)
+{
+    app.rate = APP_SPEED_HIGH;
+    app_apply_prefs(&app);
+    w->dcv = 1.1111;
+    sim_board_set_panel_cost(2048);
+    sim_board_run(&app, 1500);
+    rd_frame = app.frames_drawn;
+    rd_copy(rd_old);
+    rd_nsnap = rd_mixed = rd_frames = 0;
+    sim_lcd_set_hooks(rd_blit, 0);
+    sim_board_set_tick_hook(rd_volts);
+    sim_board_run(&app, 3000);
+    rd_check();
+    sim_board_set_tick_hook(0);
+    sim_lcd_set_hooks(0, 0);
+    sim_board_set_panel_cost(0);
+    char msg[80];
+    snprintf(msg, sizeof msg, "%d frames changed the reading; %d torn columns", rd_frames, rd_mixed);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(rd_frames >= 8, msg);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rd_mixed, msg);
+}
+
+/* Issue #78: how long one column of the reading is half drawn (the panel's
+ * bus time, sim_board's cost), how long the whole reading takes, and a full
+ * frame no slower than bands. */
+static uint32_t rd_first[RD_W], rd_last[RD_W], rd_worst, rd_span;
+static void rd_px(int x, int y)
+{
+    if (x >= RD_W || y < UI_READ_Y || y >= UI_READ_Y + UI_READ_H) return;
+    uint32_t t = sim_board_millis();
+    if (app.frames_drawn != rd_frame) {
+        for (int i = 0; i < RD_W; i++)
+            if (rd_last[i] - rd_first[i] > rd_worst) rd_worst = rd_last[i] - rd_first[i];
+        uint32_t lo = UINT32_MAX, hi = 0;
+        for (int i = 0; i < RD_W; i++)
+            if (rd_first[i]) { if (rd_first[i] < lo) lo = rd_first[i]; if (rd_last[i] > hi) hi = rd_last[i]; }
+        if (hi && hi - lo > rd_span) rd_span = hi - lo;
+        rd_frame = app.frames_drawn;
+        for (int i = 0; i < RD_W; i++) rd_first[i] = rd_last[i] = 0;
+    }
+    if (!rd_first[x]) rd_first[x] = t;
+    rd_last[x] = t;
+}
+
+static void test_reading_column_is_drawn_within_one_blit(void)
+{
+    app.rate = APP_SPEED_HIGH;
+    app_apply_prefs(&app);
+    w->dcv = 1.1111;
+    sim_board_set_panel_cost(2048);
+    sim_board_run(&app, 1500);
+    uint32_t t0 = sim_board_millis();
+    app.hash_valid = false;                       /* a full frame */
+    app_render(&app);
+    uint32_t full_ms = sim_board_millis() - t0;
+    rd_frame = app.frames_drawn;
+    rd_worst = rd_span = 0;
+    sim_lcd_set_hooks(0, rd_px);
+    sim_board_set_tick_hook(rd_volts);
+    sim_board_run(&app, 3000);
+    app.frames_drawn++;                           /* close the last frame */
+    rd_px(0, UI_READ_Y);
+    sim_board_set_tick_hook(0);
+    sim_lcd_set_hooks(0, 0);
+    sim_board_set_panel_cost(0);
+    char msg[120];
+    snprintf(msg, sizeof msg, "a column half drawn for up to %u ms; the reading in %u ms; a full frame %u ms",
+             (unsigned)rd_worst, (unsigned)rd_span, (unsigned)full_ms);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(rd_worst <= 10, msg);  /* one 100 x 96 strip: 19,200 bytes */
+    TEST_ASSERT_TRUE_MESSAGE(full_ms <= 151, msg);  /* bands: 150 ms */
+}
+
+/* Issue #78, owner 2026-12-15: the reading's strips go back to back, so the
+ * whole number goes out in one run. On the meter an AFE poll reads INTF over
+ * the isolated bus (~6 ms): none between the first and the last strip sent,
+ * outside continuity, ranging and fast recording. */
+static uint32_t rs_frame, rs_trans, rs_between;
+static int      rs_runs;
+static void rs_blit(int x0, int y0, int x1, int y1)
+{
+    if (y0 != UI_READ_Y || y1 != UI_READ_Y + UI_READ_H - 1 || x1 - x0 + 1 >= SCR_W) return;
+    if (app.frames_drawn != rs_frame) { rs_frame = app.frames_drawn; rs_trans = sim_hy3131_transactions(); return; }
+    rs_between += sim_hy3131_transactions() - rs_trans;
+    rs_trans = sim_hy3131_transactions();
+    rs_runs++;
+}
+
+static void test_reading_strips_go_back_to_back(void)
+{
+    app.rate = APP_SPEED_HIGH;
+    app_apply_prefs(&app);
+    w->dcv = 1.1111;
+    sim_board_set_panel_cost(2048);
+    sim_board_run(&app, 1500);
+    rs_frame = app.frames_drawn;
+    rs_between = 0; rs_runs = 0;
+    sim_lcd_set_hooks(rs_blit, 0);
+    sim_board_set_tick_hook(rd_volts);
+    sim_board_run(&app, 3000);
+    sim_board_set_tick_hook(0);
+    sim_lcd_set_hooks(0, 0);
+    sim_board_set_panel_cost(0);
+    char msg[80];
+    snprintf(msg, sizeof msg, "%u AFE transactions between %d strips sent after the first",
+             (unsigned)rs_between, rs_runs);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(rs_runs >= 8, msg);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, rs_between, msg);
+}
+
+/* Issue #78 with issue #2: leads lifted, or touched again (a bouncing
+ * probe), just as a strip of the reading starts going out are still heard
+ * within 25 ms. The lift comes while a touched reading is drawn, the touch
+ * while "Open" is: either way the frame sends every strip of the reading.
+ * Returns the worst delay over 12 lifts and 12 touches. */
+static bool     cs_touch, cs_armed;
+static uint32_t cs_at;
+/* Touching, the reading jumps between 11.11 and 44.44: every digit changes. */
+static void cs_leads(uint32_t now) { w->ohm = cs_touch ? (now / 30u % 2u ? 44.44 : 11.11) : 1e7; }
+static void cs_blit(int x0, int y0, int x1, int y1)
+{
+    if (!cs_armed || x1 - x0 + 1 >= SCR_W || y0 != UI_READ_Y || y1 != UI_READ_Y + UI_READ_H - 1) return;
+    cs_armed = false;
+    cs_touch = !cs_touch;
+    cs_at = sim_board_millis();
+}
+
+static uint32_t cs_wait(bool beep)
+{
+    cs_armed = true;
+    uint32_t t0 = sim_board_millis();
+    while ((cs_armed || sim_board_beeping() != beep) && sim_board_millis() - t0 < 3000u) sim_board_run(&app, 1);
+    TEST_ASSERT_FALSE(cs_armed);
+    TEST_ASSERT_EQUAL(beep, sim_board_beeping());
+    return sim_board_beep_edge_at() - cs_at;
+}
+
+static uint32_t cont_strip_latency(int speed)
+{
+    app.rate = (uint8_t)speed;
+    app_apply_prefs(&app);
+    app_key(&app, KEY_OHM);
+    app_key(&app, KEY_OHM);                                       /* continuity */
+    sim_board_set_panel_cost(2048);
+    sim_board_set_tick_hook(cs_leads);
+    sim_lcd_set_hooks(cs_blit, 0);
+    uint32_t worst = 0;
+    for (int k = 0; k < 12; k++) {
+        cs_touch = true; cs_armed = false;
+        sim_board_run(&app, 600 + 7u * (unsigned)k);
+        TEST_ASSERT_TRUE(sim_board_beeping());
+        uint32_t lift = cs_wait(false), touch = cs_wait(true);
+        if (lift > worst) worst = lift;
+        if (touch > worst) worst = touch;
+    }
+    sim_lcd_set_hooks(0, 0);
+    sim_board_set_tick_hook(0);
+    sim_board_set_panel_cost(0);
+    return worst;
+}
+
+static void test_continuity_beeps_promptly_during_the_reading_strips(void)
+{
+    for (int speed = 0; speed <= APP_SPEED_HIGH; speed++) {
+        setUp();
+        uint32_t worst = cont_strip_latency(speed);
+        char msg[64];
+        snprintf(msg, sizeof msg, "SPEED %d: leads heard %u ms after a strip began", speed, (unsigned)worst);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_TRUE_MESSAGE(worst <= 25, msg);
+    }
+}
+
+/* Issue #78: the keys are still scanned between the strips. The meter's scan
+ * takes ~20 us and needs two scans 20 ms apart; a 40 ms gap would lose taps
+ * shorter than ~80 ms. No gap longer than one band's bus time (9.4 ms). */
+static void test_keys_are_scanned_while_the_reading_is_drawn(void)
+{
+    app.rate = APP_SPEED_HIGH;
+    app_apply_prefs(&app);
+    w->dcv = 1.1111;
+    sim_board_set_panel_cost(2048);
+    sim_board_run(&app, 1500);
+    sim_board_key_gap();
+    sim_board_set_tick_hook(rd_volts);
+    sim_board_run(&app, 3000);
+    sim_board_set_tick_hook(0);
+    sim_board_set_panel_cost(0);
+    uint32_t gap = sim_board_key_gap();
+    char msg[48];
+    snprintf(msg, sizeof msg, "keys unscanned for up to %u ms", (unsigned)gap);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(gap <= 10, msg);
 }
 
 static void test_menu_edits_preferences(void)
@@ -3940,7 +4188,7 @@ static void run_to_reading(void)
 static void test_slow_speeds_window_only_where_speed_applies(void)
 {
     static const meas_fn_t slow[] = { MEAS_DCV, MEAS_DCI, MEAS_OHM2, MEAS_TEMP };
-    static const meas_fn_t fast[] = { MEAS_ACV, MEAS_ACI, MEAS_CONT, MEAS_DIODE, MEAS_CAP, MEAS_FREQ };
+    static const meas_fn_t fast[] = { MEAS_CONT, MEAS_DIODE, MEAS_CAP, MEAS_FREQ };   /* AC: issue #77 */
     for (uint8_t sp = 0; sp < APP_NSPEED; sp++) {
         app.rate = sp;
         uint32_t want = sp == APP_SPEED_VLO ? 1000u : sp == APP_SPEED_ULO ? 2000u : 0u;
@@ -4109,6 +4357,164 @@ static void test_f5_and_menu_step_through_five_speeds(void)
     app_key(&app, KEY_UTILITY);
 }
 
+/* ---- issue #77 (EEVblog #365): SPEED in AC volts and AC current ------------ */
+
+/* Every SPEED gives AC a window; HIGH keeps the 200 ms tick. The RMS sum
+ * comes every ~240 ms, so MID is ~2 conversions, LOW ~3, VLO ~4, ULO ~8. */
+static void test_ac_speed_windows(void)
+{
+    static const uint32_t want[APP_NSPEED] = { [APP_SPEED_LOW] = 750u, [APP_SPEED_MID] = 500u,
+                                               [APP_SPEED_HIGH] = 0u, [APP_SPEED_VLO] = 1000u,
+                                               [APP_SPEED_ULO] = 2000u };
+    for (uint8_t sp = 0; sp < APP_NSPEED; sp++) {
+        app.rate = sp;
+        app.fn = MEAS_ACV;
+        TEST_ASSERT_EQUAL_UINT32(want[sp], app_window_ms(&app));
+        app.fn = MEAS_ACI;
+        TEST_ASSERT_EQUAL_UINT32(want[sp], app_window_ms(&app));
+        app.fn = MEAS_DCV;                                          /* DC: as issue #70 */
+        TEST_ASSERT_EQUAL_UINT32(sp >= APP_SPEED_VLO ? want[sp] : 0u, app_window_ms(&app));
+    }
+}
+
+/* Readings shown in `ms`, counted by STATS (one per reading shown). */
+static int ac_shown_in(uint32_t ms)
+{
+    if (app.math != MATH_STATS) app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
+    app.st_n = 0;
+    sim_board_run(&app, ms);
+    return (int)app.st_n;
+}
+
+/* Half a window at `a`, half at `b`: the reading shown is their mean. */
+static double ac_split_window(double *in, double a, double b)
+{
+    *in = a;
+    run_to_next_tick();
+    run_to_next_tick();
+    sim_board_run(&app, app_window_ms(&app) / 2u);
+    *in = b;
+    run_to_next_tick();
+    return app.value;
+}
+
+static void ac_speeds_on(meas_fn_t fn, double *in, double x)
+{
+    static const int shown[APP_NSPEED] = { [APP_SPEED_LOW] = 8, [APP_SPEED_MID] = 12,
+                                           [APP_SPEED_HIGH] = 25, [APP_SPEED_VLO] = 6,
+                                           [APP_SPEED_ULO] = 3 };
+    app_select(&app, fn);
+    *in = x;
+    for (uint8_t sp = 0; sp < APP_NSPEED; sp++) {
+        set_speed(sp);
+        sim_board_run(&app, 3000);                                  /* the coupling settles */
+        int n = ac_shown_in(6000);
+        char msg[64];
+        snprintf(msg, sizeof msg, "fn %d SPEED %d: %d readings in 6 s", fn, sp, n);
+        TEST_ASSERT_INT_WITHIN_MESSAGE(1, shown[sp], n, msg);
+        TEST_ASSERT_DOUBLE_WITHIN(x * 1e-3, x, app.value);
+        if (sp == APP_SPEED_HIGH) continue;                         /* one conversion a reading */
+        double v = ac_split_window(in, x, 1.2 * x);
+        snprintf(msg, sizeof msg, "fn %d SPEED %d shows %g", fn, sp, v);
+        TEST_ASSERT_TRUE_MESSAGE(v > 1.03 * x && v < 1.17 * x, msg);   /* their mean */
+        *in = x;
+    }
+}
+
+static void test_ac_speed_shows_each_windows_mean(void)
+{
+    ac_speeds_on(MEAS_ACV, &w->acv, 1.0);
+    w->acv = 0.0;
+    ac_speeds_on(MEAS_ACI, &w->aci, 20e-3);
+    w->aci = 0.0;
+}
+
+/* A range or function change, an overload or REL starts a new window. */
+static void test_ac_window_restarts(void)
+{
+    set_speed(APP_SPEED_LOW);
+    app_select(&app, MEAS_ACV);
+    w->acv = 1.0;
+    sim_board_run(&app, 4000);
+    READS("1.0000");
+
+    /* range */
+    run_to_next_tick();
+    sim_board_run(&app, 375);
+    w->acv = 1.2;
+    app_key(&app, KEY_UP);                                          /* 50 V, manual */
+    TEST_ASSERT_FALSE(app.have);
+    run_to_reading();
+    TEST_ASSERT_DOUBLE_WITHIN(2e-3, 1.2, app.value);
+
+    /* function */
+    w->aci = 20e-3;
+    app_select(&app, MEAS_ACI);
+    run_to_reading();
+    TEST_ASSERT_DOUBLE_WITHIN(2e-5, 20e-3, app.value);
+    w->aci = 0.0;
+
+    /* overload on a manual range: at once, and none of it in the next reading
+     * (5.6 V is within 10% of 5.2 V: the step rule would not restart it) */
+    app_select(&app, MEAS_ACV);
+    app.autorange = false;
+    app.range[MEAS_ACV] = 1;                                        /* 5 V */
+    w->acv = 5.2;
+    app_select(&app, MEAS_ACV);
+    sim_board_run(&app, 4000);
+    READS("5.2000");
+    run_to_next_tick();
+    sim_board_run(&app, 200);
+    w->acv = 5.6;
+    uint32_t t = sim_board_millis();
+    while (!app.overload && sim_board_millis() - t < 3000) sim_board_run(&app, 1);
+    TEST_ASSERT_TRUE(app.overload);
+    TEST_ASSERT_TRUE_MESSAGE(sim_board_millis() - t < 400, "overload waited for the window");
+    sim_board_run(&app, 700);
+    w->acv = 5.2;
+    t = sim_board_millis();
+    while (app.overload && sim_board_millis() - t < 5000) sim_board_run(&app, 1);
+    TEST_ASSERT_FALSE(app.overload);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 5.2, app.value);
+
+    /* REL */
+    app.autorange = true;
+    w->acv = 1.0;
+    sim_board_run(&app, 4000);
+    run_to_next_tick();
+    sim_board_run(&app, 375);
+    app_key(&app, KEY_F1);                                          /* REL at 1.0 V */
+    TEST_ASSERT_TRUE(app.rel);
+    w->acv = 1.2;
+    run_to_next_tick();
+    TEST_ASSERT_DOUBLE_WITHIN(1e-4, 0.2, app.value - app.rel_value);
+    app_key(&app, KEY_F1);
+    w->acv = 0.0;
+}
+
+/* AC LOW (issue #71) is decided on the reading shown: the window's mean. */
+static void test_ac_low_on_the_windows_mean(void)
+{
+    set_speed(APP_SPEED_LOW);
+    app_select(&app, MEAS_ACV);
+    app.autorange = false;
+    app.range[MEAS_ACV] = 0;                                        /* 500 mV: LOW under 5 mV */
+    app_select(&app, MEAS_ACV);
+    w->acv = 3e-3;
+    sim_board_run(&app, 4000);
+    READS("LOW");
+    double v = ac_split_window(&w->acv, 3e-3, 12e-3);               /* 3 and 12 mV: 6-9 mV */
+    TEST_ASSERT_TRUE(v > 5e-3 && v < 10e-3);
+    app_build_view(&app);
+    TEST_ASSERT_FALSE(app.view.low);
+    v = ac_split_window(&w->acv, 0.0, 7e-3);                        /* 0 and 7 mV: under 5 mV */
+    TEST_ASSERT_TRUE(v > 0.0 && v < 5e-3);
+    app_build_view(&app);
+    READS("LOW");
+    w->acv = 0.0;
+}
+
 static void test_slow_speeds_persist_and_old_records_load(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
@@ -4259,6 +4665,11 @@ int main(void)
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
     RUN_TEST(test_continuity_beeps_promptly_while_drawing);
+    RUN_TEST(test_reading_changes_without_tearing_through_digits);
+    RUN_TEST(test_reading_column_is_drawn_within_one_blit);
+    RUN_TEST(test_reading_strips_go_back_to_back);
+    RUN_TEST(test_continuity_beeps_promptly_during_the_reading_strips);
+    RUN_TEST(test_keys_are_scanned_while_the_reading_is_drawn);
     RUN_TEST(test_pt100_lead_correction);
     RUN_TEST(test_ten_amp_duty_warning);
     RUN_TEST(test_cold_junction_offset);
@@ -4414,6 +4825,10 @@ int main(void)
     RUN_TEST(test_slow_speeds_leave_continuity_and_diode_fast);
     RUN_TEST(test_f5_and_menu_step_through_five_speeds);
     RUN_TEST(test_slow_speeds_persist_and_old_records_load);
+    RUN_TEST(test_ac_speed_windows);
+    RUN_TEST(test_ac_speed_shows_each_windows_mean);
+    RUN_TEST(test_ac_window_restarts);
+    RUN_TEST(test_ac_low_on_the_windows_mean);
     RUN_TEST(test_hires_at_vlo_and_ulo);
     RUN_TEST(test_scpi_and_link_at_vlo_and_ulo);
     RUN_TEST(test_recording_at_slow_speeds);

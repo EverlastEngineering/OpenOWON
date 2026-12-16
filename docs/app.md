@@ -86,8 +86,40 @@ Rendering only happens when something changed, at two levels:
   and checks the panel against a fresh full draw after each step, so a field
   missing from the fingerprint fails a test (checked by removing fields).
 - **Band:** each 480×20 band is hashed, and only bands that differ from
-  last time go out over the bus. A changed reading typically resends 5 of
-  16 bands.
+  last time go out over the bus.
+- **Reading strips (issue #78):** the main reading's 96 rows (`UI_READ_Y`,
+  `UI_READ_H` in `lib/ui/ui.h`) are not banded. They go as five vertical
+  strips, 100 px wide and the digits' full height (one band buffer's worth
+  of pixels), left to right. Bands cut each digit into six horizontal
+  slices sent tens of milliseconds apart, with front-end and key polls in
+  between, so a changing reading tore: the new top over the old bottom
+  (EEVblog #334, #364, #366). Now each column of a digit is replaced in one
+  blit. The frame is 17 pieces: rows 0-47 in three bands, five strips,
+  then nine bands.
+- **Strips back to back (owner, 2026-12-15):** at SPEED MID and HIGH the
+  front end is polled between pieces (each poll reads INTF, ~6 ms on the
+  meter). Those polls skip the gaps between the reading's strips, so the
+  whole number goes out in one run. A sample (61 ms apart at HIGH) waits
+  for the run (~40 ms) and is not lost. Three cases keep their polls
+  between strips: ranging, 15 ms recording, and continuity. Without them a
+  probe touched again while "Open" is drawn beeped 29 ms late in the
+  simulator, over issue #2's 25 ms; with them, 10 ms. The keys are still
+  scanned between strips: a scan takes ~20 us, and skipping it left the
+  keys unscanned for 29 ms in the simulator (10 ms now). The keypad needs
+  two scans 20 ms apart, so that would lose short taps. In continuity a
+  strip edge inside a digit can still show its left part new for one poll.
+  `fb_stock_text` skips the glyphs outside a strip, so the big digits are
+  composed about once a frame, not once per band they cross (six).
+  Simulator, panel at 2048 bytes/ms (`sim_board_set_panel_cost`), the
+  reading changing at SPEED HIGH: a column of the reading half drawn for up
+  to 43 ms before, 10 ms now; the whole reading 44 ms before, 29 ms now; a
+  full frame 151 ms before, 150 ms now. The simulator charges no time for a
+  poll, so skipping the polls does not change those figures; on the meter
+  it removes up to four INTF reads (~6 ms each) from the run. `test_app`
+  checks it with panel snapshots between blits and AFE transactions
+  counted between strips (`sim_lcd_set_hooks`). No tearing-effect line
+  is known to be wired, so the panel's own scan can still catch a strip
+  half written; that tear lasts one strip, ~10 ms.
 
 The `xdm1241-ui` console heartbeat reports `frames=` composed and
 `skipped=` per second.
@@ -144,7 +176,7 @@ Every change applies at once and is saved like any other setting.
 | DIM AFTER | never, 1, 5, 15, 30 min; dims to 10% | ours (wishlist: power) |
 | BEEPER | on / off | stock Beeper menu |
 | CONT THRESHOLD | 5 … 1000 Ω, 9 steps; an odd value set over SCPI snaps to the next step | stock Threshold, default 50 |
-| SPEED | ULO / VLO / LOW / MID / HIGH | stock Speed; LOW/MID/HIGH are SCPI `RATE S/M/F`. VLO and ULO (ours, issue #70) convert at LOW's rate and show the mean of each 1 s / 2 s window (`app_window_ms`: the display tick becomes the window; a restart, REL or an overloaded conversion starts a new one). Stored as codes 3 and 4 in settings byte 20, which older builds ignore (they keep LOW) |
+| SPEED | ULO / VLO / LOW / MID / HIGH | stock Speed; LOW/MID/HIGH are SCPI `RATE S/M/F`. VLO and ULO (ours, issue #70) convert at LOW's rate and show the mean of each 1 s / 2 s window (`app_window_ms`: the display tick becomes the window; a restart, REL or an overloaded conversion starts a new one). Stored as codes 3 and 4 in settings byte 20, which older builds ignore (they keep LOW). AC volts and current (issue #77) keep R22 0x1b at every speed, so SPEED averages their RMS sums (~240 ms each): `app_window_ms` gives them 750 ms at LOW, 500 at MID, 1000 / 2000 at VLO / ULO, none at HIGH (the 200 ms tick). Their first reading after a restart shows at once (the coupling discards have already cost ~1 s); the dual's secondary is not windowed |
 | TEMP UNIT | C / F / K | |
 | DBM REFERENCE | the 17 stock references | |
 | THEME | the 4 themes | ours |

@@ -9,6 +9,8 @@ Key names are the front-panel labels from OWON's manual.
 - **Middle:** the reading, in the meter's large digits, with its unit. The
   digits are equal width (Utility → **Digits**), so the decimal point stays
   still while the reading changes; it moves only when the range does.
+  A new reading is drawn left to right, each digit top to bottom in one
+  go, so a digit never shows its new top over its old bottom.
 - **Top bar:** what's active: REC, RMT (remote control), HOLD, REL, HI-RES,
   STATS, dBm or dB.
 - **Footer:** the range (AUTO when autoranging) and the function.
@@ -134,8 +136,9 @@ a little higher). When the current drops it counts down **10 A INPUT: REST
 ### Auto-hold
 
 Press **RUN/STOP** twice (Run → Hold → Auto-hold; the top bar shows A-HOLD). When a
-reading holds steady for about a second (within 0.1%; at SPEED VLO or ULO
-three readings in a row, about 3 or 6 s) and is a real
+reading holds steady for about a second (within 0.1%; at SPEED VLO or ULO,
+and in AC at low and mid, three readings in a row, about 3 or 6 s at VLO
+or ULO) and is a real
 measurement (not open leads, above 2% of the range), the display freezes
 on it and the meter beeps once. Take the probes away and the reading stays,
 so you can probe a point, look down and read it. Probe the next point and
@@ -254,7 +257,7 @@ live reading stays in the top bar.
 
 | Key | Does |
 | --- | --- |
-| F1 | **span**: 51 s, 4 min or 26 min across the screen (a point a reading: at SPEED VLO 4 min, 21 min or 2 h; at ULO twice that) |
+| F1 | **span**: 51 s, 4 min or 26 min across the screen (a point a reading: at SPEED VLO 4 min, 21 min or 2 h; at ULO twice that; in AC at low and mid, the span stretches with the window too) |
 | F2 | **scale**: fit the trace, or the range's full scale (e.g. ±5 V) |
 | F3 | the histogram (below) |
 | F4 | clear |
@@ -278,7 +281,7 @@ RECORD opens the record screen.
 | --- | --- |
 | F1 | start / stop. Starting a new recording replaces the old one |
 | F2 | **AUTO**: a reading every interval. **MANUAL**: one per F4 press |
-| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts every 15 ms and records every reading, as stock's internal recorder does: 10,668 readings is about 2.7 minutes, for catching transients. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode. At SPEED VLO or ULO it records the readings shown, each a 1 s or 2 s mean: an interval shorter than that records one a window, and the session's interval is the window's (200 ms at VLO records a reading a second, and says 1 s) |
+| F3 | interval: **15 ms**, 200 ms, 1, 2, 5, 10, 30 s, 1 or 5 min. At 15 ms (DC volts, DC current and ohms) the meter converts every 15 ms and records every reading, as stock's internal recorder does: 10,668 readings is about 2.7 minutes, for catching transients. At 200 ms it records every new reading: about 4 a second for DC volts and ohms, faster for continuity and diode. At SPEED VLO or ULO it records the readings shown, each a 1 s or 2 s mean: an interval shorter than that records one a window, and the session's interval is the window's (200 ms at VLO records a reading a second, and says 1 s). AC at low and mid does the same with its 0.75 s and 0.5 s windows |
 | F4 | manual mode: take a reading. Auto mode, before starting: **WHEN FULL**, STOP (the recording ends at 10,668 readings) or ROLL (it carries on, overwriting the oldest readings, so it always holds the latest 10,668) |
 | F5 (**EXIT**) or RECORD | back to the measurement. Recording carries on, with REC in the top bar |
 | ▲ / ▼ | browse: a cursor on the plot, moved forward / back. The top line shows that reading exactly (the plot shows averages), its number, and when it was taken: the clock time if the meter's clock is set (`#13: 3  14:05:32`), else the time since the start (`#13: 3  +0:00:12`) |
@@ -388,7 +391,7 @@ line between: display, measuring, sound, system.
 | Hi-res | OFF / DC V (default OFF): one digit more in DC volts, drawn dimmer, from the 5 V range up at SPEED low: see HI-RES above |
 | Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
-| Speed | ULO / VLO / low / mid / high (default low): a reading every ~246 / 123 / 61 ms at low / mid / high for DC volts, DC current, ohms and temperature (low is the quietest of those; even low is faster than stock's fastest). **VLO** shows a reading a second and **ULO** one every two seconds, each the **mean** of the conversions in that window (taken at low's rate), so the display is calmer as well as slower. A range or function change, an overload or REL starts a new window, so the first reading after one is not averaged across it; a step bigger than a tenth of the range shows at once. STATS, recording, auto-hold and `MEAS?` take the shown readings; power mode keeps low's pace (its watts and Wh follow every volts/current pair). AC, continuity, diode (and the beeper), capacitance and frequency keep their own rates at every speed |
+| Speed | ULO / VLO / low / mid / high (default low): a reading every ~246 / 123 / 61 ms at low / mid / high for DC volts, DC current, ohms and temperature (low is the quietest of those; even low is faster than stock's fastest). **VLO** shows a reading a second and **ULO** one every two seconds, each the **mean** of the conversions in that window (taken at low's rate), so the display is calmer as well as slower. A range or function change, an overload or REL starts a new window, so the first reading after one is not averaged across it; a step bigger than a tenth of the range shows at once. STATS, recording, auto-hold and `MEAS?` take the shown readings; power mode keeps low's pace (its watts and Wh follow every volts/current pair). **AC volts and AC current** follow SPEED too: the front end gives an AC reading about every 240 ms at every speed, so the meter averages them. High shows each one, as before; **mid** shows the mean of each 0.5 s, **low** of each 0.75 s, VLO of each second and ULO of each two seconds. The same restarts apply, the first reading after a range or function change comes at once, and LOW (below 1% of the range) is decided on the mean. In dual display the AC reading follows the windows; the Hz or DC reading beside it keeps its own pace. Continuity, diode (and the beeper), capacitance and frequency keep their own rates at every speed |
 | F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current and dBm keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |

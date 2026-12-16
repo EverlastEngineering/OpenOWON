@@ -6,7 +6,7 @@ Feature by feature, with screenshots. For how to use each one, see the
 | Feature | Stock | OpenOWON | Details |
 | --- | --- | --- | --- |
 | **Autoranging** | slow | **fast** | • jumps straight to the right range instead of one at a time<br>• hunts with fast conversions, then measures at full resolution<br>• leads lifted: ~0.3 s (stock 7–9 s); touched: 0.3–0.8 s (stock ~3.5 s)<br>• DC 0 → 25 V: 0.4–0.6 s |
-| **Reading rate** | 1–3 /s | **0.5–16 /s** | • SPEED low / mid / high: ~4 / 8 / 16 readings a second<br>• even low is faster than stock's fastest<br>• VLO / ULO: one a second / every two seconds, each the mean of that window, for a calm display |
+| **Reading rate** | 1–3 /s | **0.5–16 /s** | • SPEED low / mid / high: ~4 / 8 / 16 readings a second<br>• even low is faster than stock's fastest<br>• VLO / ULO: one a second / every two seconds, each the mean of that window, for a calm display<br>• AC volts and current follow SPEED too, by averaging: high ~4 a second, mid one each 0.5 s, low each 0.75 s |
 | **Display response** | ~4 s to settle | **instant** | • a big change shows within one conversion<br>• noise near a range boundary doesn't make the range flap |
 | **Settings at power-on** | partly forgotten | **all kept** | • function, speed and every menu setting<br>• stored power-cut-safe: a cut mid-save keeps the old or the new value |
 | **Data log** | 1,000 points | **10,668 points** | • survives power cuts<br>• fast mode: every 15 ms (DC V, DC I, ohms), like stock's internal recorder<br>• rolling (overwrite the oldest) or stop when full<br>• browse on screen with a cursor<br>• download with `LOG:DATA?`, or in stock's own format (`INT:RECord?`)<br><img src="screens/log-browse.png" width="240" alt="log-browse"> |

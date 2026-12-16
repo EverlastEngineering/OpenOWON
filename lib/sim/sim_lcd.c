@@ -15,6 +15,8 @@ static int      cx0, cx1, ry0, ry1, x, y;
 static bool     have_hi;
 static uint8_t  hi;
 static uint32_t nbytes, npix;
+static void   (*blit_hook)(int x0, int y0, int x1, int y1);
+static void   (*px_hook)(int x, int y);
 
 static const uint8_t dcs_map[LCD_DCS_MAP_LEN] = LCD_DCS_MAP;
 
@@ -25,7 +27,7 @@ static void bus_wr(uint8_t b)
     nbytes++;
     if (!dc_data) {                       /* command */
         cmd = b; nargs = 0; have_hi = false;
-        if (cmd == 0x2C) { x = cx0; y = ry0; }
+        if (cmd == 0x2C) { x = cx0; y = ry0; if (blit_hook) blit_hook(cx0, ry0, cx1, ry1); }
         return;
     }
     switch (cmd) {
@@ -41,6 +43,7 @@ static void bus_wr(uint8_t b)
         have_hi = false;
         if (x >= 0 && x < SCR_W && y >= 0 && y < SCR_H)
             panel[y * SCR_W + x] = (rgb565_t)(hi << 8 | b);
+        if (px_hook) px_hook(x, y);
         npix++;
         if (++x > cx1) { x = cx0; if (++y > ry1) y = ry0; }
         break;
@@ -59,7 +62,10 @@ void sim_lcd_reset(void)
     dc_data = false; cmd = 0; nargs = 0; have_hi = false;
     cx0 = 0; cx1 = SCR_W - 1; ry0 = 0; ry1 = SCR_H - 1; x = y = 0;
     nbytes = npix = 0;
+    blit_hook = 0; px_hook = 0;
 }
+
+void sim_lcd_set_hooks(void (*blit)(int x0, int y0, int x1, int y1), void (*px)(int x, int y)) { blit_hook = blit; px_hook = px; }
 
 const rgb565_t *sim_lcd_pixels(void) { return panel; }
 uint32_t sim_lcd_bytes(void) { return nbytes; }

@@ -69,6 +69,10 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEED_ULO, APP_NSPEED };
 #define APP_VLO_MS      1000u
 #define APP_ULO_MS      2000u
+/* AC volts and current (issue #77): R22 stays, so SPEED averages the RMS
+ * sums (one every ~240 ms on our meter) over a window: MID ~2, LOW ~3. */
+#define APP_AC_MID_MS    500u
+#define APP_AC_LOW_MS    750u
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
@@ -417,8 +421,9 @@ uint8_t  app_speed_step(uint8_t code, int dir, bool wrap);
  * convert at LOW's. */
 int      app_ad1_rate(const app_t *a);
 /* The averaging window, ms: 1000 at VLO, 2000 at ULO in the functions
- * SPEED applies to (DC volts, DC current, ohms, temperature), not in power
- * (its watts and integrals follow every V/I pair); 0 elsewhere, where the
+ * SPEED applies to (DC volts, DC current, ohms, temperature, AC volts and
+ * current), not in power (its watts and integrals follow every V/I pair);
+ * in AC also 750 at LOW and 500 at MID (issue #77); 0 elsewhere, where the
  * display ticks every APP_DISPLAY_MS. */
 uint32_t app_window_ms(const app_t *a);
 /* Start a new window now (a REL change; a restart does it too). */

@@ -121,6 +121,9 @@ void  trace_range(const trace_t *t, float *lo, float *hi);
 #define BAR_H  34
 #define RAIL_W 92
 #define FOOT_H 64
+/* The main reading: the stock big font's 96 rows, BAR_H + 14 down (issue #78). */
+#define UI_READ_Y (BAR_H + 14)
+#define UI_READ_H 96
 /* Softkeys beside the screen: our panel has five (Screen1-5, docs/hardware.md). */
 #define UI_NKEYS 5
 
