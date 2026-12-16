@@ -50,7 +50,7 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
-| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock | open PR | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | open PR |
+| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | pass (PR #16's image, 2026-12-16); for RC3 |
 
 ## Merge notes
 
@@ -69,13 +69,37 @@ sleeve to COM. Output volume up (about 1 V RMS). No generator needed.
 1. **Before the install (on RC2):** `scripts/ac-sweep.py <link-host>
    --out results/ac-before.csv`. It sets AC volts with no tone playing,
    checks the level, then sweeps 100 Hz-15 kHz. Expect RC2's roll-off:
-   CHECK from about 1 kHz (-2% at 1 kHz, -10% at 4 kHz).
+   CHECK from about 1 kHz.
 2. Install the RC (owner's OK).
-3. `scripts/ac-sweep.py <link-host> --compare results/ac-before.csv`.
-   **Pass:** every row up to 4 kHz within 1% of 100 Hz (stock: -0.85% at
-   4 kHz). Note the 8-15 kHz rows for the band (stock: -3 dB at 8.4 kHz).
+3. `scripts/ac-sweep.py <link-host> --compare results/ac-before.csv
+   --plot results/ac-5v.png`. **Pass:** the 5 V range within 1% of its
+   100 Hz reading at every row up to 4 kHz (stock: -0.85% at 4 kHz).
+   The 50 V column is for reference: it rolls off on its own.
 4. AC volts at 60 Hz on a known source, 5 V and 50 V ranges: as before
    (within 0.25% of each other): the trim must not move the scale.
+5. Dual display with FREQ on the 5 V range, 1-3 kHz: no "> 500 Hz"
+   warning; above 4 kHz, "> 4 kHz: AC reads low".
+
+**Result (2026-12-16, PR #16's image on the owner's meter, steps 1-3):
+pass.** About 0.9 V RMS from the Mac's headphone socket:
+
+| Hz | 5 V, RC2 | 5 V, with the trim | 50 V (both) |
+| --- | --- | --- | --- |
+| 500 | -0.91% | -0.03% | -0.05% |
+| 1 k | -3.22% | -0.05% | -0.16% |
+| 2 k | -8.53% | -0.02% | -0.50% |
+| 3 k | -12.25% | +0.10% | -1.04% |
+| 4 k | -14.43% | **+0.26%** | -1.81% |
+| 8 k | -17.85% | +0.08% | -7.56% |
+| 10 k | -19.74% | -1.62% | -12.64% |
+
+`results/ac-sweep-20261216-rc2.csv`, `-rc3.csv` and the graph
+`-5v.png`. The first version of the script judged 5 V against 50 V and
+called this CHECK (+2.1% at 4 kHz): the 50 V range's own roll-off, the
+same from a generator on 2026-11-13, so the script now judges the 5 V
+range on its own readings. One `MEAS?` went unanswered mid-sweep (the
+Link's SCPI port stalled for a few seconds); the script now drops that
+reading and reconnects. Steps 4 and 5 are still to run.
 
 ### R3 and R4: digit cells and the whole image (~10 min, RC2)
 

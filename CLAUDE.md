@@ -166,7 +166,7 @@ symbols ported (`docs/firmware-versions.md`).
 | Install the one-pack **flash dumper** (no way back to stock: OWON won't supply V4.x) | `! ./scripts/serial-update.py <port> .pio/build/xdm1241-dumper/firmware.bin --dumper` | **YES** |
 | Read all 256 KB from the dumper; report survivors + calibration check | `./scripts/read-boot.py <port> --all` | No |
 | **Guided validation against reference parts** (`docs/test-plan.md`) | `./scripts/bench-check.py <port> <check>` (`--list`) | No |
-| **AC volts frequency response**: tones from the computer's audio out, the 5 V range against 50 V, 100 Hz-15 kHz (#11) | `./scripts/ac-sweep.py <link-host or port>` (`--compare before.csv`) | No |
+| **AC volts frequency response**: tones from the computer's audio out, the 5 V range against its own 100 Hz reading (50 V alongside), 100 Hz-15 kHz (#11) | `./scripts/ac-sweep.py <link-host or port>` (`--compare before.csv`, `--plot graph.png`; `--from run.csv` replots without a meter) | No |
 | Capture RTT console | `./scripts/rtt-capture.sh [s] [out]` | No |
 | Capture HY3131 writes per range | `./scripts/capture-afe.py --dump ... --port ...` | No |
 | First-flash smoke test (needs you at a terminal) | `! ./scripts/hil-smoke.sh` | **YES** |
@@ -308,20 +308,16 @@ history: `docs/releases/`; the current RC and its bench card:
 Open, roughly in priority order (`docs/backlog.md` has the rest, and the
 GitHub issues labelled `help wanted`):
 
-1. **AC on the 5 V range reads low as the frequency rises** (forum #368:
-   about -10% at 4 kHz where stock is flat). Cause: stock writes a
-   per-meter trim from the factory record into the HY3131's AC bandwidth
-   capacitor array (R30 `ACC`); ours used the emulator's blank value. The
-   app now writes the trim (#11); confirm with `scripts/ac-sweep.py`,
-   then drop the 500 Hz warning (`APP_AC_BAND_5V_HZ`).
-2. **Power:** charging with the Link fitted (B63), and the 0.5-1 mA
+1. **Power:** charging with the Link fitted (B63), and the 0.5-1 mA
    off-state drain (B46, B49; plan `docs/power-controller.md`).
-3. Known gaps, documented: frequency untested at 10 Hz, 100 kHz, 1 MHz;
+2. Known gaps, documented: frequency untested at 10 Hz, 100 kHz, 1 MHz;
+   the 50 V AC range rolls off on its own (-1.0% at 3 kHz, -12.6% at
+   10 kHz; a generator agrees; the 5 V range is flat since #11);
    ohms has a spot check only; a voltage above ~2.15 V on the V jack leaks
    into current readings (B59; power mode corrects it).
-4. Every update erases 0x08002800-0x0803CFFF, so it wipes OpenOWON's log
+3. Every update erases 0x08002800-0x0803CFFF, so it wipes OpenOWON's log
    and settings (B8, documented in `features.md`).
-5. Image space: 18 packs, 184,320 bytes; check `pio run -e xdm1241-ui`'s
+4. Image space: 18 packs, 184,320 bytes; check `pio run -e xdm1241-ui`'s
    size before adding features (issue #6 measured ways to free more).
 
 Undocumented SCPI service commands exist: `DOWNLOAD`, `JPG`, `BMP`, `TXT`,

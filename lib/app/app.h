@@ -40,11 +40,10 @@
 #define APP_UCAL_N            16     /* readings averaged for a user-calibration step (B31) */
 typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } ucal_job_state_t;
 /* AC above the usable band (B20): under 1% error to ~4 kHz, -3 dB at
- * 8.4 kHz on stock (#288). Flagged when dual display knows the frequency. */
+ * 8.4 kHz on stock (#288). Flagged when dual display knows the frequency.
+ * The 5 V range had its own 500 Hz limit until #11 (the factory's ACC
+ * trim): now flat within 0.5% to 8 kHz on the meter (2026-12-16). */
 #define APP_AC_BAND_HZ      4000.0
-/* Our 5 V AC range rolls off sooner: -3.4% at 1 kHz on the meter
- * (2026-11-13, docs/afe-table.md). */
-#define APP_AC_BAND_5V_HZ    500.0
 /* 10 A input duty (B19): the spec allows above 7 A for 30 s, then 30 s off. */
 #define APP_HIGH_A           7.0
 #define APP_HIGH_A_ON_MS     30000u

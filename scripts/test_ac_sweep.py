@@ -3,7 +3,10 @@
 import csv
 import importlib.util
 import math
+import socket
+import struct
 import tempfile
+import threading
 import unittest
 import wave
 from pathlib import Path
@@ -16,11 +19,12 @@ spec.loader.exec_module(acs)
 
 class FakeBench:
     """A tone player and a meter in one: the 5 V range reads response(f) of
-    the tone's level, the 50 V range the level itself. Commands go through
-    the real allow-list."""
+    the tone's level, the 50 V range response50(f) of it. Commands go
+    through the real allow-list."""
 
-    def __init__(self, level=1.0, response=lambda f: 1.0, idn="OWON,XDM1241,12345678,OpenOWON-0.2.4"):
-        self.level, self.response, self.idn = level, response, idn
+    def __init__(self, level=1.0, response=lambda f: 1.0, idn="OWON,XDM1241,12345678,OpenOWON-0.2.4",
+                 response50=lambda f: 1.0):
+        self.level, self.response, self.idn, self.response50 = level, response, idn, response50
         self.freq, self.rng, self.sent, self.events = None, None, [], []
 
     # player
@@ -47,7 +51,7 @@ class FakeBench:
             return self.idn
         if self.freq is None:
             return "0.0001"
-        v = self.level * (self.response(self.freq) if self.rng == "5" else 1.0)
+        v = self.level * (self.response(self.freq) if self.rng == "5" else self.response50(self.freq))
         return "9.9E+37" if self.rng == "5" and v > 5.5 else f"{v:.5f}"
 
 
@@ -82,6 +86,29 @@ class Sweep(unittest.TestCase):
         rows, _ = self.run_sweep(FakeBench(level=1.37, response=lambda f: 0.99 if f > 500 else 1.0))
         rows, _ = acs.summarize(rows, 1.0, 4000)
         self.assertAlmostEqual(rows[1]["dev_pct"], -1.0, places=6)
+
+    def test_the_50v_ranges_own_roll_off_does_not_move_the_verdict(self):
+        # On the meter (2026-12-16) the 50 V range reads -1.8% at 4 kHz while
+        # the trimmed 5 V range is flat: judged on 5 V's own readings, PASS.
+        r50 = {100: 1.0, 1000: 0.9984, 4000: 0.9818}
+        rows, _ = self.run_sweep(FakeBench(response50=r50.get))
+        rows, ok = acs.summarize(rows, 1.0, 4000)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(rows[2]["dev_pct"], 0.0, places=6)
+        self.assertAlmostEqual(rows[2]["dev50_pct"], -1.82, places=6)
+
+    def test_a_timeout_drops_that_reading(self):
+        bench = FakeBench()
+        vals = iter(["1.0", TimeoutError("no answer"), "1.2", "1.1"])
+
+        def query(cmd):
+            v = next(vals)
+            if isinstance(v, Exception):
+                raise v
+            return v
+        bench.query = query
+        bench.send = lambda cmd: None
+        self.assertAlmostEqual(acs.read_range(bench, "5", 4, settle=0, gap=0), 1.1)
 
     def test_refuses_a_meter_not_running_openowon(self):
         bench = FakeBench(idn="OWON,XDM1241,12345678,V4.9.1,3")
@@ -129,8 +156,8 @@ class Sweep(unittest.TestCase):
 
 class Files(unittest.TestCase):
     def test_csv_round_trip_and_compare(self):
-        rows, _ = acs.summarize([{"freq_hz": 100.0, "v50": 1.0, "v5": 1.0, "ratio": 1.0},
-                                 {"freq_hz": 4000.0, "v50": 1.0, "v5": 0.9, "ratio": 0.9}], 1.0, 4000)
+        rows, _ = acs.summarize([{"freq_hz": 100.0, "v50": 1.0, "v5": 1.0},
+                                 {"freq_hz": 4000.0, "v50": 0.98, "v5": 0.9}], 1.0, 4000)
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "a.csv"
             acs.write_csv(p, rows)
@@ -138,12 +165,77 @@ class Files(unittest.TestCase):
         self.assertAlmostEqual(before[4000.0], -10.0, places=6)
         self.assertIn("-10.00%", acs.table(rows, before))
 
+    def test_compare_reads_an_older_csv_by_its_5v_column(self):
+        # The first ac-sweep.py wrote dev_pct as the 5 V / 50 V ratio
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "old.csv"
+            p.write_text("freq_hz,v50,v5,ratio,dev_pct,verdict\n"
+                         "100.0,0.9079,0.9065,0.9985,0.0,PASS\n"
+                         "4000.0,0.8913,0.7757,0.8703,-12.84,CHECK\n")
+            before = acs.load_compare(p)
+        self.assertAlmostEqual(before[4000.0], (0.7757 / 0.9065 - 1) * 100, places=6)
+
+    def test_main_judges_a_saved_run_without_a_meter(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d) / "after.csv"
+            run.write_text("freq_hz,v50,v5\n100,0.9078,0.9068\n4000,0.8914,0.9092\n")
+            self.assertEqual(acs.main(["--from", str(run), "--out", str(Path(d) / "o.csv")]), 0)
+            run.write_text("freq_hz,v50,v5\n100,0.9079,0.9065\n4000,0.8913,0.7757\n")
+            self.assertEqual(acs.main(["--from", str(run), "--out", str(Path(d) / "o.csv")]), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib not installed")
+    def test_plot_writes_a_png_with_no_metadata(self):
+        rows, _ = acs.summarize([{"freq_hz": 100.0, "v50": 1.0, "v5": 1.0},
+                                 {"freq_hz": 4000.0, "v50": 0.98, "v5": 0.99}], 1.0, 4000)
+        with tempfile.TemporaryDirectory() as d:
+            png = Path(d) / "a.png"
+            acs.plot(png, rows, "after", {100.0: 0.0, 4000.0: -14.4}, "before")
+            data = png.read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        chunks, i = set(), 8
+        while i < len(data):
+            n, = struct.unpack(">I", data[i:i + 4])
+            chunks.add(data[i + 4:i + 8])
+            i += 12 + n
+        self.assertFalse(chunks & {b"tEXt", b"iTXt", b"zTXt", b"eXIf"}, chunks)
+
     def test_tone_file(self):
         p = acs.Afplay(level=0.5, seconds=0.1)
         path = p.wav(1000)
         with wave.open(path) as w:
             self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, 48000))
             self.assertEqual(w.getnframes(), 4800)
+
+
+class Reconnect(unittest.TestCase):
+    def test_the_meter_reconnects_after_a_timeout(self):
+        """The Link's SCPI port stalled once mid-sweep (2026-12-16): the
+        query times out, and the next one goes on a fresh connection."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(2)
+        conns = []
+
+        def serve():
+            first, _ = srv.accept()                    # reads, never answers
+            conns.append(first)
+            first.recv(64)
+            second, _ = srv.accept()
+            conns.append(second)
+            f = second.makefile("rwb")
+            f.readline()
+            f.write(b"1.2345\n")
+            f.flush()
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        m = acs.Meter(f"127.0.0.1:{srv.getsockname()[1]}", timeout=0.3)
+        with self.assertRaises(TimeoutError):
+            m.query("MEAS?")
+        self.assertEqual(m.query("MEAS?"), "1.2345")
+        t.join(2)
+        for c in conns:
+            c.close()
+        srv.close()
 
 
 if __name__ == "__main__":

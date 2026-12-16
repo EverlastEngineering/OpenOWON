@@ -499,14 +499,21 @@ transformer within 0.2% of the scope. Still to run:
   band (#288: −3 dB at 8.4 kHz on stock).
 - 1.000 Vrms checked on a reference meter at 50 Hz and 1 kHz.
   **Pass:** within ±(1% + 5 counts).
-- **The 5 V range:** −3.4% at 1 kHz, −11.5% at 3 kHz against the
-  50 V range, with R30's ACC bits at 0x7F from the emulated row. The app
-  warns above 500 Hz on that range. Cause (issue #11): stock writes a
-  per-meter trim from the factory record into ACC (`afe-table.md`); the
-  app now does too. **Check:** `scripts/ac-sweep.py <link-host>` plays
-  tones from the computer's audio out and reads 5 V against 50 V from
-  100 Hz to 15 kHz. **Pass:** within 1% of 100 Hz up to 4 kHz (stock
-  −0.85% at 4 kHz, forum #368). Then the 500 Hz warning can go.
+- **The 5 V range: pass (2026-12-16, issue #11).** With R30's ACC bits
+  at 0x7F from the emulated row it read −3.2% at 1 kHz and −14.4% at
+  4 kHz. Stock writes a per-meter trim from the factory record into ACC
+  (`afe-table.md`); with the app doing the same it reads −0.05% at 1 kHz,
+  +0.26% at 4 kHz, within 0.5% to 8 kHz and −1.6% at 10 kHz (stock:
+  −0.85% at 4 kHz, forum #368). `scripts/ac-sweep.py <link-host>` plays
+  tones from the computer's audio out, 100 Hz to 15 kHz; **pass:** the
+  5 V range within 1% of its 100 Hz reading up to 4 kHz. Results:
+  `results/ac-sweep-20261216-rc2.csv`, `-rc3.csv`, `-5v.png`. The 500 Hz
+  warning is gone; the 4 kHz one stays.
+- **The 50 V range rolls off on its own:** −1.0% at 3 kHz, −1.8% at
+  4 kHz, −12.6% at 10 kHz from the audio out, −1.3% at 3 kHz and −12.8%
+  at 10 kHz from the DSO-TC3 generator (2026-11-13): the same from two
+  sources, so it is the meter's, and the trim does not change it. It is
+  not a flat reference for the other ranges.
 
 **T-FREQ.** Done: 60 Hz–10 kHz to ~0.01%. Still to run: 10 Hz, 100 kHz,
 1 MHz (square, 3 Vpp), and duty 25/50/75% at 1 kHz (computed from CTC,
@@ -636,11 +643,11 @@ if you have better references, user calibration (`CAL:USER`,
 ### AC volts, current and frequency (from features.md)
 
 Above about 4 kHz the AC front end starts to read low (on this meter
-about −1% at 3 kHz and −12% at 10 kHz). The **5 V range** falls off much
-sooner: about −3% at 1 kHz and −12% at 3 kHz (not understood yet). When
-dual display knows the frequency is above the range's limit, the line
-under the reading adds **> 4 kHz: AC reads low** (or **> 500 Hz** on the
-5 V range).
+about −1% at 3 kHz and −12% at 10 kHz). The **5 V range** fell off much
+sooner until #11 (−3% at 1 kHz, −12% at 3 kHz): it now takes the
+factory's AC bandwidth trim, as stock, and is within 0.5% to 8 kHz. When
+dual display knows the frequency is above 4 kHz, the line under the
+reading adds **> 4 kHz: AC reads low**.
 
 AC volts (all five ranges, 500 mV to 750 V) and frequency now come from
 the real front end. Checked at 60 Hz with a transformer and resistor

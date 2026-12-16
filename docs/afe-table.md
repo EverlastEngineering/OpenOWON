@@ -335,11 +335,13 @@ its own scope as the reference (3.24 Vpp at 10 kHz; ~1.02 kHz at the
   record on the 5 V and 50 V ranges (+0x568, +0x56A: `calibration.md`),
   trimmed per meter; the emulator's record was blank, so both emulated
   rows carry R30 = 0xFF (ACC 127, the maximum). The app now writes this
-  meter's trims (`meas_acv_r30`); to be checked with `scripts/ac-sweep.py`.
+  meter's trims (`meas_acv_r30`). **Checked on the meter (2026-12-16):**
+  the 5 V range went from −14.4% to +0.26% at 4 kHz, within 0.5% to
+  8 kHz (`scripts/ac-sweep.py`, `results/ac-sweep-20261216-*`); the 50 V
+  range is unchanged (its factory trim sits near the blank 127).
 - `R34` bit 0 sometimes reads 1 after writing 0 (datasheet: not a
   settable bit); read-back checks mask it.
-- **Not yet checked:** frequency's other ranges, the 5 V range's
-  roll-off. AC current: the emulated rows with R26 0x80 hold on all six
+- **Not yet checked:** frequency's other ranges. AC current: the emulated rows with R26 0x80 hold on all six
   ranges (`test-plan.md`, 2026-11-16 and 2026-11-17; B59).
 
 ## On the meter (2026-11-11): temperature (type K), in progress

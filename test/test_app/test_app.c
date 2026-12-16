@@ -1511,7 +1511,8 @@ static void test_cold_junction_offset(void)
 }
 
 /* B20: with the frequency known (dual display), AC above ~4 kHz is flagged:
- * the analog front end reads low there; on our 5 V range above 500 Hz. */
+ * the analog front end reads low there. Since #11 (the factory's ACC trim)
+ * the 5 V range is flat to 8 kHz, so it takes the same 4 kHz limit. */
 static void test_ac_band_flag(void)
 {
     app_key(&app, KEY_V);                                     /* AC volts */
@@ -1531,9 +1532,12 @@ static void test_ac_band_flag(void)
     sim_board_run(&app, 6000);
     TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_ACV]);
     TEST_ASSERT_NULL_MESSAGE(strstr(app.view.sub, "reads low"), app.view.sub);
-    w->freq = 1000.0;
+    w->freq = 3000.0;
     sim_board_run(&app, 4000);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "> 500 Hz: AC reads low"), app.view.sub);
+    TEST_ASSERT_NULL_MESSAGE(strstr(app.view.sub, "reads low"), app.view.sub);
+    w->freq = 6000.0;
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "> 4 kHz: AC reads low"), app.view.sub);
 }
 
 /* B28: PT1000 is the third sensor (TEMP cycles K -> PT100 -> PT1000),
