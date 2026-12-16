@@ -92,6 +92,7 @@ void meas_cal_defaults(meas_cal_t *cal)
             cal->zero[f][s] = 0;
         }
     cal->cj_g = CJ_G_RAW_DEFAULT;
+    cal->acc[0] = cal->acc[1] = MEAS_ACC_DEFAULT;
 }
 
 int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
@@ -104,7 +105,14 @@ int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
             cal->zero[f][s] = le32(rec + MEAS_CAL_ZERO_OFF + o);
         }
     cal->cj_g = le32(rec + MEAS_CAL_CJG_OFF);
+    for (int r = 1; r <= 2; r++) cal->acc[r - 1] = rec[MEAS_CAL_ACC_OFF + r * 2] & 0x7Fu;
     return 0;
+}
+
+uint8_t meas_acv_r30(const meas_cal_t *cal, int range, uint8_t r30)
+{
+    if (range != 1 && range != 2) return r30;
+    return (uint8_t)((r30 & 0x80u) | (cal->acc[range - 1] & 0x7Fu));
 }
 
 /* A 20-byte text field. full: all 20 bytes may be text (no NUL). */

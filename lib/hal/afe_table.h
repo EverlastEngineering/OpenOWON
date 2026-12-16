@@ -121,8 +121,11 @@ static const afe_row_t AFE_CAP_SLOPE = { {
  * -12% instead of -55%), same scale at 1 kHz. On the meter (2026-11-13,
  * docs/afe-table.md): at 60 Hz every range agrees with its neighbour
  * within 0.25%, and 50/500/750 V with a transformer within 0.2%, factory
- * arithmetic. The 5 V range rolls off above ~100 Hz (-3.4% at 1 kHz,
- * -11.5% at 3 kHz): app.c warns when dual display sees it. */
+ * arithmetic. R30 bits 6:0 (ACC, the AC bandwidth capacitor array) of
+ * ranges 1 and 2 read 0x7F here only because the emulator's factory record
+ * was blank: hal.c replaces them with this meter's factory trims
+ * (meas_acv_r30, issue #11), as stock does. With 0x7F the 5 V range rolled
+ * off above ~100 Hz (-3.4% at 1 kHz, -11.5% at 3 kHz, 2026-11-13). */
 static const afe_row_t AFE_ACV[5] = {
     { { 0xc0, 0x00, 0x1b, 0x16, 0x45, 0x00, 0x80, 0x15, 0x31, 0xf8, 0x00, 0x00,
         0x00, 0x00, 0x08, 0x91, 0x80, 0xc7, 0x3c, 0xa0, 0x00, 0x00, 0x00, 0x00 }, true, false },

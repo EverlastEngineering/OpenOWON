@@ -179,10 +179,12 @@ on a supply rail beside its DC level.
 
 DC current with DC volts (and so watts) is the **POWER** view below.
 
-**AC frequency range:** AC readings start to read low above about 4 kHz
-(above about 500 Hz on the 5 V range). When dual display knows the
-frequency is above that, the line under the reading warns **> 4 kHz: AC
-reads low** (or **> 500 Hz**).
+**AC frequency range:** AC readings start to read low above about 4 kHz.
+When dual display knows the frequency is above that, the line under the
+reading warns **> 4 kHz: AC reads low**. The 5 V range uses the meter's
+own factory AC bandwidth trim, as stock does: within 0.3% of its 100 Hz
+reading up to 4 kHz on the owner's meter (0.2.4-rc2 and earlier: −3% at
+1 kHz, −14% at 4 kHz, and a 500 Hz warning).
 
 **AC with DC on the input** (a battery, a supply rail): AC volts and
 current block DC with a capacitor, which takes about a second to recharge

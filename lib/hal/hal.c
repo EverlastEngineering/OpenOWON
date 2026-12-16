@@ -332,6 +332,8 @@ static bool hybrid_fn_avail(meas_fn_t fn)
     return true;
 }
 
+static meas_cal_t cal;                         /* below: hal_load_calibration */
+
 static void hybrid_configure(meas_fn_t fn, int range, afe_aux_t aux)
 {
     _Static_assert(MEAS_DCV == 0 && MEAS_ACV == 1 && MEAS_DCI == 2 && MEAS_OHM2 == 4 && MEAS_CONT == 6 && MEAS_DIODE == 7 &&
@@ -350,6 +352,7 @@ static void hybrid_configure(meas_fn_t fn, int range, afe_aux_t aux)
             r[0x2F - 0x20] = AFE_CAP_CHARGE_R2F(r[0x2F - 0x20]);
             r[0x31 - 0x20] = AFE_CAP_CHARGE_R31(r[0x31 - 0x20]);
         }
+        if (fn == MEAS_ACV) r[0x30 - 0x20] = meas_acv_r30(&cal, range, r[0x30 - 0x20]);   /* #11: factory ACC */
         if (aux == AFE_AUX_CJ1) r[0x33 - 0x20] = AFE_TC_R33_CJ1;
         if (aux == AFE_AUX_CJ2) r[0x33 - 0x20] = AFE_TC_R33_CJ2;
         hy3131_write8(HY_R20, 0x68);                  /* stock's order */

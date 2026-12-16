@@ -1671,11 +1671,9 @@ void app_build_view(app_t *a)
             snprintf(v->sub, sizeof v->sub, "%s %s   %s   %s", fv, fu, rl,
                      a->dual_fn == MEAS_FREQ ? "FREQ" : readout_fn_name(a->dual_fn));
         }
-        bool v5 = a->fn == MEAS_ACV && a->range[MEAS_ACV] == 1;
-        if (a->dual_fn == MEAS_FREQ && a->sec_have &&
-            a->sec_value > (v5 ? APP_AC_BAND_5V_HZ : APP_AC_BAND_HZ)) {   /* B20 */
+        if (a->dual_fn == MEAS_FREQ && a->sec_have && a->sec_value > APP_AC_BAND_HZ) {   /* B20 */
             size_t n = strlen(v->sub);
-            snprintf(v->sub + n, sizeof v->sub - n, v5 ? "   > 500 Hz: AC reads low" : "   > 4 kHz: AC reads low");
+            snprintf(v->sub + n, sizeof v->sub - n, "   > 4 kHz: AC reads low");
         }
     } else if (a->math == MATH_STATS && a->st_n) {
         fmt_si(b1, sizeof b1, a->st_min);
