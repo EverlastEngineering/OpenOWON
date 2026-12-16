@@ -101,6 +101,17 @@ OWON's firmware back.
 The [install guide](docs/install.md) has the details, troubleshooting, and
 the command-line installer.
 
+### Testing a release candidate
+
+Release candidates come out as
+[pre-releases](https://github.com/halucinatedhex/OpenOWON/releases) for
+anyone who'd like to try the next version early. The app and the Link
+never offer them: download the RC's `.bin` and choose it in the installer
+app, or on the Link page under ⚙ → Firmware. Going back is the same with
+the current release's `.bin`. What to check is in the
+[RC's bench card](docs/releases/next-rc-test.md); tell us how it went in
+an issue or on the forum.
+
 ## Documentation
 
 - [Install guide](docs/install.md)
@@ -131,6 +142,14 @@ pio run -e xdm1241-ui   # the firmware: .pio/build/xdm1241-ui/firmware.bin
 Needs [PlatformIO](https://platformio.org) and Python 3. Start with the
 [developer guide](docs/developer-guide.md); planned work is in the
 [backlog](docs/backlog.md).
+
+## Contributing
+
+Pull requests, bug reports, install reports and RC testing are all
+welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled
+[`help wanted`](https://github.com/halucinatedhex/OpenOWON/labels/help%20wanted)
+need test gear or a second meter; [`good first issue`](https://github.com/halucinatedhex/OpenOWON/labels/good%20first%20issue)
+ones are small.
 
 ## Credits
 

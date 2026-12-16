@@ -1,0 +1,40 @@
+name: Bug report
+description: Something OpenOWON does wrong on a meter, the Link, or the installer
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please **don't post your meter's serial number** (the third field of `*IDN?`) or chip dumps.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Meter
+      options: [XDM1241, XDM1041, Other / not sure]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenOWON version
+      description: Utility shows it; or the last field of `*IDN?`. For the Link, its version under ⚙.
+      placeholder: OpenOWON-0.2.4-rc2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw. Function, range, SPEED and the input (source, level, frequency) help.
+    validations:
+      required: true
+  - type: textarea
+    id: stock
+    attributes:
+      label: Does stock do the same?
+      description: If you've compared with stock firmware, what it showed.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Photos, captures, logs
+      description: Drag files here. Strip location data from photos.

@@ -1,0 +1,33 @@
+# Every pull request and every push to main: `make check`, everything that
+# runs without hardware (host tests, the simulator's scenarios, the six
+# target images, the script tests, the on-meter layers built for the
+# Cortex-M4 with -Werror). The page's JavaScript tests need macOS's
+# osascript and are skipped here.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-check-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - name: Tools
+        run: python -m pip install platformio pillow numpy pyserial capstone unicorn
+      - name: Setup (checks the stock image, generates the fonts)
+        run: make setup
+      - name: make check
+        run: make check

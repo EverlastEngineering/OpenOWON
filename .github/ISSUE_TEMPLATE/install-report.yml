@@ -1,0 +1,54 @@
+name: Install report
+description: OpenOWON installed on your meter (or it didn't): fills the compatibility table
+labels: [compatibility]
+title: "Install report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Working or not, every report helps. Please **don't post your meter's serial number** (the third field of `*IDN?`).
+  - type: dropdown
+    id: model
+    attributes:
+      label: Meter
+      options: [XDM1241, XDM1041, Other]
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Digital board
+      description: Printed on the board, if you opened the case (e.g. XDM1041_dig_v1.7). Optional.
+  - type: input
+    id: stock
+    attributes:
+      label: Stock version before
+      description: From the stock Utility screen (e.g. V4.2.0).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenOWON version installed
+      placeholder: 0.2.3
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How
+      options: [Installer app, Link page, Command line]
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works, Works with problems, Didn't install]
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything odd, and which functions you tried.
