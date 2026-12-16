@@ -1,12 +1,25 @@
 # Next release (0.2.4): meter test plan and results
 
-The owner's bench card for the RCs after 0.2.3. Each change came from a
-forum report, was made as one PR on OpenOWON-dev, and was checked by host
-tests and the simulator, then on the meter here. 0.2.3's card and results:
+The bench card for the RCs after 0.2.3. Each change came from a forum
+report or a contributor's PR, and was checked by host tests and the
+simulator, then on a meter. From RC2 the RCs are public pre-releases
+on GitHub, for anyone who wants to test. 0.2.3's card and results:
 `0.2.3-rc-test.md`.
 
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
+
+## RC2: 0.2.4-rc2 (built 2026-12-15, public pre-release)
+
+RC1 plus #9: bobbillybrown's #7 (link-time optimisation for the UI image)
+and #8 (when only digits of the reading change, just their cells are sent),
+merged onto RC1's reading strips. `make check` passes (482 tests).
+
+- Meter: `OpenOWON-0.2.4-rc2-xdm1241.bin` 180,752 B (3,568 B free),
+  SHA-256 `bfdc3081…3ee82c13`; `*IDN?` reports `OpenOWON-0.2.4-rc2`.
+- Link: no change since 0.2.3 (the release's Link images carry the RC's
+  version string only).
+- Not yet run on the owner's meter: R3 and R4 below.
 
 ## RC1: 0.2.4-rc1 (built 2026-12-15)
 
@@ -33,8 +46,10 @@ RC image), *pass* / *fail* (with the date and a note).
 
 | # | Change | PR | Issue | Source | Status |
 | --- | --- | --- | --- | --- | --- |
-| R1 | SPEED in AC volts and AC current: each reading the mean of a window (HIGH as before; MID 500 ms, LOW 750 ms, VLO 1 s, ULO 2 s) | [#79](https://github.com/halucinatedhex/OpenOWON-dev/pull/79) | #77 | EEVblog #365 | pass (RC1, 2026-12-15) |
-| R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | [#80](https://github.com/halucinatedhex/OpenOWON-dev/pull/80) | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
+| R1 | SPEED in AC volts and AC current: each reading the mean of a window (HIGH as before; MID 500 ms, LOW 750 ms, VLO 1 s, ULO 2 s) | dev #79 | #77 | EEVblog #365 | pass (RC1, 2026-12-15) |
+| R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
+| R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
+| R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
 
 ## Merge notes
 
@@ -44,6 +59,21 @@ RC image), *pass* / *fail* (with the date and a note).
   between the strips (a scan is ~20 us).
 
 ## Tests (in order of play; ~20 min)
+
+### R3 and R4: digit cells and the whole image (~10 min, RC2)
+
+1. DC V, DIGITS FIXED (the default), a changing source, SPEED HIGH then
+   LOW: the digits change whole. The console heartbeat shows `cells=`
+   about 10 a second and `bands=` near 0 while only digits change.
+2. Utility → DIGITS STOCK: a change between 1 and 4 still looks whole
+   (it goes as strips).
+3. Continuity: tap and scratch the leads; the beeper follows every touch.
+4. Tap F1-F5 quickly while the reading changes: no missed keys.
+5. Over SCPI, with the menu closed, change DIGITS: the display follows.
+6. Every function once (LTO changes the code of the whole image): DC V,
+   AC V, ohms, continuity, diode, capacitance, frequency, DC and AC
+   current, temperature. Record a few readings and save one; power-cycle:
+   settings, the recording and the saved reading are kept.
 
 ### R2: the main reading draws whole (~5 min, a changing DC source)
 
@@ -88,3 +118,4 @@ Generator into V/COM, AC volts, autorange:
 | 2026-12-15 | Setup 3 | pass | DC V smoke on RC1 (owner: "all good"). |
 | 2026-12-15 | R2 | pass | The main reading changes whole at HIGH, MID and LOW; continuity and keys as before. |
 | 2026-12-15 | R1 | pass | SPEED changes AC's pace and calm as listed. Every row passes on RC1. |
+| 2026-12-15 | RC2 built | done | Owner's go ("merge #9 and publish rc2 as pre-release"). Public `main` after #9, version strings only. Published as the pre-release `v0.2.4-rc2` before a run on the owner's meter. |
