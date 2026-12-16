@@ -71,9 +71,21 @@ int meas_unit_exp(meas_fn_t fn, int range)
     return valid(fn, range) ? unit_exp[fn][range] : 0;
 }
 
+/* 10^e for a whole e, from a table, so the image needs no pow(). The same
+ * numbers: 10^0..10^18 are exact in a double, and 1/10^n is the correctly
+ * rounded 10^-n. Beyond +-18 (no reading goes there) it clamps. */
+double meas_pow10(int e)
+{
+    static const double p[19] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9,
+                                  1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18 };
+    int n = e < 0 ? -e : e;
+    if (n > 18) n = 18;
+    return e < 0 ? 1.0 / p[n] : p[n];
+}
+
 double meas_to_si(meas_fn_t fn, int range, double v)
 {
-    return v * pow(10.0, meas_unit_exp(fn, range));
+    return v * meas_pow10(meas_unit_exp(fn, range));
 }
 
 /* ---- calibration ---------------------------------------------------------- */

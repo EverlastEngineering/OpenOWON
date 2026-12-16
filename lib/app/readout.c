@@ -114,7 +114,7 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
         n = snprintf(out, cap, "%.1f", si);
     else if (fn == MEAS_FREQ) {
         /* range is the unit code (meas_freq_code); si is Hz or s */
-        double v = si / pow(10.0, meas_unit_exp(fn, range));
+        double v = si / meas_pow10(meas_unit_exp(fn, range));
         int dec = 5 - int_digits((int)fabs(v));
         n = snprintf(out, cap, "%.*f", dec < 0 ? 0 : dec, v);
     }
@@ -127,8 +127,8 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
         int dec = 5 - int_digits(fs);
         if (dec < 0) dec = 0;
         dec += extra;
-        double v = si / pow(10.0, meas_unit_exp(fn, range));
-        if (fabs(v) < 0.5 * pow(10.0, -dec)) v = 0.0;   /* no "-0.000" */
+        double v = si / meas_pow10(meas_unit_exp(fn, range));
+        if (fabs(v) < 0.5 * meas_pow10(-dec)) v = 0.0;   /* no "-0.000" */
         n = snprintf(out, cap, "%.*f", dec, v);
     }
     return n < 0 ? 0u : (size_t)n;

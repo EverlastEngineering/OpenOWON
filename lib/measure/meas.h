@@ -130,6 +130,9 @@ int     meas_fullscale(meas_fn_t fn, int range);
 /* Decimal exponent of the range's unit (stock .data 0x20001614). */
 int     meas_unit_exp(meas_fn_t fn, int range);
 
+/* 10^e, e whole, |e| <= 18 (a table: no pow() in the image). */
+double  meas_pow10(int e);
+
 /* Convert a value in the range's own unit to SI. */
 double  meas_to_si(meas_fn_t fn, int range, double v);
 
