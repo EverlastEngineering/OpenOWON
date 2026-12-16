@@ -347,12 +347,19 @@ the menu without effort? Rank them. **Outcome:** the chosen variant becomes
 the default.
 
 **T-UI-SPEED (B56).** On `xdm1241-ui` the console prints one line a second:
-`steps= step_max= ... frames= skipped=`.
+`steps= step_max= ... bands= cells= frames= skipped=`.
 1. Steady DC input, no keys for 10 s. **Pass:** `frames=` 0 or 1 a second,
    `skipped=` about 5; `step_max` under 20 ms.
 2. A changing input (a slowly turned pot). **Pass:** frames ≈ 5 a second,
    step_max within 10% of the old 84 ms or better.
 3. Press keys rapidly: every press clicks and acts (no lost keys).
+4. Digits (forum #334), DIGITS FIXED: a slowly changing DC input, filmed
+   in slow motion (240 fps or more) close to the reading. **Pass:** no
+   digit is seen half old, half new; while only digits change the
+   heartbeat shows `cells=` counting and `bands=0`. With DIGITS STOCK the
+   flicker may remain (most digit changes there still go as bands).
+   Again with HI-RES on (DC V, 5 V range, SPEED low): the dim sixth digit
+   changes the same way, without a flash of the reading's colour.
 
 **T-UI-FEATURES.** With a DC source:
 - Bar graph (B37): menu BAR GRAPH on; 0 V, +half scale, −half scale, over

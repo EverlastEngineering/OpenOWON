@@ -1000,16 +1000,18 @@ int main(void)
             last = now;
             heartbeat++;
             if (run_app) {
-                static uint32_t sent_before, drawn_before, skipped_before, samples_before;
-                log_printf("t=%lus steps=%lu step_max=%lums sim_max=%lums bands=%lu frames=%lu skipped=%lu samples=%lu\n",
+                static uint32_t sent_before, cells_before, drawn_before, skipped_before, samples_before;
+                log_printf("t=%lus steps=%lu step_max=%lums sim_max=%lums bands=%lu cells=%lu frames=%lu skipped=%lu samples=%lu\n",
                            (unsigned long)(now / 1000u), (unsigned long)steps,
                            (unsigned long)step_max, (unsigned long)sim_max,
                            (unsigned long)(app.bands_sent - sent_before),
+                           (unsigned long)(app.cells_sent - cells_before),
                            (unsigned long)(app.frames_drawn - drawn_before),
                            (unsigned long)(app.frames_skipped - skipped_before),
                            (unsigned long)(app.samples - samples_before));
                 samples_before = app.samples;
                 sent_before = app.bands_sent;
+                cells_before = app.cells_sent;
                 drawn_before = app.frames_drawn;
                 skipped_before = app.frames_skipped;
                 steps = step_max = sim_max = 0;

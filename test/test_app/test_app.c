@@ -140,8 +140,8 @@ static void test_only_changed_bands_are_sent(void)
     TEST_ASSERT_EQUAL_UINT32(sent, app.bands_sent);
     w->dcv = 2.0;
     sim_board_run(&app, 500);
-    uint32_t delta = app.bands_sent - sent;
-    TEST_ASSERT_TRUE(delta > 0 && delta < (SCR_H / SIM_BAND_ROWS));
+    uint32_t delta = app.bands_sent - sent;   /* a digit alone goes as its cell, no band */
+    TEST_ASSERT_TRUE((delta > 0 || app.cells_sent > 0) && delta < (SCR_H / SIM_BAND_ROWS));
 }
 
 /* ---- end to end ---------------------------------------------------------------- */
@@ -498,6 +498,129 @@ static void panel_is_current(const char *what)
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(full, sim_lcd_pixels(), sizeof full, what);
 }
 
+/* Forum #334: when only digits of the reading change, just their cells
+ * go to the panel, no bands, and the panel ends up exactly as a full draw
+ * would leave it. */
+static void panel_matches_draw(const char *what)
+{
+    fb_t f;
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(full, sim_lcd_pixels(), sizeof full, what);
+}
+
+static void show(const char *reading)      /* the view as the pipeline would leave it */
+{
+    snprintf(app.view.reading, sizeof app.view.reading, "%s", reading);
+    app_render(&app);
+}
+
+static void test_digit_change_sends_only_its_cells(void)
+{
+    char m[96];
+    w->dcv = 1.2345;
+    sim_board_run(&app, 1000);
+    panel_is_current("before");
+    READS("1.2345");
+    uint32_t bands = app.bands_sent, cells = app.cells_sent;
+    w->dcv = 1.2346;                                   /* end to end: one digit */
+    panel_is_current("one digit");
+    READS("1.2346");
+    snprintf(m, sizeof m, "bands %u -> %u, cells %u -> %u", (unsigned)bands, (unsigned)app.bands_sent,
+             (unsigned)cells, (unsigned)app.cells_sent);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(bands, app.bands_sent, m);
+    TEST_ASSERT_TRUE_MESSAGE(app.cells_sent > cells, m);
+
+    /* Two digits: two cells. Then the old reading again with something else
+     * changed: a full frame, and the bands the cells went into must be sent
+     * even though their hashes match what was there before the cells. */
+    app.hash_valid = false;                            /* a full frame: these bands' hashes */
+    show("1.2346");
+    cells = app.cells_sent;
+    bands = app.bands_sent;
+    show("1.2399");
+    TEST_ASSERT_EQUAL_UINT32(cells + 2, app.cells_sent);
+    TEST_ASSERT_EQUAL_UINT32(bands, app.bands_sent);
+    panel_matches_draw("two cells");
+    app.view.bar = !app.view.bar;
+    show("1.2346");
+    TEST_ASSERT_TRUE(app.bands_sent > bands);
+    panel_matches_draw("a band a cell went into was skipped");
+
+    /* A point that moves, a sign, a longer reading: a full frame. */
+    cells = app.cells_sent;
+    show("12.346");
+    show("-2.346");
+    show("-2.3461");
+    TEST_ASSERT_EQUAL_UINT32(cells, app.cells_sent);
+    panel_matches_draw("full frames");
+
+    /* Every digit to every other, in both DIGITS modes. FIXED: always a
+     * cell. STOCK: a cell when the new digit is as wide as the old (nothing
+     * else moves), else a full frame. Either way the panel is right. */
+    for (int fixed = 1; fixed >= 0; fixed--) {
+        app.fixed_digits = fixed;
+        show("1.2340");
+        for (char a = '0'; a <= '9'; a++)
+            for (char b = '0'; b <= '9'; b++) {
+                if (a == b) continue;
+                char ra[8] = "1.2340", rb[8] = "1.2340";
+                ra[5] = a; rb[5] = b;
+                show(ra);
+                int xa, ya, wa, ha, xb, yb, wb, hb;
+                TEST_ASSERT_TRUE(screen_measure_cell(ra, 5, fixed, &xa, &ya, &wa, &ha));
+                TEST_ASSERT_TRUE(screen_measure_cell(rb, 5, fixed, &xb, &yb, &wb, &hb));
+                cells = app.cells_sent;
+                show(rb);
+                snprintf(m, sizeof m, "%s %s -> %s", fixed ? "FIXED" : "STOCK", ra, rb);
+                TEST_ASSERT_EQUAL_UINT32_MESSAGE(cells + (fixed || wa == wb), app.cells_sent, m);
+                panel_matches_draw(m);
+            }
+    }
+}
+
+/* HI-RES draws the extra digit again, dim, over the last cell: a change
+ * there (or in any digit before it) still goes as cells, and the panel
+ * ends up as a full draw, dim digit included, in both DIGITS modes. */
+static void test_hires_digit_change_sends_only_its_cells(void)
+{
+    char m[96];
+    app.hires = true;
+    w->dcv = 1.23456;
+    sim_board_run(&app, 1000);
+    panel_is_current("before");
+    READS("1.23456");
+    TEST_ASSERT_TRUE(app.view.hires);
+    uint32_t bands = app.bands_sent, cells = app.cells_sent;
+    w->dcv = 1.23457;                                  /* end to end: the dim digit */
+    panel_is_current("dim digit");
+    READS("1.23457");
+    snprintf(m, sizeof m, "bands %u -> %u, cells %u -> %u", (unsigned)bands, (unsigned)app.bands_sent,
+             (unsigned)cells, (unsigned)app.cells_sent);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(bands, app.bands_sent, m);
+    TEST_ASSERT_TRUE_MESSAGE(app.cells_sent > cells, m);
+
+    for (int fixed = 1; fixed >= 0; fixed--) {
+        app.fixed_digits = fixed;
+        for (int at = 6; at >= 5; at--)                /* the dim digit, the one before it */
+            for (char a = '0'; a <= '9'; a++)
+                for (char b = '0'; b <= '9'; b++) {
+                    if (a == b) continue;
+                    char ra[8] = "1.23456", rb[8] = "1.23456";
+                    ra[at] = a; rb[at] = b;
+                    show(ra);
+                    int xa, ya, wa, ha, xb, yb, wb, hb;
+                    TEST_ASSERT_TRUE(screen_measure_cell(ra, at, fixed, &xa, &ya, &wa, &ha));
+                    TEST_ASSERT_TRUE(screen_measure_cell(rb, at, fixed, &xb, &yb, &wb, &hb));
+                    cells = app.cells_sent;
+                    show(rb);
+                    snprintf(m, sizeof m, "HI-RES %s %s -> %s", fixed ? "FIXED" : "STOCK", ra, rb);
+                    TEST_ASSERT_EQUAL_UINT32_MESSAGE(cells + (fixed || wa == wb), app.cells_sent, m);
+                    panel_matches_draw(m);
+                }
+    }
+}
+
 static void test_panel_stays_current_through_every_screen(void)
 {
     w->dcv = 1.234;
@@ -819,6 +942,9 @@ static uint32_t cont_strip_latency(int speed)
     app_apply_prefs(&app);
     app_key(&app, KEY_OHM);
     app_key(&app, KEY_OHM);                                       /* continuity */
+    /* STOCK digits: 1 and 4 differ in width, so 11.11 <-> 44.44 goes out as
+     * strips (with FIXED it would go as digit cells, OpenOWON#8). */
+    app.fixed_digits = false;
     sim_board_set_panel_cost(2048);
     sim_board_set_tick_hook(cs_leads);
     sim_lcd_set_hooks(cs_blit, 0);
@@ -4653,6 +4779,8 @@ int main(void)
     RUN_TEST(test_bus_model_round_trips_through_driver);
     RUN_TEST(test_band_render_matches_full_render);
     RUN_TEST(test_only_changed_bands_are_sent);
+    RUN_TEST(test_digit_change_sends_only_its_cells);
+    RUN_TEST(test_hires_digit_change_sends_only_its_cells);
     RUN_TEST(test_dcv_reading);
     RUN_TEST(test_dcv_autoranges_down_and_up);
     RUN_TEST(test_dcv_manual_range_overload);

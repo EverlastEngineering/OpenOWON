@@ -76,7 +76,7 @@ Every 200 ms (`APP_DISPLAY_MS`):
    shows LOW (`app_view_t.low`, issue #71) and min/max/avg skip it; SCPI,
    recording and SAVE still get stock's 0 from `app_measurement`.
 
-Rendering only happens when something changed, at two levels:
+Rendering only happens when something changed, at three levels:
 
 - **Frame:** before composing, `app_render` fingerprints everything
   `app_draw` reads (the view text, theme, screen, menu row, and on the graph
@@ -120,9 +120,27 @@ Rendering only happens when something changed, at two levels:
   counted between strips (`sim_lcd_set_hooks`). No tearing-effect line
   is known to be wired, so the panel's own scan can still catch a strip
   half written; that tear lasts one strip, ~10 ms.
+- **Digit:** when the only change is digits of the big reading (same
+  length, the point, sign and letters where they were, nothing else on the
+  screen changed), each changed digit's cell is composed on its own, by the
+  same `app_draw` clipped to the cell, and sent in one burst (at most 11 KB),
+  with no bands or strips (OpenOWON#8, bobbillybrown; on top of the
+  strips above, which still carry every other change of the reading).
+  Between two cells the keys are scanned, and continuity, ranging and 15 ms
+  recording are polled, as between strips (`render_gap`). With DIGITS FIXED every digit change goes this way; with STOCK
+  only when the new digit is as wide as the old (in the stock font, 1/5 and
+  4/6), since otherwise the digits to its left move. The strips a cell went into
+  are marked stale, so the next full frame sends them even when their hash
+  matches what was there before. HI-RES's dim digit is part of the last
+  cell's drawing, so it goes the same way. `test_app` checks the panel
+  against a full draw after every digit-to-digit change in both modes, and
+  with HI-RES on. Checked on an XDM1241 (bobbillybrown's, on 0.2.3,
+  without the strips) with DIGITS FIXED: filmed in slow motion, the digits change whole;
+  with the reading changing the heartbeat shows about 10 `cells=` a second
+  and `bands=` near 0.
 
-The `xdm1241-ui` console heartbeat reports `frames=` composed and
-`skipped=` per second.
+The `xdm1241-ui` console heartbeat reports `bands=` and `cells=` sent,
+`frames=` composed and `skipped=` per second.
 
 ## Memory on the meter
 
