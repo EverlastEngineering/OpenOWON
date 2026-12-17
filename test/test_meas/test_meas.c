@@ -473,6 +473,19 @@ static void test_capacitance_charge_rate(void)
     TEST_ASSERT_TRUE(isnan(meas_cap_rate(&cal, 4, 0.1)));
 }
 
+/* The power-of-ten table gives exactly what pow() did (the image has no
+ * pow()): every exponent the range table uses, and the rest of +-18. */
+static void test_pow10_matches_pow(void)
+{
+    for (int e = -18; e <= 18; e++) {
+        char m[16]; snprintf(m, sizeof m, "10^%d", e);
+        TEST_ASSERT_TRUE_MESSAGE(meas_pow10(e) == pow(10.0, e), m);
+    }
+    for (int fn = 0; fn < MEAS_NFUNC; fn++)
+        for (int r = 0; r < meas_nranges((meas_fn_t)fn); r++)
+            TEST_ASSERT_TRUE(meas_to_si((meas_fn_t)fn, r, 1.0) == pow(10.0, meas_unit_exp((meas_fn_t)fn, r)));
+}
+
 int main(void)
 {
     load_image();
@@ -500,6 +513,7 @@ int main(void)
     RUN_TEST(test_below_floor);
     RUN_TEST(test_filter);
     RUN_TEST(test_dbm);
+    RUN_TEST(test_pow10_matches_pow);
     free(img);
     return UNITY_END();
 }

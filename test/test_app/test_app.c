@@ -68,6 +68,47 @@ static void test_value_resolution(void)
     for (const char *c = b; *c; c++) TEST_ASSERT_NOT_NULL(strchr(ok, *c));
 }
 
+/* readout_value_ex's numeric branches as they were, with pow(): the
+ * power-of-ten table must format every reading identically. */
+static void value_ref(char *out, size_t cap, meas_fn_t fn, int range, double si, int extra)
+{
+    if (fn == MEAS_FREQ) {
+        double v = si / pow(10.0, meas_unit_exp(fn, range));
+        int dec = 5, a = (int)fabs(v);
+        while (a >= 10) { a /= 10; dec--; }
+        snprintf(out, cap, "%.*f", dec - 1 < 0 ? 0 : dec - 1, v);
+        return;
+    }
+    int dec = 5, fs = meas_fullscale(fn, range);
+    while (fs >= 10) { fs /= 10; dec--; }
+    dec -= 1;
+    if (dec < 0) dec = 0;
+    dec += extra;
+    double v = si / pow(10.0, meas_unit_exp(fn, range));
+    if (fabs(v) < 0.5 * pow(10.0, -dec)) v = 0.0;
+    snprintf(out, cap, "%.*f", dec, v);
+}
+
+static void test_value_matches_pow(void)
+{
+    static const meas_fn_t fns[] = { MEAS_DCV, MEAS_ACV, MEAS_DCI, MEAS_ACI, MEAS_OHM2, MEAS_OHM4,
+                                     MEAS_CAP, MEAS_FREQ };
+    char got[48], want[48], m[96];
+    for (unsigned k = 0; k < sizeof fns / sizeof fns[0]; k++)
+        for (int r = 0; r < meas_nranges(fns[k]); r++)
+            for (int extra = 0; extra <= 2; extra++)
+                for (int i = 0; i <= 22 * 100; i++)
+                    for (int sign = -1; sign <= 1; sign += 2) {
+                        double si = sign * pow(10.0, -13.0 + i / 100.0);   /* 0.1 pA .. 1 GHz */
+                        readout_value_ex(got, sizeof got, fns[k], r, si, false, extra);
+                        value_ref(want, sizeof want, fns[k], r, si, extra);
+                        if (strcmp(got, want)) {
+                            snprintf(m, sizeof m, "fn %d range %d extra %d: %.17g", fns[k], r, extra, si);
+                            TEST_ASSERT_EQUAL_STRING_MESSAGE(want, got, m);
+                        }
+                    }
+}
+
 static void test_units_and_labels(void)
 {
     char b[24];
@@ -4933,6 +4974,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_overload_limits_from_manual);
     RUN_TEST(test_value_resolution);
+    RUN_TEST(test_value_matches_pow);
     RUN_TEST(test_units_and_labels);
     RUN_TEST(test_autorange_rules);
     RUN_TEST(test_bus_model_round_trips_through_driver);
