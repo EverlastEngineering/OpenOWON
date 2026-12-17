@@ -26,7 +26,10 @@ RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
 - R6 passed on the owner's meter (2026-12-17): reinstalled with
   `serial-update.py --reset` over the Link's USB, 17 packs plus the tail,
   27 s; back as `OpenOWON-0.2.4-rc4`, DC volts as before.
-- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R7-R10.
+- R10 passed (2026-12-17): every function once on RC4, units and
+  decimal points as before (owner). This also covers R4 step 6's
+  "every function once".
+- Still to run on the owner's meter: R3, R4 (rest), R5 steps 4-5, R7-R9.
 - Open, not in RC4: #17 (factory record rejected for one capacitance slot
   below 0.6, which also drops R5's trim on that meter; PR to come) and
   #21 (HOLD in power mode: owner's call).
@@ -89,7 +92,7 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | in RC4 |
 | R8 | HOLD also stops per-sample autoranging (capacitance climbed ranges behind a held display) (bobbillybrown) | [#18](https://github.com/halucinatedhex/OpenOWON/pull/18) | - | OpenOWON#6 | in RC4 |
 | R9 | Auto-hold latches in capacitance: steady within 1 % there (bobbillybrown) | [#20](https://github.com/halucinatedhex/OpenOWON/pull/20) | - | OpenOWON#6 | in RC4 |
-| R10 | Image space: powers of ten from a table (#22), measurement and data log at -Os (#23), simulator noise without cos() (#24): 9 KB smaller (bobbillybrown) | [#22](https://github.com/halucinatedhex/OpenOWON/pull/22), [#23](https://github.com/halucinatedhex/OpenOWON/pull/23), [#24](https://github.com/halucinatedhex/OpenOWON/pull/24) | [#6](https://github.com/halucinatedhex/OpenOWON/issues/6) | OpenOWON#6 | in RC4 |
+| R10 | Image space: powers of ten from a table (#22), measurement and data log at -Os (#23), simulator noise without cos() (#24): 9 KB smaller (bobbillybrown) | [#22](https://github.com/halucinatedhex/OpenOWON/pull/22), [#23](https://github.com/halucinatedhex/OpenOWON/pull/23), [#24](https://github.com/halucinatedhex/OpenOWON/pull/24) | [#6](https://github.com/halucinatedhex/OpenOWON/issues/6) | OpenOWON#6 | pass (RC4, 2026-12-17) |
 
 ## Merge notes
 
