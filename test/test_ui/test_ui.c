@@ -1,8 +1,13 @@
 #include <unity.h>
 #include "ui.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "qrcodegen.h"
+#define STOCK_FONTS_RAW          /* the plain bitmaps, to check the packed ones against */
+#include "stock_fonts.h"
+#define LABEL_FONT_RAW
+#include "label_font.h"
 
 static rgb565_t buf[SCR_W * SCR_H];
 static fb_t f;
@@ -261,6 +266,110 @@ static void test_menu_keeps_selection_visible(void)
     TEST_ASSERT_TRUE(screen_menu_rows() >= 8);
 }
 
+/* The big digits as they were drawn from the plain bitmaps, bit by bit: what
+ * drawing from the run lengths must match. One glyph, its ink from column
+ * x + pad / den. */
+static void raw_stock_glyph(fb_t *b, int gi, int x, int pad, int y, int den, rgb565_t c)
+{
+    const stock_font_t *F = &stock_fonts[0];
+    bool o = STOCK_CHARSET[gi] == 'O';               /* wider than its bitmap: the left half, then its mirror */
+    for (int col = 0, left = F->met[gi].left; col < (o ? 60 : F->met[gi].width); col++) {
+        int sx = left + col;
+        if (o && sx > 67 / 2) sx = 67 - sx;
+        for (int row = 0; row < F->rows; row++)
+            if (stock_font4_bits[gi][sx * F->colbytes + (row >> 3)] & (0x80u >> (row & 7)))
+                fb_px(b, x + (pad + col) / den, y + row / den, c);
+    }
+}
+
+/* Every glyph, whole and half size, FIXED and STOCK widths, drawn whole and
+ * in strips at every position (wholly outside, one pixel in, across both
+ * edges), and in a band across its middle: the bitmap's pixels, no others. */
+static void test_stock_glyphs_match_their_bitmaps(void)
+{
+    enum { W = 90, H = 110, X = 12, Y = 7 };
+    static rgb565_t whole[W * H], strip[W * H];
+    static const struct { int w, y0, h; } strips[] = { { W, 0, H }, { 1, 0, H }, { 45, 0, H }, { 45, 40, 20 } };
+    for (int gi = 0; gi < STOCK_NGLYPH; gi++)
+        for (int mode = 0; mode < 4; mode++) {
+            const int den = 1 + (mode & 1);
+            const bool tab = mode & 2;
+            const char s[2] = { STOCK_CHARSET[gi], 0 };
+            const int ink = s[0] == 'O' ? 60 : stock_fonts[0].met[gi].width;
+            fb_t w;
+            fb_init(&w, whole, W, H);
+            fb_clear(&w, 0);
+            raw_stock_glyph(&w, gi, X, (fb_stock_w(s, 0, 1, tab) - ink) / 2, Y, den, 0xFFFF);
+            for (unsigned k = 0; k < sizeof strips / sizeof strips[0]; k++)
+                for (int sw = strips[k].w, y0 = strips[k].y0, x0 = 0; x0 + sw <= W; x0++) {
+                    fb_t b;
+                    fb_init_band(&b, strip, sw, strips[k].h, x0, y0);
+                    fb_clear(&b, 0);
+                    fb_stock_text(&b, X, Y, s, 6, den, tab, 0xFFFF);
+                    for (int r = 0; r < strips[k].h; r++)
+                        if (memcmp(&whole[(y0 + r) * W + x0], &strip[r * sw], (size_t)sw * sizeof strip[0])) {
+                            char at[64];
+                            snprintf(at, sizeof at, "'%s' 1/%d tab %d, strip %d+%d, row %d", s, den, tab, x0, sw, y0 + r);
+                            TEST_FAIL_MESSAGE(at);
+                        }
+                }
+        }
+}
+
+static void label_font_unpacks_exactly(const lf_font_t *F, const uint8_t *raw, const uint16_t *raw_off)
+{
+    for (int k = 0; k < F->n; k++) {
+        const lf_glyph_t *g = &F->g[k];
+        lf_rows_t rd;
+        lf_rows_init(&rd, F->bits + g->off, g->w);
+        for (int r = 0, i = 0; r < g->h; r++) {
+            lf_rows_next(&rd, g->w);
+            for (int col = 0; col < g->w; col++, i++) {
+                unsigned want = (raw[raw_off[k] + (i >> 1)] >> ((i & 1) ? 0 : 4)) & 15;
+                if (rd.row[col] != want) {
+                    char m[64];
+                    snprintf(m, sizeof m, "%d px font, U+%04X, row %d col %d", F->px, g->cp, r, col);
+                    TEST_FAIL_MESSAGE(m);
+                }
+            }
+        }
+        /* the glyph's codes end where the next glyph's begin */
+        if (k + 1 < F->n) TEST_ASSERT_TRUE((rd.i + 1) / 2 <= F->g[k + 1].off);
+    }
+}
+
+static void test_label_fonts_unpack_exactly(void)
+{
+    label_font_unpacks_exactly(&lf_small, lf_small_raw, lf_small_raw_off);
+    label_font_unpacks_exactly(&lf_large, lf_large_raw, lf_large_raw_off);
+    label_font_unpacks_exactly(&lf_label, lf_label_raw, lf_label_raw_off);
+    label_font_unpacks_exactly(&lf_unit, lf_unit_raw, lf_unit_raw_off);
+}
+
+/* Drawn in the reading's vertical strips (app_render: as tall as the
+ * digits, 100 px wide), the big digits come out exactly as drawn whole:
+ * a glyph outside a strip is skipped. */
+static void test_stock_font_strips_match_whole(void)
+{
+    static rgb565_t whole[SCR_W * SCR_H], strip[100 * UI_READ_H];
+    for (int den = 1; den <= 2; den++)
+        for (int x = -30; x <= 60; x += 45) {
+            fb_t w;
+            fb_init(&w, whole, SCR_W, SCR_H);
+            fb_clear(&w, 0);
+            fb_stock_text(&w, x, UI_READ_Y, "-8.O1n", 6, den, true, 0xFFFF);
+            for (int x0 = 0; x0 < SCR_W; x0 += 100) {
+                int sw = SCR_W - x0 < 100 ? SCR_W - x0 : 100;
+                fb_t b;
+                fb_init_band(&b, strip, sw, UI_READ_H, x0, UI_READ_Y);
+                fb_clear(&b, 0);
+                fb_stock_text(&b, x, UI_READ_Y, "-8.O1n", 6, den, true, 0xFFFF);
+                for (int r = 0; r < UI_READ_H; r++)
+                    TEST_ASSERT_EQUAL_HEX16_ARRAY(&whole[(UI_READ_Y + r) * SCR_W + x0], &strip[r * sw], sw);
+            }
+        }
+}
+
 static void test_stock_font_metrics(void)
 {
     /* '.' must be much narrower than '0' - proves proportional spacing works */
@@ -461,6 +570,9 @@ int main(void)
     RUN_TEST(test_screens_actually_paint);
     RUN_TEST(test_plot_fixed_scale_clips_to_the_box);
     RUN_TEST(test_menu_keeps_selection_visible);
+    RUN_TEST(test_stock_glyphs_match_their_bitmaps);
+    RUN_TEST(test_label_fonts_unpack_exactly);
+    RUN_TEST(test_stock_font_strips_match_whole);
     RUN_TEST(test_stock_font_metrics);
     RUN_TEST(test_stock_font_paints_within_bounds);
     RUN_TEST(test_stock_tab_digits_equal_width);

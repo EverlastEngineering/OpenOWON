@@ -85,6 +85,12 @@ void fb_vline(fb_t *f, int x, int y, int h, int c);
 int  fb_stock_w(const char *s, int gap, int den, bool tab);
 void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c);
 int  fb_stock_h(int den);
+/* The label fonts are stored packed; these unpack a glyph w pixels wide, row
+ * by row (exposed for the tests): init with its packed data, then each
+ * lf_rows_next leaves the next row's coverage (0-15 a pixel) in row[]. */
+typedef struct { const uint8_t *p; unsigned i, zeros; uint8_t row[48]; } lf_rows_t;
+void lf_rows_init(lf_rows_t *r, const uint8_t *p, int w);
+void lf_rows_next(lf_rows_t *r, int w);
 
 /* Label text, anti-aliased DejaVu Sans (lib/ui/label_font.h). scale picks
  * the size: 1 small, 2 large, 3 label (bold), 4 the unit under the reading. y is the top of

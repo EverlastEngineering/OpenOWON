@@ -275,6 +275,42 @@ static void blend(fb_t *f, int x, int y, rgb565_t c, unsigned a)
     *d = (rgb565_t)(r << 11 | g << 5 | bl);
 }
 
+/* Glyph rows are stored packed (scripts/make-label-font.py, pack()): each
+ * row XORed onto the one above, then 4-bit codes, 0 n for n + 1 zeros and
+ * 1..15 for themselves. Unpacking runs row by row in a row buffer. */
+_Static_assert(LF_MAXW <= sizeof ((lf_rows_t *)0)->row, "lf_rows_t.row: the widest glyph must fit");
+
+void lf_rows_init(lf_rows_t *r, const uint8_t *p, int w)
+{
+    r->p = p; r->i = 0; r->zeros = 0;
+    memset(r->row, 0, (size_t)w);
+}
+
+/* The next row of coverage (0-15 a pixel) into r->row. The state is kept
+ * in locals: row[] is uint8_t, which may alias anything, so the compiler
+ * would otherwise reload it after every store. */
+void lf_rows_next(lf_rows_t *r, int w)
+{
+    const uint8_t *p = r->p;
+    uint8_t *row = r->row;
+    unsigned i = r->i, zeros = r->zeros, col = 0, n = (unsigned)w;
+    while (col < n) {
+        if (zeros) {                                   /* a run of 0s leaves the row as it is */
+            unsigned k = n - col < zeros ? n - col : zeros;
+            zeros -= k;
+            col += k;
+            continue;
+        }
+        unsigned v = (i & 1) ? p[i >> 1] & 15u : p[i >> 1] >> 4;
+        i++;
+        if (v) { row[col++] ^= (uint8_t)v; continue; }
+        zeros = ((i & 1) ? p[i >> 1] & 15u : p[i >> 1] >> 4) + 1;
+        i++;
+    }
+    r->i = i;
+    r->zeros = zeros;
+}
+
 void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c)
 {
     char tc[96];
@@ -283,18 +319,22 @@ void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c)
     int base = y + F->cap;
     if (off_band(f, base - F->asc, F->asc + F->desc)) return;
     const char *start = s;
+    lf_rows_t rd;
     while (*s) {
         const lf_glyph_t *g = lf_glyph(F, disp_cp(&s, start));
-        const uint8_t *bits = F->bits + g->off;
         int gx = x + g->xo, gy = base + g->yo;
         int r0 = f->y0 - gy, r1 = f->y0 + f->h - gy;  /* only the rows in this band */
         if (r0 < 0) r0 = 0;
         if (r1 > g->h) r1 = g->h;
-        for (int r = r0; r < r1; r++)
-            for (int col = 0, i = r * g->w; col < g->w; col++, i++) {
-                unsigned a = (bits[i >> 1] >> ((i & 1) ? 0 : 4)) & 15;
-                if (a) blend(f, gx + col, gy + r, c, a);
+        if (r0 < r1) {
+            lf_rows_init(&rd, F->bits + g->off, g->w);
+            for (int r = 0; r < r1; r++) {             /* rows above the band are unpacked, not drawn */
+                lf_rows_next(&rd, g->w);
+                if (r < r0) continue;
+                for (int col = 0; col < g->w; col++)
+                    if (rd.row[col]) blend(f, gx + col, gy + r, c, rd.row[col]);
             }
+        }
         x += g->adv;
     }
 }
@@ -490,6 +530,30 @@ int fb_stock_w(const char *s, int gap, int den, bool tab)
     return w / den;
 }
 
+/* One stock glyph, drawn from its run-length coding (scripts/extract-fonts.py,
+ * rle()): runs of 0s and 1s in turn, starting with 0s, down column 0, then
+ * column 1, ... Each run of 1s is a vertical line in every column it crosses.
+ * pad: columns (before the division by den) from x to the glyph's ink. */
+static void stock_glyph(fb_t *f, const stock_font_t *F, char ch, int gi, int x, int pad, int y, int den, rgb565_t c)
+{
+    const uint8_t *p = F->rle + F->off[gi], *end = F->rle + F->off[gi + 1];
+    const int left = F->met[gi].left, rows = F->colbytes * 8;
+    int sx = 0, row = 0;
+    for (int one = 0; p < end; p++, one ^= 1)
+        for (int n = *p; n; ) {
+            int k = rows - row < n ? rows - row : n;           /* to the foot of this column */
+            if (one) {
+                if (ch == 'O' && sx > STOCK_O_MIRROR / 2) return;   /* the mirror below draws the right half */
+                int y0 = y + row / den, h = (row + k - 1) / den - row / den + 1;
+                fb_vline(f, x + (pad + sx - left) / den, y0, h, c);
+                if (ch == 'O') fb_vline(f, x + (pad + STOCK_O_MIRROR - sx - left) / den, y0, h, c);
+            }
+            n -= k;
+            row += k;
+            if (row == rows) { row = 0; sx++; }
+        }
+}
+
 void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c)
 {
     if (den < 1) den = 1;
@@ -498,19 +562,9 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool 
     for (; *s; s++) {
         int gi = stock_index(*s);
         if (gi < 0) continue;
-        const uint8_t *bits = F->bits + (size_t)gi * F->cols * F->colbytes;
-        int left = F->met[gi].left, wide = stock_glyph_w(F, *s, gi);
-        int adv = stock_adv(F, *s, gi, tab), pad = (adv - wide) / 2;   /* centred in its cell */
-        if (x + adv < f->x0 || x >= f->x0 + f->w) wide = 0;           /* outside this strip (issue #78) */
-        for (int col = 0; col < wide; col++) {
-            int sx = left + col;
-            if (*s == 'O' && sx > STOCK_O_MIRROR / 2) sx = STOCK_O_MIRROR - sx;
-            for (int row = 0; row < F->rows; row++) {
-                /* column-major, MSB of each byte is the topmost pixel */
-                if (bits[sx * F->colbytes + (row >> 3)] & (0x80u >> (row & 7)))
-                    fb_px(f, x + (pad + col) / den, y + row / den, c);
-            }
-        }
+        int adv = stock_adv(F, *s, gi, tab), pad = (adv - stock_glyph_w(F, *s, gi)) / 2;   /* centred in its cell */
+        if (x + adv >= f->x0 && x < f->x0 + f->w)                      /* reaches this strip (issue #78) */
+            stock_glyph(f, F, *s, gi, x, pad, y, den, c);
         x += (adv + gap) / den;
     }
 }

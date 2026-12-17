@@ -12,7 +12,7 @@ help:                ## show this list
 setup: $(FONTS_H)     ## once after cloning: check the stock image, generate what derives from it
 	@echo "setup done: $(FONTS_H) generated from $(STOCK_IMAGE)"
 
-$(FONTS_H): $(STOCK_IMAGE)
+$(FONTS_H): $(STOCK_IMAGE) scripts/extract-fonts.py
 	@echo "$(STOCK_SHA256)  $(STOCK_IMAGE)" | shasum -a 256 -c --quiet - \
 	 || { echo "$(STOCK_IMAGE) is not the expected v2.1.2 image (firmware/README.md)"; exit 1; }
 	@python3 scripts/extract-fonts.py $(STOCK_IMAGE) --emit $@ >/dev/null
