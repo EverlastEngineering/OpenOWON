@@ -23,8 +23,10 @@ RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
   before. The image's last pack (0x0802A800-0x0802C5FF) holds the end of
   `.rodata` and all of `.data`'s initial values (clock, AFE rate,
   calibration state), and the meter runs normally, so it arrived whole.
-- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R6 (with
-  `serial-update.py --reset`), R7-R10.
+- R6 passed on the owner's meter (2026-12-17): reinstalled with
+  `serial-update.py --reset` over the Link's USB, 17 packs plus the tail,
+  27 s; back as `OpenOWON-0.2.4-rc4`, DC volts as before.
+- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R7-R10.
 - Open, not in RC4: #17 (factory record rejected for one capacitance slot
   below 0.6, which also drops R5's trim on that meter; PR to come) and
   #21 (HOLD in power mode: owner's call).
@@ -83,7 +85,7 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
 | R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | in RC3; steps 1-3 pass (#16's image, 2026-12-16) |
-| R6 | Installer: one extra 0xFF pack after the image, so OWON's bootloader can't cut the image's last pack short after a `--reset` (bobbillybrown) | [#25](https://github.com/halucinatedhex/OpenOWON/pull/25) | - | OpenOWON#6 | in RC4 |
+| R6 | Installer: one extra 0xFF pack after the image, so OWON's bootloader can't cut the image's last pack short after a `--reset` (bobbillybrown) | [#25](https://github.com/halucinatedhex/OpenOWON/pull/25) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
 | R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | in RC4 |
 | R8 | HOLD also stops per-sample autoranging (capacitance climbed ranges behind a held display) (bobbillybrown) | [#18](https://github.com/halucinatedhex/OpenOWON/pull/18) | - | OpenOWON#6 | in RC4 |
 | R9 | Auto-hold latches in capacitance: steady within 1 % there (bobbillybrown) | [#20](https://github.com/halucinatedhex/OpenOWON/pull/20) | - | OpenOWON#6 | in RC4 |
