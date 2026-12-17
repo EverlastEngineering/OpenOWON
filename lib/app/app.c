@@ -810,6 +810,13 @@ static bool cal_page_key(app_t *a, app_key_t k)
 static bool range_on_sample(app_t *a, const acq_sample_t *s)
 {
     if (!a->autorange || !readout_autoranges(a->fn)) { if (a->hunting) set_hunting(a, false); return false; }
+    /* HOLD freezes the range here too, not only at the display update: on
+     * the meter, capacitance with HOLD on climbed 50 nF -> 50 uF on its
+     * over-range timeouts behind the frozen display. The acquisition runs
+     * on, on this range; ranging resumes from here on release. Not in
+     * power mode (B21): the energy integration runs on under HOLD and
+     * needs the current on a range that holds it. */
+    if (a->hold && !a->power) return false;
     int r = a->range[a->fn];
     bool over = s->overrange || readout_overload(a->fn, r, s->value);
     /* Ohms settles over a time on its high ranges (on the meter, 2026-11-14:
@@ -900,7 +907,7 @@ static void cal_job_sample(app_t *a, const acq_sample_t *s)
  * moves the range now rather than after the discards. */
 static void settling_sample(app_t *a, const acq_sample_t *s)
 {
-    if (!a->autorange || !readout_autoranges(a->fn)) return;
+    if (!a->autorange || !readout_autoranges(a->fn) || a->hold) return;
     int r = a->range[a->fn];
     if (s->overrange || readout_overload(a->fn, r, s->value)) return;
     int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, false));
