@@ -56,6 +56,11 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_AH_TOL_COUNTS   10    /* ... or 10 counts of the range, whichever is more */
 #define APP_AH_MIN_FRAC     0.02  /* a measurement, not idle leads: 2% of full scale */
 #define APP_AH_NEW_FRAC     0.005 /* a new hold needs a reading 0.5% (or 50 counts) away */
+/* Capacitance: one gate to the next scatters about +-0.3 % on the meter (10 uF
+ * on 50 uF, 2026-12-16), so 0.1 % never held five in a row. Steady within 1 %,
+ * and a new hold 1 % away, so the scatter alone does not re-latch. */
+#define APP_AH_CAP_TOL_FRAC 0.01
+#define APP_AH_CAP_NEW_FRAC 0.01
 
 #define APP_NBANDS_MAX    64
 #define APP_NTHEMES        8

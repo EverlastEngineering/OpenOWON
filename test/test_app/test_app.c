@@ -1355,6 +1355,45 @@ static void test_auto_hold(void)
     TEST_ASSERT_NULL(strstr(app.view.status, "A-HOLD"));
 }
 
+/* Auto-hold in capacitance: the meter's readings of a 10 uF part scatter
+ * about +-0.3 % from one gate to the next (10.03, 10.00, 10.05, 9.995 uF...
+ * on 2026-12-16), so five in a row within 0.1 % almost never came and the
+ * display never latched: with the part taken off it went to ----- and 0.
+ * Capacitance needs its own steadiness band. */
+static const double ah_cap_seq[] = { 10.030e-6, 10.001e-6, 10.049e-6, 9.996e-6, 10.043e-6, 10.017e-6, 10.056e-6 };
+static void ah_cap_noise(uint32_t now) { w->cap = ah_cap_seq[(now / 1000u) % 7u]; }
+static void test_auto_hold_capacitance(void)
+{
+    app_key(&app, KEY_CAP);
+    w->cap = 0.0;
+    sim_board_run(&app, 4000);
+    app_key(&app, KEY_RUNSTOP);                              /* Run -> Hold -> Auto-hold */
+    app_key(&app, KEY_RUNSTOP);
+    TEST_ASSERT_TRUE(app.autohold);
+    unsigned b0 = sim_board_beeps();
+    sim_board_set_tick_hook(ah_cap_noise);                   /* the part on, readings scattering */
+    sim_board_run(&app, 20000);
+    sim_board_set_tick_hook(0);
+    TEST_ASSERT_TRUE_MESSAGE(app.ah_holding, "auto-hold never latched on a scattering capacitance reading");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(b0 + 1, sim_board_beeps(), "one beep: scatter alone is not a new reading");
+    double held = app.ah_value;
+    TEST_ASSERT_DOUBLE_WITHIN(0.05e-6, 10.03e-6, held);
+
+    w->cap = 0.0;                                            /* part off */
+    sim_board_run(&app, 10000);
+    TEST_ASSERT_TRUE(app.ah_holding);
+    TEST_ASSERT_EQUAL_DOUBLE(held, app.ah_value);
+    TEST_ASSERT_DOUBLE_WITHIN(0.05, 10.03, atof(app.view.reading));   /* still shows the part, in uF */
+    TEST_ASSERT_EQUAL_STRING("uF", app.view.unit);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0.0, atof(ask("MEAS?", 5)));       /* SCPI live */
+
+    w->cap = 22e-6;                                          /* a different part: a new hold */
+    sim_board_run(&app, 20000);
+    TEST_ASSERT_DOUBLE_WITHIN(0.1e-6, 22e-6, app.ah_value);
+    TEST_ASSERT_EQUAL_UINT(b0 + 2, sim_board_beeps());
+    app_key(&app, KEY_RUNSTOP);                              /* back to Run */
+}
+
 /* B37: the bar graph under the reading, off by default. */
 static void test_bar_graph(void)
 {
@@ -4910,6 +4949,7 @@ int main(void)
     RUN_TEST(test_cold_junction_refresh_adapts);
     RUN_TEST(test_diode_threshold_setting);
     RUN_TEST(test_auto_hold);
+    RUN_TEST(test_auto_hold_capacitance);
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
     RUN_TEST(test_continuity_beeps_promptly_while_drawing);

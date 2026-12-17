@@ -136,7 +136,8 @@ a little higher). When the current drops it counts down **10 A INPUT: REST
 ### Auto-hold
 
 Press **RUN/STOP** twice (Run → Hold → Auto-hold; the top bar shows A-HOLD). When a
-reading holds steady for about a second (within 0.1%; at SPEED VLO or ULO,
+reading holds steady for about a second (within 0.1%; capacitance: within
+1%, since its readings come slower and scatter more; at SPEED VLO or ULO,
 and in AC at low and mid, three readings in a row, about 3 or 6 s at VLO
 or ULO) and is a real
 measurement (not open leads, above 2% of the range), the display freezes
