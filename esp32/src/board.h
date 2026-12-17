@@ -7,7 +7,7 @@
 #define LINK_BOARD_H
 
 #ifndef LINK_FW_VERSION                 /* a build can name itself: -DLINK_FW_VERSION=\"link-0.2.0-rc6\" */
-#define LINK_FW_VERSION     "link-0.2.4-rc4"
+#define LINK_FW_VERSION     "link-0.2.4"
 #endif
 
 /* The meter's main board (GD32 USART0, PA9/PA10), 3.3 V. Not GPIO21: the

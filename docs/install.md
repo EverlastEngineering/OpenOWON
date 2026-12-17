@@ -70,7 +70,8 @@ and GitHub.
 | XDM1241 | not stated | V4.2 | works | forum #327 |
 | XDM1241 | not stated | not stated | works | forum #312 |
 | XDM1241 | not stated | V4.3.0 | works (OpenOWON version not stated) | forum #342 |
-| XDM1241 | not stated | V4.2.0 | works (0.2.2) | forum #343, #361 |
+| XDM1241 | not stated | V4.2.0 | works (0.2.2, 0.2.3) | forum #343, #361, #368 |
+| XDM1241 | not stated | not stated | works (0.2.3 and the 0.2.4 RCs); its front end runs at 4.9152 MHz, read right from 0.2.4 | GitHub issues #6, #12; PR #19 |
 | XDM1041 | not stated | V4.2 | works; installed with the Windows app on Windows 11; 0.2.1 and 0.2.2 work too | GitHub issue #1, forum #313, #326, #345, #359 |
 | XDM1041 | XDM1041_dig V1.5 | V3.7.0 | installed and running | forum #322 |
 | XDM1041 | XDM1041_dig V1.3 | V3.3.0 | works; installed with the installer app | forum #334 |
