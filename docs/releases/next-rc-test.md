@@ -9,6 +9,20 @@ on GitHub, for anyone who wants to test. 0.2.3's card and results:
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC4: 0.2.4-rc4 (built 2026-12-17)
+
+RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
+#20 (R9), and #22, #23, #24 (R10). `make check` passes (490 host tests).
+
+- Meter: `OpenOWON-0.2.4-rc4-xdm1241.bin` 171,520 B (17 packs, 12,800 B
+  free), SHA-256 `7fd54d08…fed30940bf`; `*IDN?` reports `OpenOWON-0.2.4-rc4`.
+- Link: no change (the version string only). The Link's own installer
+  (`esp32/lib/mupd`) does not send #25's tail pack yet.
+- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R6-R10.
+- Open, not in RC4: #17 (factory record rejected for one capacitance slot
+  below 0.6, which also drops R5's trim on that meter; PR to come) and
+  #21 (HOLD in power mode: owner's call).
+
 ## RC3: 0.2.4-rc3 (built 2026-12-16, public pre-release)
 
 RC2 plus #16 (R5): the 5 V AC range takes the meter's factory AC
@@ -63,6 +77,11 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
 | R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | in RC3; steps 1-3 pass (#16's image, 2026-12-16) |
+| R6 | Installer: one extra 0xFF pack after the image, so OWON's bootloader can't cut the image's last pack short after a `--reset` (bobbillybrown) | [#25](https://github.com/halucinatedhex/OpenOWON/pull/25) | - | OpenOWON#6 | in RC4 |
+| R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | in RC4 |
+| R8 | HOLD also stops per-sample autoranging (capacitance climbed ranges behind a held display) (bobbillybrown) | [#18](https://github.com/halucinatedhex/OpenOWON/pull/18) | - | OpenOWON#6 | in RC4 |
+| R9 | Auto-hold latches in capacitance: steady within 1 % there (bobbillybrown) | [#20](https://github.com/halucinatedhex/OpenOWON/pull/20) | - | OpenOWON#6 | in RC4 |
+| R10 | Image space: powers of ten from a table (#22), measurement and data log at -Os (#23), simulator noise without cos() (#24): 9 KB smaller (bobbillybrown) | [#22](https://github.com/halucinatedhex/OpenOWON/pull/22), [#23](https://github.com/halucinatedhex/OpenOWON/pull/23), [#24](https://github.com/halucinatedhex/OpenOWON/pull/24) | [#6](https://github.com/halucinatedhex/OpenOWON/issues/6) | OpenOWON#6 | in RC4 |
 
 ## Merge notes
 
@@ -72,6 +91,22 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
   between the strips (a scan is ~20 us).
 
 ## Tests (in order of play; ~20 min)
+
+### R6-R10: RC4 (~10 min)
+
+1. **R6, install:** install RC4 with `scripts/serial-update.py <port>
+   <bin> --stock-gone --reset --confirm INSTALL` (it sends the tail pack;
+   the Link's installer does not yet). Expect "Done" with no error,
+   then `*IDN?` `OpenOWON-0.2.4-rc4`, and every screen
+   drawn whole (fonts and tables sit at the image's end).
+2. **R10, readouts:** one reading in each function and a few ranges
+   (mV/V, Ω/kΩ/MΩ, nF/µF, mA, °C, dB): units and decimal points as on RC3.
+3. **R7, frequency:** 1 kHz from the computer's audio out reads
+   1000.0 Hz (±0.01 %), as on RC3: our clock byte is 0.
+4. **R8, HOLD:** capacitance, a 100 nF part, HOLD, then take the part
+   off: the range and the held value stay put until HOLD is released.
+5. **R9, auto-hold:** capacitance, auto-hold on, 100 nF: it latches
+   within a few seconds and beeps.
 
 ### R5: AC 5 V range against frequency (~10 min, the computer's audio out)
 
