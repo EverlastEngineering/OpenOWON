@@ -374,8 +374,10 @@ once real captures exist.
 - **Reading INTF clears it.** Stock never writes INTF, which suggests this.
 - **Which ready flag per function.** AD1F for DC/Ω/diode/temperature, AD2F
   for AC (stock checks the AD2 flag for RMS), CTF for counters.
-- **Counter semantics.** CTA + 2²⁰ is the gate at 4 MHz. CTC/CTB is the
-  capacitance ratio. The simulator's choice of CTB magnitude is arbitrary.
+- **Counter semantics.** CTA + 2²⁰ is the gate in SYSCLK ticks (4 MHz, or
+  4.9152 MHz when factory record +0x86 is 1; `world.sysclk_hz` in the
+  sim). CTC/CTB is the capacitance ratio. The simulator's choice of CTB
+  magnitude is arbitrary.
 - **`afe_configure()`**, the HY3131 register and relay settings per (function,
   range), is the big unknown. The simulator does not need it; the meter does.
   It is captured from stock by driving SCPI while logging register writes

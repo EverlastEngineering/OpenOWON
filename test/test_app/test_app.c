@@ -276,6 +276,37 @@ static void test_capacitance_and_frequency(void)
     TEST_ASSERT_EQUAL_STRING("ms", app.view.unit);
 }
 
+/* A meter whose HY3131 runs on the datasheet's 4.9152 MHz crystal, not
+ * 4 MHz: its factory record says so (+0x86 = 1, as stock reads it), and
+ * a 1 kHz input still reads 1 kHz. Seen on a meter: 813.78 Hz for 1 kHz,
+ * the counter's ticks taken as 4 MHz ones. */
+static void test_frequency_on_a_4m9_clock(void)
+{
+    static uint8_t rec[MEAS_CAL_RECORD_LEN];
+    meas_cal_t def;
+    meas_cal_defaults(&def);
+    for (size_t i = 0; i < MEAS_NFUNC * MEAS_NSLOT; i++) {
+        uint32_t v = 1000000u;
+        for (int k = 0; k < 4; k++) rec[MEAS_CAL_COEF_OFF + i * 4 + (size_t)k] = (uint8_t)(v >> (8 * k));
+    }
+    for (int k = 0; k < 4; k++) rec[MEAS_CAL_CJG_OFF + (size_t)k] = (uint8_t)((uint32_t)def.cj_g >> (8 * k));
+    rec[0x86] = 1;
+    meas_cal_t c;
+    TEST_ASSERT_EQUAL_INT(0, meas_cal_parse(&c, rec, sizeof rec));
+    sim_board_init(&c);
+    w = sim_hy3131_world();
+    w->sysclk_hz = 4915200.0;
+    app_init(&app, sim_board_platform());
+
+    app_key(&app, KEY_FREQ);
+    w->freq = 1000.0;
+    w->duty = 25.0;
+    sim_board_run(&app, 2000);
+    READS("1.0000");
+    TEST_ASSERT_EQUAL_STRING("kHz", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("DUTY 25.0%", app.view.sub);
+}
+
 /* Capacitance 5 / 50 mF (charge slope): autoranging climbs from the
  * counter ranges, a reading fits the charge, and a small capacitor goes
  * back down. The sim charges like the meter (sim_hy3131.c cap_step_ms). */
@@ -4828,6 +4859,7 @@ int main(void)
     RUN_TEST(test_ac_waits_for_rms);
     RUN_TEST(test_every_unit_renders_in_the_unit_font);
     RUN_TEST(test_capacitance_and_frequency);
+    RUN_TEST(test_frequency_on_a_4m9_clock);
     RUN_TEST(test_temperature);
     RUN_TEST(test_rel_hold_stats);
     RUN_TEST(test_stats_line_keeps_its_width);

@@ -170,8 +170,9 @@ static const afe_row_t AFE_ACI[6] = {
 };
 
 /* Frequency: one emulated row for every range (they are identical). On the
- * meter (2026-11-13) 60 Hz-10 kHz to ~0.01%, SYSCLK 4.0 MHz as stock
- * assumes; needs the counter restart with CTA read-back (acquire.c). */
+ * meter (2026-11-13) 60 Hz-10 kHz to ~0.01%, SYSCLK 4.0 MHz; another
+ * meter runs at 4.9152 MHz (factory record +0x86, meas.h). Needs the
+ * counter restart with CTA read-back (acquire.c). */
 static const afe_row_t AFE_FREQ = { {
     0xca, 0xde, 0x07, 0x93, 0x85, 0x11, 0x08, 0x15, 0x55, 0xf8, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x80, 0x80, 0xd7, 0x33, 0xac, 0x00, 0x00, 0x00, 0x00 }, false, true };

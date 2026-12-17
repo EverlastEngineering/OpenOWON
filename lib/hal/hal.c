@@ -921,7 +921,10 @@ int hal_load_calibration(void)
                                                 MEAS_CAL_RECORD_LEN, serial, sizeof serial);
     int bad = meas_cal_validate(&c);
     if (bad == 0) cal = c;
-    else meas_cal_defaults(&cal);
+    else {
+        meas_cal_defaults(&cal);
+        cal.sysclk_hz = c.sysclk_hz;            /* the board's clock, not a calibration */
+    }
     cal_bad = bad;
     return bad;
 }

@@ -779,7 +779,7 @@ static void afe_row_diag(char *args)
             uint32_t ticks = 0x1000000u - cta0 + cta;   /* datasheet: the whole counting time */
             (void)hy3131_read8(HY_INTF);                 /* drop a late flag */
             cta0 = row_ct_restart(row->r20[0], preset);
-            double duty = 0, v = fn == MEAS_FREQ ? meas_freq(cta, ctb, ctc, &duty)
+            double duty = 0, v = fn == MEAS_FREQ ? meas_freq(cal, cta, ctb, ctc, &duty)
                                                  : meas_cap_counter(cal, r, ctb, ctc);
             log_printf("row %s/%d: %lums%s CTA %06lx CTB %lu CTC %lu ticks %lu = %.6g%s duty %.1f%%\n", ROW_FN[fn], r,
                        (unsigned long)dt_ms, stopped ? " (flag missed)" : "", (unsigned long)cta,

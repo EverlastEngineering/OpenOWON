@@ -122,7 +122,8 @@ static void ct_restart(meas_fn_t fn)
 {
     uint8_t r20 = hy3131_read8(HY_R20), ca[3];
     /* Gate presets: stock's 0xBF0000 for capacitance (0x08007CA8), and
-     * 0xF00000 for frequency, which meas_freq() assumes (1048576 ticks). */
+     * 0xF00000 for frequency, which meas_freq() assumes (2^20 SYSCLK
+     * ticks: 262 ms at 4 MHz, 213 ms at 4.9152 MHz). */
     static const uint8_t gate_cap[3] = { 0x00, 0x00, 0xbf }, gate_freq[3] = { 0x00, 0x00, 0xf0 };
     hy3131_write8(HY_R20, (uint8_t)(r20 & ~0x02u));
     hy3131_write_burst(HY_CTA, fn == MEAS_CAP ? gate_cap : gate_freq, 3);
@@ -184,7 +185,7 @@ static bool convert(acq_t *a, const platform_t *p, meas_fn_t fn, int range, acq_
         hy3131_read_burst(HY_CTA, ca, 3);
         hy3131_read_burst(HY_CTB, cb, 3);
         hy3131_read_burst(HY_CTC, cc, 3);
-        out->value = meas_freq(le24(ca), le24(cb), le24(cc), &out->aux);
+        out->value = meas_freq(cal, le24(ca), le24(cb), le24(cc), &out->aux);
         (void)hy3131_read8(HY_INTF);           /* as capacitance: drop a late flag, restart */
         a->flags &= (uint8_t)~HY_F_CT;
         ct_restart(MEAS_FREQ);

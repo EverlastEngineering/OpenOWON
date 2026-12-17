@@ -56,7 +56,7 @@ static double ohm_settle_tau_ms(int range)
  * the ranges below scale by stock's divisors, 3.25x and 10x). A part far
  * over the range gives no reading for many seconds. */
 static const double ct_cap_ms_per_uf[5] = { 875.0, 875.0, 700.0, 70.0, 21.5 };
-#define CT_REF       2000000.0      /* CTA + 2^20: a 0.5 s gate at 4 MHz */
+#define CT_REF       2000000.0      /* CTA + 2^20: SYSCLK ticks, a 0.5 s gate at 4 MHz */
 
 /* ---- state ------------------------------------------------------------- */
 
@@ -290,19 +290,25 @@ static void produce_rms(void)
     regs[HY_INTF] |= HY_F_RMS;
 }
 
+/* SYSCLK, which the counter counts (world.sysclk_hz; 0 is 4 MHz). */
+static double sysclk_hz(void)
+{
+    return world.sysclk_hz > 0.0 ? world.sysclk_hz : 4e6;
+}
+
 static void produce_counters(void)
 {
     uint32_t cta = (uint32_t)(CT_REF - 1048576.0);
     uint32_t ctb = 0, ctc = 0;
     if (cfg_fn == MEAS_FREQ) {
         /* Reciprocal counting: CTB is whole input cycles, and CTA + 2^20 the
-         * 4 MHz reference counted over exactly those cycles. Inferred from
+         * SYSCLK ticks counted over exactly those cycles. Inferred from
          * stock's f = CTB / gate together with its 50.032 Hz display, which
          * a fixed gate could not resolve (docs/measurement.md). */
         if (world.freq > 0.0) {
-            double cycles = floor(world.freq * (CT_REF / 4e6));
+            double cycles = floor(world.freq * (CT_REF / sysclk_hz()));
             if (cycles < 1.0) cycles = 1.0;
-            double ref = cycles / world.freq * 4e6;
+            double ref = cycles / world.freq * sysclk_hz();
             cta = (uint32_t)lround(ref - 1048576.0);
             ctb = (uint32_t)cycles;
             ctc = (uint32_t)lround(world.duty / 100.0 * ref);
@@ -357,9 +363,9 @@ void sim_hy3131_tick_ms(void)
      * only when a new RMS sum is ready (docs/afe-table.md, 2026-11-13). */
     if (ac)      { ac_ms += AC_STEP; regs[HY_INTF] |= HY_F_AD2; if (t_ms % AD2_PERIOD_MS == 0) produce_rms(); }
     else if (ct) {
-        if (ct_running) {                        /* CTA counts SYSCLK, 4 MHz */
+        if (ct_running) {                        /* CTA counts SYSCLK */
             uint32_t a = ((uint32_t)regs[HY_CTA] | (uint32_t)regs[HY_CTA + 1] << 8 |
-                          (uint32_t)regs[HY_CTA + 2] << 16) + 4000u;
+                          (uint32_t)regs[HY_CTA + 2] << 16) + (uint32_t)lround(sysclk_hz() / 1000.0);
             put24(HY_CTA, a & 0xFFFFFFu);
         }
         if (cfg_fn == MEAS_CAP) {

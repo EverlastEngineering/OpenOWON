@@ -135,6 +135,10 @@ static void test_cal_parse_offsets(void)
     TEST_ASSERT_EQUAL_INT32(1694, c.cj_g);
     TEST_ASSERT_EQUAL_UINT8(0x65, c.acc[0]);
     TEST_ASSERT_EQUAL_UINT8(0x73, c.acc[1]);
+    TEST_ASSERT_EQUAL_UINT32(MEAS_SYSCLK_4M, c.sysclk_hz);
+    rec[0x86] = 1;                                   /* the 4.9152 MHz clock */
+    TEST_ASSERT_EQUAL_INT(0, meas_cal_parse(&c, rec, sizeof rec));
+    TEST_ASSERT_EQUAL_UINT32(MEAS_SYSCLK_4M9152, c.sysclk_hz);
     TEST_ASSERT_EQUAL_INT(-1, meas_cal_parse(&c, rec, 100));
 }
 
@@ -155,6 +159,7 @@ static void test_cal_real_xdm2041_record(void)
     TEST_ASSERT_EQUAL_INT32(1701, c.cj_g);
     TEST_ASSERT_EQUAL_UINT8(105, c.acc[0]);          /* its AC bandwidth trims */
     TEST_ASSERT_EQUAL_UINT8(127, c.acc[1]);
+    TEST_ASSERT_EQUAL_UINT32(MEAS_SYSCLK_4M, c.sysclk_hz);     /* +0x86 = 0 */
     TEST_ASSERT_EQUAL_MEMORY("XDM2041", rec, 7);
     /* Its model is only at +0x50 (+0x3C is blank): the field we read first. */
     char model[MEAS_REC_MODEL_LEN];
@@ -362,9 +367,18 @@ static void test_frequency(void)
 {
     /* CTA + 2^20 = 4e6 gives a 1 s gate, so f = CTB */
     double duty = 0;
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
     uint32_t cta = 4000000u - 1048576u;
-    CLOSE(50.0, meas_freq(cta, 50, 2000000u, &duty), 1e-9);
+    CLOSE(50.0, meas_freq(&cal, cta, 50, 2000000u, &duty), 1e-9);
     CLOSE(50.0, duty, 1e-9);
+    /* A 4.9152 MHz clock (record +0x86 = 1): the same 1 s gate is more
+     * ticks; the frequency and the duty still come out right. */
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    cta = 4915200u - 1048576u;
+    CLOSE(50.0, meas_freq(&cal, cta, 50, 2457600u, &duty), 1e-9);
+    CLOSE(50.0, duty, 1e-9);
+    CLOSE(50.0 * 4.0 / 4.9152, meas_freq(NULL, cta, 50, 0, NULL), 1e-9);   /* taken as 4 MHz: 1.2288x low */
     TEST_ASSERT_EQUAL_INT(0, meas_freq_code(999.0, false));
     TEST_ASSERT_EQUAL_INT(1, meas_freq_code(1000.0, false));
     TEST_ASSERT_EQUAL_INT(2, meas_freq_code(2e6, false));

@@ -34,6 +34,8 @@ typedef struct {
     double diode;           /* V forward drop */
     double cap;             /* F */
     double freq, duty;      /* Hz, % */
+    double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts): 0 is 4 MHz. Meters differ:
+                             * 4.0 MHz on one, the datasheet's 4.9152 MHz on another (docs/measurement.md) */
     double temp_c;          /* probe temperature */
     double cj_c;            /* cold-junction temperature */
     double noise_counts;    /* RMS noise added to AD1, in counts */
