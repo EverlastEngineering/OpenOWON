@@ -50,6 +50,16 @@ PACK = 10240
 AREA_APP = 0x05
 ACK = b"7"
 EXIT = b"\x14"
+# Sent as one more pack after the image. OWON's bootloader ends packs
+# before the last at 10,240 bytes, but the LAST announced pack when its
+# length equals a register (r6) that it compares before ever setting: the
+# CPU keeps r6 through a reset, and a reset from a running firmware can
+# leave it at 1, so the last pack ends after its first byte, the rest stays
+# erased. With this tail every pack of the image ends on the 10,240-byte
+# path; the tail lands in erased flash past the image (0xFFFF programs
+# nothing; with r6 at 1 one halfword holds a stale byte), and the next
+# install erases it.
+TAIL = b"\xff\xff"
 ENTRY = b"start"
 
 
@@ -219,7 +229,7 @@ class Link:
         self.say("Erasing the application area...")
         self.send_area(AREA_APP)
         self.say(f"  area acknowledged after {self.erase_seconds:.2f} s (the erase)")
-        self.port.write(bytes([len(packs)]))
+        self.port.write(bytes([len(packs) + 1]))     # + TAIL
         self.say(f"Writing {len(packs)} packs...")
         self.wait_ack("the pack count", 30.0)
         if progress:
@@ -230,6 +240,8 @@ class Link:
             self.say(f"  pack {i}/{len(packs)} written")
             if progress:
                 progress(i, len(packs))
+        self.port.write(TAIL)
+        self.wait_ack("the tail after the image", 10.0)
         self.port.write(EXIT)
         self.say("Done: the bootloader is starting the new firmware.")
 
