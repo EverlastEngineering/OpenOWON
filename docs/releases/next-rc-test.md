@@ -18,7 +18,13 @@ RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
   free), SHA-256 `7fd54d08…fed30940bf`; `*IDN?` reports `OpenOWON-0.2.4-rc4`.
 - Link: no change (the version string only). The Link's own installer
   (`esp32/lib/mupd`) does not send #25's tail pack yet.
-- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R6-R10.
+- Installed on the owner's meter through the Link (2026-12-17; the Link
+  sends no tail pack): `*IDN?` `OpenOWON-0.2.4-rc4`, DC volts reads as
+  before. The image's last pack (0x0802A800-0x0802C5FF) holds the end of
+  `.rodata` and all of `.data`'s initial values (clock, AFE rate,
+  calibration state), and the meter runs normally, so it arrived whole.
+- Still to run on the owner's meter: R3, R4, R5 steps 4-5, R6 (with
+  `serial-update.py --reset`), R7-R10.
 - Open, not in RC4: #17 (factory record rejected for one capacitance slot
   below 0.6, which also drops R5's trim on that meter; PR to come) and
   #21 (HOLD in power mode: owner's call).
