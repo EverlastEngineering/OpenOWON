@@ -31,7 +31,14 @@ RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
   "every function once".
 - R8 and R9 passed (2026-12-17, owner): in capacitance, HOLD keeps the
   value and range with the part removed; auto-hold latches and beeps.
-- Still to run on the owner's meter: R3, R4 (rest), R5 steps 4-5, R7.
+- R7 and R5 steps 4-5 passed (2026-12-17, the Mac's headphone output,
+  ~0.9 V RMS): 1 kHz reads 999.991 Hz (-9 ppm, spread 0.015 Hz); at 60 Hz
+  the 5 V range 0.90665 V against 50 V 0.90749 V (-0.09 %); dual FREQ on
+  the 5 V range: no warning at 2 kHz (0.9062 V, 1999.95 Hz), "> 4 kHz:
+  AC reads low" at 6 kHz (0.9100 V, 5999.87 Hz; owner saw it). The relays
+  click while dual alternates, as documented. Auto-hold left on from R9
+  froze the screen in the first try; rerun in Run.
+- Still to run on the owner's meter: R3, R4 (rest).
 - Open, not in RC4: #17 (factory record rejected for one capacitance slot
   below 0.6, which also drops R5's trim on that meter; PR to come) and
   #21 (HOLD in power mode: owner's call).
@@ -89,9 +96,9 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
 | R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
 | R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
-| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | in RC3; steps 1-3 pass (#16's image, 2026-12-16) |
+| R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | pass (steps 1-3 on #16's image 2026-12-16; 4-5 on RC4 2026-12-17) |
 | R6 | Installer: one extra 0xFF pack after the image, so OWON's bootloader can't cut the image's last pack short after a `--reset` (bobbillybrown) | [#25](https://github.com/halucinatedhex/OpenOWON/pull/25) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
-| R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | in RC4 |
+| R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | pass (RC4, 2026-12-17) |
 | R8 | HOLD also stops per-sample autoranging (capacitance climbed ranges behind a held display) (bobbillybrown) | [#18](https://github.com/halucinatedhex/OpenOWON/pull/18) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
 | R9 | Auto-hold latches in capacitance: steady within 1 % there (bobbillybrown) | [#20](https://github.com/halucinatedhex/OpenOWON/pull/20) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
 | R10 | Image space: powers of ten from a table (#22), measurement and data log at -Os (#23), simulator noise without cos() (#24): 9 KB smaller (bobbillybrown) | [#22](https://github.com/halucinatedhex/OpenOWON/pull/22), [#23](https://github.com/halucinatedhex/OpenOWON/pull/23), [#24](https://github.com/halucinatedhex/OpenOWON/pull/24) | [#6](https://github.com/halucinatedhex/OpenOWON/issues/6) | OpenOWON#6 | pass (RC4, 2026-12-17) |
@@ -159,7 +166,7 @@ called this CHECK (+2.1% at 4 kHz): the 50 V range's own roll-off, the
 same from a generator on 2026-11-13, so the script now judges the 5 V
 range on its own readings. One `MEAS?` went unanswered mid-sweep (the
 Link's SCPI port stalled for a few seconds); the script now drops that
-reading and reconnects. Steps 4 and 5 are still to run.
+reading and reconnects. Steps 4 and 5 passed on RC4 (2026-12-17, above).
 
 ### R3 and R4: digit cells and the whole image (~10 min, RC2)
 
