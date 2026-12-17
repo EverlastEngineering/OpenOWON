@@ -39,9 +39,18 @@ class SimBootloader:
     `wakes_at`: virtual time the meter is switched on (it ignores `start`
     before then). `noise`: bytes it emits at power-on (ours sends 00 01 00).
     `drop_ack_at`: a step whose 7 never comes ("area", "count", or pack n).
+
+    Packs before the last end at 10,240 bytes. The last announced pack ends
+    when the data stops (the bootloader: the length unchanged since its
+    previous look, 200 ms before); a write() here is one burst, so it ends
+    with the write. Flash keeps what was received, the rest erased.
+    `early_last`: the last pack ends after its first byte, as it does when
+    the CPU's r6 is 1 at reset (the bootloader compares the length with r6
+    before it ever sets it); one halfword is programmed.
     """
     def __init__(self, clock, wakes_at=2.0, noise=b"\x00\x01\x00", drop_ack_at=None,
-                 erase_s=0.0):
+                 erase_s=0.0, early_last=False):
+        self.early_last = early_last
         self.clock, self.wakes_at, self.noise = clock, wakes_at, noise
         self.erase_s, self.held = erase_s, None
         self.drop = drop_ack_at
@@ -86,6 +95,13 @@ class SimBootloader:
             return
         if self.state == "data":
             self.buf += b
+            if len(self.packs) == self.count - 1:          # the last announced pack
+                got = self.buf[:2] if self.early_last else self.buf[:su.PACK]
+                self.packs.append(got + b"\xff" * (su.PACK - len(got)))
+                self.buf = b""
+                self._ack(len(self.packs))
+                self.state = "exit"
+                return
             while len(self.buf) >= su.PACK:
                 self.packs.append(self.buf[:su.PACK])
                 self.buf = self.buf[su.PACK:]
@@ -259,16 +275,30 @@ class ImageChecks(unittest.TestCase):
 class Protocol(unittest.TestCase):
     def test_one_pack_install_writes_one_padded_pack(self):
         boot = run(image(2552))
-        self.assertEqual(boot.count, 1)
-        self.assertEqual(len(boot.packs), 1)
+        self.assertEqual(boot.count, 2)                 # the pack, then the tail
+        self.assertEqual(len(boot.packs), 2)
         self.assertEqual(set(boot.packs[0][2552:]), {0xFF})
+        self.assertEqual(set(boot.packs[1]), {0xFF})
 
     def test_full_install(self):
         img = image()
         boot = run(img)
         self.assertEqual(boot.area, 0x05)
-        self.assertEqual(boot.count, 8)
+        self.assertEqual(boot.count, 9)                 # 8 image packs + the tail
         self.assertEqual(b"".join(boot.packs)[:len(img)], img)
+        self.assertEqual(set(b"".join(boot.packs)[len(img):]), {0xFF})
+        self.assertTrue(boot.exited)
+
+    def test_the_last_image_pack_survives_an_early_end_of_the_last_pack(self):
+        # The bootloader ends the last announced pack when its length equals
+        # r6, which it never initialises; the CPU keeps r6 through a reset,
+        # and a reset from a running firmware can leave it at 1 (seen on the
+        # meter: the last pack programmed from its first byte, the rest
+        # erased). The image's own packs must all end on the 10,240-byte path.
+        img = image(3 * su.PACK + 999)
+        boot = run(img, early_last=True)
+        self.assertEqual(b"".join(boot.packs)[:len(img)], img)
+        self.assertEqual(set(b"".join(boot.packs)[len(img):]), {0xFF})
         self.assertTrue(boot.exited)
 
     def test_waits_for_the_meter_to_be_switched_on(self):
