@@ -38,7 +38,13 @@ RC3 plus bobbillybrown's first batch: #25 (R6), #19 (R7), #18 (R8),
   AC reads low" at 6 kHz (0.9100 V, 5999.87 Hz; owner saw it). The relays
   click while dual alternates, as documented. Auto-hold left on from R9
   froze the screen in the first try; rerun in Run.
-- Still to run on the owner's meter: R3, R4 (rest).
+- R3 and R4 passed on RC4 (2026-12-17, owner): digits change whole at
+  HIGH and LOW (FIXED and STOCK), continuity follows every touch, no
+  missed keys, DIGITS over SCPI (`SYST:SETT fixed_digits`) redraws at
+  once both ways; after a power cycle the settings and the recording
+  (18 points, `INT:REC?`) are kept; a saved reading (`SAVE:DATA?`
+  `DCV,1.192,mVDC`) saves as before. **Every row of the card passes on
+  RC4.**
 - Open, not in RC4: #17 (factory record rejected for one capacitance slot
   below 0.6, which also drops R5's trim on that meter; PR to come) and
   #21 (HOLD in power mode: owner's call).
@@ -94,8 +100,8 @@ merged onto RC1's reading strips. `make check` passes (482 tests).
 | --- | --- | --- | --- | --- | --- |
 | R1 | SPEED in AC volts and AC current: each reading the mean of a window (HIGH as before; MID 500 ms, LOW 750 ms, VLO 1 s, ULO 2 s) | dev #79 | #77 | EEVblog #365 | pass (RC1, 2026-12-15) |
 | R2 | The main reading no longer tears: drawn in five full-height strips, sent back to back (outside continuity, ranging, 15 ms recording) | dev #80 | #78 | EEVblog #334, #364, #366 | pass (RC1, 2026-12-15) |
-| R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | in RC2 |
-| R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | in RC2 |
+| R3 | When only digits of the reading change, just their cells are sent, one burst each (bobbillybrown) | [#8](https://github.com/halucinatedhex/OpenOWON/pull/8), [#9](https://github.com/halucinatedhex/OpenOWON/pull/9) | - | EEVblog #334 | pass (RC4, 2026-12-17) |
+| R4 | Link-time optimisation for the UI image: 3.8 KB smaller, slightly faster (bobbillybrown) | [#7](https://github.com/halucinatedhex/OpenOWON/pull/7) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
 | R5 | AC volts 5 V and 50 V ranges: the factory's AC bandwidth trim (HY3131 R30 `ACC`), as stock; the 5 V range's 500 Hz warning goes | [#16](https://github.com/halucinatedhex/OpenOWON/pull/16) | [#11](https://github.com/halucinatedhex/OpenOWON/issues/11) | EEVblog #368 | pass (steps 1-3 on #16's image 2026-12-16; 4-5 on RC4 2026-12-17) |
 | R6 | Installer: one extra 0xFF pack after the image, so OWON's bootloader can't cut the image's last pack short after a `--reset` (bobbillybrown) | [#25](https://github.com/halucinatedhex/OpenOWON/pull/25) | - | OpenOWON#6 | pass (RC4, 2026-12-17) |
 | R7 | Frequency counts on the meter's own HY3131 clock: 4.9152 MHz when factory record +0x86 is 1 (as stock V4.9.1), else 4 MHz; ours is 0, unchanged (bobbillybrown) | [#19](https://github.com/halucinatedhex/OpenOWON/pull/19) | [#12](https://github.com/halucinatedhex/OpenOWON/issues/12) | OpenOWON#12 | pass (RC4, 2026-12-17) |
