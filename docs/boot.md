@@ -24,6 +24,11 @@
   and `hal_early_init()` unmasks them after moving VTOR. Before that fix a
   serial byte in that window (a host polling through power-on) ran the
   bootloader's handler on our variables.
+  Before unmasking, `hal_early_init()` also turns the bootloader's USART0
+  receive interrupt off and clears it if pending (bytes taken at the old baud
+  rate); `serial_board_init()` sets the port up again. Without that, a build
+  without the serial port (`xdm1241`) hung in the default handler on the
+  first byte it received.
 - **Pins:** the `xdm1241` build drives none (RTT log + heartbeat only).
   `xdm1241-serial` (`HAL_SERIAL_CONSOLE`) adds the serial port only: log,
   heartbeat, `*IDN?`, `DIAG:BOOT?` (`install.md`). It is the first image for
