@@ -3,6 +3,11 @@
  * Constants that stock holds as float32 are written as float literals cast to
  * double, so they carry stock's exact value (1.36667f is 1.36667001247...).
  */
+/* Not time-critical: size over speed (the meter build is -O2, and the image
+ * must fit 18 bootloader packs; linker/app.ld). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("Os")
+#endif
 #include "meas.h"
 
 #include <math.h>
