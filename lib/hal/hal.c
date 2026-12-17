@@ -71,7 +71,9 @@ void hal_early_init(void)
     clock_ok = clock_72m_irc8m();
 
     /* Our own vector table. Stock leaves VTOR at the bootloader's table and
-     * relies on it forwarding; we do not. Must precede any interrupt. */
+     * relies on it forwarding; we do not. Must precede any interrupt:
+     * src/reset.S keeps them off from reset until here (the bootloader
+     * hands over with its own USART0 receive interrupt live). */
     __disable_irq();
     SCB->VTOR = (uint32_t)&_app_start;
     __DSB();
