@@ -470,6 +470,14 @@ OO.readingKind = function (text) {
   return /overload|open/i.test(t) ? 'over' : t === 'LOW' ? 'low' : '';
 };
 
+/* The reading's minus apart from its digits: the page draws the sign in a
+ * place of its own, hidden when there is none, so the digits don't move
+ * sideways as a reading near zero changes sign (EEVblog #375, issue #26). */
+OO.readingSign = function (text) {
+  var t = String(text == null ? '' : text);
+  return /^-[0-9.]/.test(t) ? { neg: true, body: t.slice(1) } : { neg: false, body: t };
+};
+
 /* *IDN? as people read it, without the serial number field (screenshots of
  * the page get shared): "OpenOWON 0.2.0-rc7 · XDM1241", "stock firmware
  * V4.3.0 · XDM1241". Like the installer app's describe_meter. */

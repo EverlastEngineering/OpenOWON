@@ -97,6 +97,14 @@ eq(OO.readingKind('Open'), 'over', 'reading style: open continuity');
 eq(OO.readingKind('LOW'), 'low', 'reading style: AC below 1% of the range (issue #71)');
 eq(OO.readingKind('0.00'), '', 'reading style: a number');
 eq(OO.readingKind(undefined), '', 'reading style: nothing yet');
+/* The sign has its own place, so the digits stay put as it comes and goes (EEVblog #375, issue #26) */
+eq(OO.readingSign('-0.001'), { neg: true, body: '0.001' }, 'reading sign: negative');
+eq(OO.readingSign('0.000'), { neg: false, body: '0.000' }, 'reading sign: zero');
+eq(OO.readingSign('-.0012'), { neg: true, body: '.0012' }, 'reading sign: no leading zero');
+eq(OO.readingSign('overload'), { neg: false, body: 'overload' }, 'reading sign: words keep their text');
+eq(OO.readingSign('LOW'), { neg: false, body: 'LOW' }, 'reading sign: LOW');
+eq(OO.readingSign('—'), { neg: false, body: '—' }, 'reading sign: nothing yet');
+eq(OO.readingSign(undefined), { neg: false, body: '' }, 'reading sign: no text');
 
 /* the meter's identity, without its serial number (screenshots get shared) */
 eq(OO.describeIdn('OWON,XDM1241,0,OpenOWON-0.2.0-rc7'), 'OpenOWON 0.2.0-rc7 · XDM1241', 'idn: OpenOWON');
