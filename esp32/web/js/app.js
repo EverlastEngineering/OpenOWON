@@ -148,7 +148,9 @@ function meterInfo() {
 /* ================= reading, controls ================= */
 function showReading() {
   var d = meter.disp;
-  $('rd').textContent = d[0];
+  var sg = OO.readingSign(d[0]);
+  $('rsg').classList.toggle('off', !sg.neg);   /* always there, hidden: its width kept (issue #26) */
+  $('rd').textContent = sg.body;
   $('ru').textContent = d[1];
   $('rng').textContent = d[2] || '—';
   var kind = OO.readingKind(d[0]);
