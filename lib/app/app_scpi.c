@@ -346,8 +346,10 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
         num = zero;
     }
     char out[64];
-    /* Stock pads the integer part to the range's width: "000.00" on 500 mV. */
+    /* Stock pads the integer part to the range's width: "000.00" on 500 mV.
+     * With REL, the range the difference is shown on (as the display). */
     int r = a->range[a->fn], pad = 0;
+    if (a->rel && a->rel_code >= 0) r = a->rel_code;
     int neg = num[0] == '-';
     if (readout_autoranges(a->fn)) {
         int fs = meas_fullscale(a->fn, r), want = 1;
