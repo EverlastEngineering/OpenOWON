@@ -635,31 +635,51 @@ APP_COLD void app_key(app_t *a, app_key_t k)
 
 /* ---- the reading pipeline ---------------------------------------------- */
 
-static double displayed(const app_t *a)
-{
-    return a->rel ? a->value - a->rel_value : a->value;
-}
-
 /* MATH dBm or dB applies: DC or AC volts (issue #28). */
 static bool db_on(const app_t *a)
 {
     return a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV);
 }
 
+/* REL subtracts from the reading itself. Not in dBm or dB (issue #29): there
+ * REL works on the dB figure (db_of), and the volts stay as measured. */
+static bool rel_volts(const app_t *a)
+{
+    return a->rel && !db_on(a);
+}
+
+static double displayed(const app_t *a)
+{
+    return rel_volts(a) ? a->value - a->rel_value : a->value;
+}
+
 /* Volts to what MATH shows: dBm into the reference impedance, or dB against
- * the dB reference. meas_dbm floors the power, so never -inf. */
+ * the dB reference; with REL on, dB against the level REL was pressed at
+ * (rel_value, volts: 0.00 dB there, +6.02 dB at twice the voltage; issue
+ * #29). meas_dbm floors the power, so never -inf. */
 static double db_of(const app_t *a, double volts)
 {
     double rr = meas_dbm_rref[a->rref_idx];
+    if (a->rel) return meas_dbm(volts, rr) - meas_dbm(a->rel_value, rr);
     return a->db_mode ? meas_db(volts, rr, a->db_ref_centi) : meas_dbm(volts, rr);
+}
+
+static double no_minus_zero(double x)   /* a figure to 0.01: never "-0.00" */
+{
+    return fabs(x) < 0.005 ? 0.0 : x;
 }
 
 void app_math_set(app_t *a, app_math_t m, bool db)
 {
     if (m == MATH_DBM && a->fn != MEAS_DCV && a->fn != MEAS_ACV) m = MATH_OFF;
     db = m == MATH_DBM && db;
-    if ((m == MATH_DBM) != (a->math == MATH_DBM) || (m == MATH_DBM && db != a->db_mode))
+    if ((m == MATH_DBM) != (a->math == MATH_DBM) || (m == MATH_DBM && db != a->db_mode)) {
         graph_reset(a);                   /* the trace holds volts, dBm or dB */
+        if (a->rel) {                     /* issue #29: a REL belongs to the figure it was taken on */
+            a->rel = false;
+            app_window_restart(a);
+        }
+    }
     a->math = m;
     a->db_mode = db;
     stats_reset(a);
@@ -672,7 +692,7 @@ bool app_measurement(const app_t *a, double *out)
     int r = a->range[a->fn];
     double v = displayed(a);
     if (a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP)
-        v = meas_suppress_small(a->fn, r, v, false, a->rel);
+        v = meas_suppress_small(a->fn, r, v, false, rel_volts(a));
     else if (a->fn == MEAS_TEMP)
         v = meas_temp_unit(v, a->temp_unit);
     else if (a->fn == MEAS_FREQ && a->period)
@@ -715,7 +735,7 @@ uint8_t app_rec_tag(const app_t *a)
     bool dbm = db_on(a);
     return (uint8_t)((a->fn == MEAS_TEMP ? a->temp_unit : 0) |
                      (a->fn == MEAS_FREQ && a->period) << 2 |
-                     dbm << 3 | (dbm && a->db_mode) << 4 |
+                     dbm << 3 | (dbm && (a->db_mode || a->rel)) << 4 |   /* issue #29: REL is dB */
                      (a->fn == MEAS_DCI && a->power) << 5);     /* B21: watts */
 }
 
@@ -1111,7 +1131,7 @@ static void update(app_t *a)
         double v = displayed(a);
         bool low = false;                /* issue #71: AC below 1% shows LOW; STATS skip it */
         if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
-            meas_below_floor(a->fn, r, v, false, a->rel)) {
+            meas_below_floor(a->fn, r, v, false, rel_volts(a))) {
             v = 0.0;                     /* stock's suppression: the graph draws 0 */
             low = a->fn != MEAS_CAP;
         }
@@ -1589,7 +1609,7 @@ void app_build_view(app_t *a)
     bool over = a->overload;
     if (a->autohold && a->ah_holding) {          /* B15: the held reading */
         r = a->ah_range;
-        d = a->rel ? a->ah_value - a->rel_value : a->ah_value;
+        d = rel_volts(a) ? a->ah_value - a->rel_value : a->ah_value;
         over = false;
     }
     int code = r;
@@ -1603,7 +1623,7 @@ void app_build_view(app_t *a)
         /* Issue #71 (forum #358): below 1% of the range stock shows 0; in AC
          * the display says LOW. SCPI, recording and SAVE keep stock's 0
          * (app_measurement); capacitance keeps its 0 on the display too. */
-        if (meas_below_floor(a->fn, r, d, false, a->rel)) {
+        if (meas_below_floor(a->fn, r, d, false, rel_volts(a))) {
             shown = 0.0;
             low = !over && a->fn != MEAS_CAP;
         }
@@ -1648,14 +1668,13 @@ void app_build_view(app_t *a)
             if (!over && !low) snprintf(vt, sizeof vt, "%s %s   ", v->reading, v->unit);
             else if (low) snprintf(vt, sizeof vt, "LOW   ");
         }
-        if (a->db_mode) snprintf(v->sub, sizeof v->sub, "%sREF %.2f dBm", vt, a->db_ref_centi / 100.0);
+        if (a->rel)                                              /* issue #29: dB against REL's level */
+            snprintf(v->sub, sizeof v->sub, "%sREL %.2f dBm", vt,
+                     no_minus_zero(meas_dbm(a->rel_value, meas_dbm_rref[a->rref_idx])));
+        else if (a->db_mode) snprintf(v->sub, sizeof v->sub, "%sREF %.2f dBm", vt, a->db_ref_centi / 100.0);
         else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
-        if (vt[0] && !low) {
-            double x = db_of(a, shown);
-            if (fabs(x) < 0.005) x = 0.0;                         /* never "-0.00" */
-            snprintf(v->reading, sizeof v->reading, "%.2f", x);
-        }
-        snprintf(v->unit, sizeof v->unit, "%s", a->db_mode ? "dB" : "dBm");
+        if (vt[0] && !low) snprintf(v->reading, sizeof v->reading, "%.2f", no_minus_zero(db_of(a, shown)));
+        snprintf(v->unit, sizeof v->unit, "%s", a->db_mode || a->rel ? "dB" : "dBm");
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */
     }

@@ -10,10 +10,11 @@ RC image), *pass* / *fail* (with the date and a note).
 
 ## RC1: 0.2.5-rc1 (not built yet)
 
-0.2.4 plus #27 (R1, merged on `main`) and #28 (R2, open PR). The version
-strings stay 0.2.4 until the RC is built.
+0.2.4 plus #27 (R1, merged on `main`), #28 (R2, open PR #30) and #29
+(R3, open PR #31, stacked on #30). The version strings stay 0.2.4 until the RC
+is built.
 
-- Meter: R2 changes the meter image (`xdm1241-ui`).
+- Meter: R2 and R3 change the meter image (`xdm1241-ui`).
 - Link: R1 and R2 change the page (`esp32/web`): R1 the reading's sign, R2
   a "dB reference" row in the page's settings. The Link image needs the RC's
   page for R1 and R2's step 6.
@@ -33,7 +34,8 @@ strings stay 0.2.4 until the RC is built.
 | # | Change | PR | Issue | Source | Status |
 | --- | --- | --- | --- | --- | --- |
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC |
-| R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | #28's PR | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | open PR |
+| R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | open PR |
+| R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31) (on #30) | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | open PR |
 
 ## Tests (in order of play; ~20 min)
 
@@ -68,6 +70,26 @@ autorange. Note the volts reading first.
 8. **Overload:** AC volts manual 500 mV range with more than 0.55 V in, MATH
    to dBm: `overload` in the big digits, `REF 600 Ω` alone under them; no
    `-inf` or `nan` anywhere.
+
+### R3: REL in dBm and dB (~5 min, the R2 setup)
+
+The same steady AC source; a way to change its level by a known ratio
+helps (a generator's amplitude doubled, or the computer's volume slider
+with the volts read in AC volts first). Without one, steps 1, 4 and 5.
+
+1. MATH to dBm, then F1 (REL). **Pass:** big digits `0.00`, unit dB, REL in
+   the top bar; the line under them `<volts> V AC   REL <level> dBm`, the
+   level being the dBm before REL.
+2. Double the voltage (watch the volts on the line under the digits).
+   **Pass:** about +6.02 dB; half the voltage about -6.02 dB. The volts on
+   the line are the real volts, not a difference.
+3. F5 (REF) steps the impedance: the dB figure does not change.
+4. F1 again (REL off). **Pass:** back to dBm, unit dBm. Then MATH to dB:
+   F1, `0.00`; F1 off: dB against the dB REFERENCE as before (Utility still
+   shows the same dB REFERENCE).
+5. SCPI with REL on in dBm: `CALC:FUNC?` answers `NULL`; `MEAS?` and
+   `MEAS:SHOW?` give the big digits (`6.02dB`). `CALC:STAT OFF`: REL and
+   MATH off. With REL on, MATH (to dB, or off) turns REL off.
 
 ### R1: the Live view's sign (~3 min)
 

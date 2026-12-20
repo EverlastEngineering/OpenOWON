@@ -51,7 +51,7 @@ Key names are the front-panel labels from OWON's manual.
 
 | Key | Does |
 | --- | --- |
-| F1 | **REL**: the current reading becomes zero. Works with statistics and dB |
+| F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
@@ -86,6 +86,14 @@ in dB. The top bar says dBm or dB.
   **dBm reference** does.
 - **dB** is that dBm minus Utility → **dB reference** (stock's *dB Rel*):
   with the reference at 9.92 dBm, 0.7746 V into 600 Ω reads −9.92 dB.
+- **REL** (F1) in dBm or dB makes the level it is pressed at the reference:
+  the big digits read **0.00 dB** there and follow the level in dB from it
+  (twice the voltage reads +6.02 dB, half −6.02 dB), whatever the
+  impedance. The line under them shows the volts, as measured, and
+  `REL <level> dBm`. REL off goes back to dBm or dB as before: REL never
+  changes the dB reference. MATH moving into, out of or between dBm and dB
+  turns REL off, so dBm and dB always come from the volts as measured
+  (issue #29, EEVblog #382).
 - Overload and no reading stay words (`overload`, `-----`); AC below 1 % of
   the range shows LOW, as in volts. `MEAS?` and `MEAS:SHOW?`, SAVE, recording,
   the graph and the Link page all give the dBm or dB figure the display
@@ -100,7 +108,8 @@ AC volts and AC current can't measure below 1% of the range (5 mV on
 like no signal at all; OpenOWON shows **LOW**, dimmed, where the digits go,
 with the unit under it. 4.9 mV AC reads LOW; 5.0 mV reads 5.00 mV.
 
-- **REL on:** no floor, the value shows, as on stock.
+- **REL on:** no floor, the value shows, as on stock. (In dBm and dB REL
+  works on the dB figure, so the floor stays.)
 - **Dual display:** LOW where the AC reading is (the main reading, or the
   line under it when swapped). An AC second reading beside DC has no
   floor and shows its value.

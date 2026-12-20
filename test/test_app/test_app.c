@@ -3791,6 +3791,126 @@ static void test_link_D_record_in_db(void)
     TEST_ASSERT_NOT_NULL(strstr(link_last('S'), "math=DB;"));
 }
 
+/* ---- issue #29 (EEVblog #382): REL in dBm and dB works on the dB figure ----- */
+
+static void test_rel_in_dbm_reads_0db_then_6db(void)
+{
+    app_key(&app, KEY_V);
+    w->acv = 0.5;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);              /* dBm */
+    sim_board_run(&app, 1000);
+    READS("-3.80");                                               /* 0.5 V into 600 ohm */
+    app_key(&app, KEY_F1);                                        /* REL: this level is 0 dB */
+    sim_board_run(&app, 1500);
+    TEST_ASSERT_TRUE(app.rel);
+    READS("0.00");
+    TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.status, "REL"));
+    TEST_ASSERT_EQUAL_STRING("0.5000 V AC   REL -3.80 dBm", app.view.sub);   /* the level REL took */
+    w->acv = 1.0;                                                 /* twice the voltage */
+    sim_board_run(&app, 3000);
+    READS("6.02");
+    TEST_ASSERT_EQUAL_STRING("1.0000 V AC   REL -3.80 dBm", app.view.sub);   /* volts un-REL'd */
+    app_key(&app, KEY_F5);                                        /* the impedance: no change in a ratio */
+    sim_board_run(&app, 1000);
+    READS("6.02");
+    app_key(&app, KEY_F1);                                        /* REL off: dBm again, at 800 ohm */
+    sim_board_run(&app, 1500);
+    TEST_ASSERT_FALSE(app.rel);
+    READS("0.97");                                                /* 1 V into 800 ohm */
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
+    TEST_ASSERT_FALSE(app.db_mode);
+}
+
+/* In dB the same, and REL off goes back to dB against the stored reference,
+ * which REL never changes. */
+static void test_rel_in_db_leaves_the_db_reference(void)
+{
+    app.db_ref_centi = 992;
+    app_key(&app, KEY_V);
+    w->acv = 0.5;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);   /* dB */
+    sim_board_run(&app, 1000);
+    READS("-13.72");
+    app_key(&app, KEY_F1);
+    sim_board_run(&app, 1500);
+    READS("0.00");
+    w->acv = 0.25;                                                /* half: -6.02 dB */
+    sim_board_run(&app, 3000);
+    READS("-6.02");
+    TEST_ASSERT_EQUAL_INT32(992, app.db_ref_centi);
+    app_key(&app, KEY_F1);
+    sim_board_run(&app, 1500);
+    READS("-19.74");                                              /* 0.25 V: -9.82 dBm - 9.92 */
+    TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
+    TEST_ASSERT_TRUE(app.db_mode);
+}
+
+/* SCPI says what the keys did and gives what the display shows. */
+static void test_rel_in_db_over_scpi(void)
+{
+    app_key(&app, KEY_V);
+    w->acv = 0.5;
+    sim_board_run(&app, 3000);
+    ask("CALC:FUNC DBM", 1000);
+    app_key(&app, KEY_F1);
+    w->acv = 1.0;
+    sim_board_run(&app, 3000);
+    READS("6.02");
+    TEST_ASSERT_EQUAL_STRING("NULL", ask("CALC:FUNC?", 5));      /* REL first, as stock */
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, 6.02, atof(ask("MEAS?", 5)));
+    TEST_ASSERT_EQUAL_STRING("6.02dB", ask("MEAS:SHOW?", 5));
+    int n = app_save_point(&app);                                 /* SAVE keeps it as shown */
+    TEST_ASSERT_TRUE(n > 0);
+    char lab[32], val[40];
+    TEST_ASSERT_TRUE(app_saved_row(&app, n - 1, lab, sizeof lab, val, sizeof val));
+    TEST_ASSERT_EQUAL_STRING("6.02 dB", val);
+    app_key(&app, KEY_F1);                                        /* REL off */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_EQUAL_STRING("DBM", ask("CALC:FUNC?", 5));
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, 2.22, atof(ask("MEAS?", 5)));
+    ask("CALC:FUNC NULL", 1500);                                  /* the same as F1 */
+    TEST_ASSERT_TRUE(app.rel);
+    READS("0.00");
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, 0.0, atof(ask("MEAS?", 5)));
+    ask("CALC:STAT OFF", 1000);
+    TEST_ASSERT_FALSE(app.rel);
+    TEST_ASSERT_EQUAL_INT(MATH_OFF, app.math);
+}
+
+/* A REL belongs to the figure it was taken on: MATH moving into, out of or
+ * between dBm and dB clears it; dBm and dB never come from REL'd volts. */
+static void test_math_change_clears_rel_across_db(void)
+{
+    app_key(&app, KEY_V);
+    w->acv = 1.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_MATH);                                      /* STATS */
+    app_key(&app, KEY_F1);                                        /* a volts REL: 0 V */
+    TEST_ASSERT_TRUE(app.rel);
+    app_key(&app, KEY_MATH);                                      /* dBm: not of 0 V */
+    TEST_ASSERT_FALSE(app.rel);
+    sim_board_run(&app, 1500);
+    READS("2.22");
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_TRUE(app.rel);
+    app_key(&app, KEY_MATH);                                      /* dB: the REL goes */
+    TEST_ASSERT_FALSE(app.rel);
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_TRUE(app.rel);
+    app_key(&app, KEY_MATH);                                      /* off: and here */
+    TEST_ASSERT_FALSE(app.rel);
+    sim_board_run(&app, 1500);
+    READS("1.0000");
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);
+    app_key(&app, KEY_F1);
+    app_key(&app, KEY_V);                                         /* a function change, as ever */
+    TEST_ASSERT_FALSE(app.rel);
+}
+
 /* ---- dual display (stock parity: ACV/ACI + frequency, manual p. 27) --------- */
 
 static void test_dual_display(void)
@@ -5453,5 +5573,9 @@ int main(void)
     RUN_TEST(test_db_scpi_agrees_with_the_keys);
     RUN_TEST(test_db_saved_recorded_and_graphed);
     RUN_TEST(test_link_D_record_in_db);
+    RUN_TEST(test_rel_in_dbm_reads_0db_then_6db);
+    RUN_TEST(test_rel_in_db_leaves_the_db_reference);
+    RUN_TEST(test_rel_in_db_over_scpi);
+    RUN_TEST(test_math_change_clears_rel_across_db);
     return UNITY_END();
 }

@@ -16,7 +16,7 @@ Feature by feature, with screenshots. For how to use each one, see the
 | **Bar graph** | ✗ | ✓ | • under the reading, zero in the middle for DC and REL<br><img src="screens/bargraph.png" width="240" alt="bargraph"> |
 | **Saved readings** | the 1,000-point log keeps each point's function, shown as a list | **169, mixed units, timed** | • F5 saves the reading on screen, in any function<br>• a list on the meter: number, time, value and unit<br>• survives power cuts<br>• download with `SAVE:DATA?` in stock's format |
 | **Clock and timestamps** | ✗ | ✓ | • a real-time clock on its backup cell, set over SCPI, from the Link's page, or by NTP through the Link<br>• each recording keeps its start time; the browse cursor shows clock time |
-| **Statistics with REL** | ✗ | ✓ | • REL works alongside min / max / average and dB/dBm<br><img src="screens/stats.png" width="240" alt="stats"> |
+| **Statistics with REL** | ✗ | ✓ | • REL works alongside min / max / average<br>• in dB/dBm, REL makes the present level 0.00 dB<br><img src="screens/stats.png" width="240" alt="stats"> |
 | **Auto-hold** | ✗ | ✓ | • probe, wait for the beep, lift, read<br>• RUN/STOP cycles run → hold → auto-hold<br><img src="screens/autohold.png" width="240" alt="autohold"> |
 | **Beeper** | one tone | **adjustable** | • pitch and volume<br>• the key click at its own volume, down to off, with continuity still loud<br>• seven styles: classic, soft, chirp, drop, double, two-tone, warble<br>• attack, release and glide<br><img src="screens/beeper.png" width="240" alt="beeper"> |
 | **Diode beep** | fixed | **per junction** | • one short beep per junction<br>• at a threshold you choose<br><img src="screens/diode.png" width="240" alt="diode"> |
