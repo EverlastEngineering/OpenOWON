@@ -11,7 +11,7 @@ RC image), *pass* / *fail* (with the date and a note).
 ## RC1: 0.2.5-rc1 (not built yet)
 
 0.2.4 plus #27 (R1, merged on `main`), #28 (R2, open PR #30) and #29
-(R3, open PR stacked on #30). The version strings stay 0.2.4 until the RC
+(R3, open PR #31, stacked on #30). The version strings stay 0.2.4 until the RC
 is built.
 
 - Meter: R2 and R3 change the meter image (`xdm1241-ui`).
@@ -35,7 +35,7 @@ is built.
 | --- | --- | --- | --- | --- | --- |
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC |
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | open PR |
-| R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | #29's PR (on #30) | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | open PR |
+| R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31) (on #30) | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | open PR |
 
 ## Tests (in order of play; ~20 min)
 
