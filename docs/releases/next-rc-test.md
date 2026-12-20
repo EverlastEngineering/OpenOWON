@@ -1,4 +1,82 @@
-# Next release: meter test plan and results
+# 0.2.5: meter test plan and results
 
-No release candidate is open. The bench card for the next RC goes here.
+The bench card for the RCs after 0.2.4. Each change came from a forum
+report, was checked by host tests and the simulator, then goes on a meter.
+The RCs are public pre-releases on GitHub, for anyone who wants to test.
 0.2.4's card and results: `0.2.4-rc-test.md`.
+
+**Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
+RC image), *pass* / *fail* (with the date and a note).
+
+## RC1: 0.2.5-rc1 (not built yet)
+
+0.2.4 plus #27 (R1, merged on `main`) and #28 (R2, open PR). The version
+strings stay 0.2.4 until the RC is built.
+
+- Meter: R2 changes the meter image (`xdm1241-ui`).
+- Link: R1 and R2 change the page (`esp32/web`): R1 the reading's sign, R2
+  a "dB reference" row in the page's settings. The Link image needs the RC's
+  page for R1 and R2's step 6.
+
+## Setup (once, ~5 min)
+
+1. Meter on the Link, running `OpenOWON-0.2.4`. `*IDN?` first.
+2. Owner's OK, then install the RC's meter image through the Link
+   (`/api/image`, then `/api/install`) and the Link image with the RC's page.
+   The update clears OpenOWON's settings, recordings and saved readings (B8);
+   calibration is never touched.
+3. Utility shows the RC's version. A quick DC volts reading on a known
+   source still reads as before (regression smoke).
+
+## Changes in this RC
+
+| # | Change | PR | Issue | Source | Status |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC |
+| R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | #28's PR | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | open PR |
+
+## Tests (in order of play; ~20 min)
+
+### R2: dBm and dB on the keys (~15 min, a steady AC source)
+
+A steady AC source of about 0.5-2 V RMS into V/COM: a generator, or the
+computer's headphone output playing a 1 kHz tone (volume fixed). AC volts,
+autorange. Note the volts reading first.
+
+1. **The cycle:** MATH four times. **Pass:** STATS, then dBm, then dB, then
+   off (top bar: STATS, dBm, dB, nothing). In ohms, MATH goes STATS → off.
+2. **dBm big:** MATH to dBm. **Pass:** the big digits show dBm with two
+   decimals and the unit dBm; the line under them `<volts> V AC   REF 600 Ω`.
+   Check the figure: dBm = 10·log10(V² / 600 × 1000); 0.7746 V is 0.00 dBm,
+   1.000 V is +2.22 dBm. F5 (REF) steps the impedance: 600 → 800 Ω lowers it
+   by 1.25 dB.
+3. **dB REFERENCE:** F5 back to 600 Ω (or Utility → dBm REFERENCE). Utility →
+   dB REFERENCE: RIGHT ten times reads `10.00 dBm`; FINE, LEFT eight times
+   reads `9.92 dBm`. EXIT.
+4. **dB big:** MATH to dB. **Pass:** big digits = the dBm from step 2 minus
+   9.92 (0.7746 V reads -9.92 dB), unit dB, the line under them
+   `<volts> V AC   REF 9.92 dBm`.
+5. **SCPI agrees:** `CALC:FUNC?` answers `DB`; `MEAS?` within 0.01 of the big
+   digits; `MEAS:SHOW?` the big digits with `dB` (`-9.92dB`).
+   `CALC:FUNC DBM` turns the display to dBm; `CALC:DB:REF 3` sets the menu's
+   dB REFERENCE to `3.00 dBm`. Set it back to 9.92 from the menu.
+6. **Link page:** the big reading on the page shows the dB figure and `dB`;
+   the settings drawer has "dB reference (0.01 dBm)" at 992.
+7. **Kept:** with dB showing, SAVE KEY on (RECORD twice, F1, EXIT), F5 saves:
+   the SAVED list shows `-9.92 dB` (or the reading). Power-cycle: Utility →
+   dB REFERENCE still `9.92 dBm` (MATH itself starts off, as before).
+8. **Overload:** AC volts manual 500 mV range with more than 0.55 V in, MATH
+   to dBm: `overload` in the big digits, `REF 600 Ω` alone under them; no
+   `-inf` or `nan` anywhere.
+
+### R1: the Live view's sign (~3 min)
+
+1. DC volts with the leads shorted (a reading flickering around 0.0000), the
+   Link page open on a computer.
+2. **Pass:** as the reading goes between `0.0000` and `-0.0001`, the digits
+   stay where they are; the minus shows and hides in its own place.
+
+## Results
+
+| Date | Row | Result | Note |
+| --- | --- | --- | --- |

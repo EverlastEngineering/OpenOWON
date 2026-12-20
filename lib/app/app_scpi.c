@@ -332,11 +332,13 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     if (a->overload) { scpi_reply(s, "overload"); return; }
     double v;
     app_measurement(a, &v);
+    const app_view_t *vw = &a->view;
     if (a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV)) {
-        scpi_replyf(s, "%.2f%s", v, a->db_mode ? "dB" : "dBm");
+        /* the big digits (issue #28); LOW is stock's 0 V, the floor's -90 dBm */
+        if (vw->low || !vw->reading[0]) scpi_replyf(s, "%.2f%s", v, vw->unit);
+        else scpi_replyf(s, "%s%s", vw->reading, vw->unit);
         return;
     }
-    const app_view_t *vw = &a->view;
     const char *num = vw->reading;
     char zero[24];
     if (vw->low) {                       /* issue #71: the display says LOW; stock's 0 here */
@@ -429,12 +431,10 @@ static void h_calc_func(scpi_t *s, const scpi_call_t *c)
         a->rel = true; a->rel_value = a->value;
         app_window_restart(a);                /* issue #70 */
     } else if (scpi_match_word(f, "AVERage")) {
-        a->math = MATH_STATS;                 /* fresh statistics, as the MATH key does */
-        a->st_min = INFINITY; a->st_max = -INFINITY; a->st_sum = 0; a->st_n = 0;
+        app_math_set(a, MATH_STATS, false);   /* fresh statistics, as the MATH key does */
     } else if (scpi_match_word(f, "DB") || scpi_match_word(f, "DBM")) {
         if (a->fn != MEAS_DCV && a->fn != MEAS_ACV) { scpi_error(s, SCPI_E_SETTINGS); return; }
-        a->math = MATH_DBM;
-        a->db_mode = scpi_match_word(f, "DB");
+        app_math_set(a, MATH_DBM, scpi_match_word(f, "DB"));   /* as the MATH key (issue #28) */
     } else { scpi_error(s, SCPI_E_PARAM); return; }
     a->dirty = true;
 }
@@ -447,7 +447,8 @@ static void h_calc_state(scpi_t *s, const scpi_call_t *c)
     if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
     if (!on) {
         if (a->rel) app_window_restart(a);    /* issue #70 */
-        a->rel = false; a->math = MATH_OFF; a->dirty = true;
+        a->rel = false;
+        app_math_set(a, MATH_OFF, false);
     }
 }
 
@@ -468,8 +469,11 @@ static void h_db_ref(scpi_t *s, const scpi_call_t *c)
      * "%05d" ("00050"); the dB reference itself has no query there. */
     if (c->query) { scpi_replyf(s, "%05u", meas_dbm_rref[a->rref_idx]); return; }
     double v;
-    if (!c->argc || !scpi_parse_number(c->argv[0], &v) || fabs(v) > 200) { scpi_error(s, SCPI_E_PARAM); return; }
-    a->db_ref_centi = (int32_t)lround(v * 100.0);
+    if (!c->argc || !scpi_parse_number(c->argv[0], &v) || fabs(v) * 100.0 > APP_DB_REF_MAX_CENTI) {
+        scpi_error(s, SCPI_E_PARAM);
+        return;
+    }
+    a->db_ref_centi = (int32_t)lround(v * 100.0);   /* the Utility menu's dB REFERENCE, kept (issue #28) */
     a->dirty = true;
 }
 

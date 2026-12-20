@@ -232,7 +232,9 @@ static void test_acv_and_dbm(void)
     app_key(&app, KEY_MATH);
     app_key(&app, KEY_MATH);
     sim_board_run(&app, 3000);                   /* overload, the top range, then 5 V */
-    TEST_ASSERT_EQUAL_STRING("0.00 dBm  REF 600 \xCE\xA9", app.view.sub);
+    READS("0.00");                               /* issue #28: dBm in the big digits */
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 600 \xCE\xA9", app.view.sub);
 }
 
 static void test_current(void)
@@ -739,6 +741,7 @@ static void test_panel_stays_current_through_every_screen(void)
     app_key(&app, KEY_F1);           panel_is_current("REL off");
     app_key(&app, KEY_MATH);         panel_is_current("stats");
     app_key(&app, KEY_MATH);         panel_is_current("dBm");
+    app_key(&app, KEY_MATH);         panel_is_current("dB");
     app_key(&app, KEY_MATH);         panel_is_current("math off");
     app_key(&app, KEY_DOWN);         panel_is_current("manual range");
     app_key(&app, KEY_F2);           panel_is_current("auto again");
@@ -2350,6 +2353,7 @@ static void test_setreg_names_unique_and_cover_menu(void)
         for (int j = 0; j < i; j++) TEST_ASSERT_TRUE(strcmp(d->name, setreg_def(j)->name) != 0);
         TEST_ASSERT_EQUAL_PTR(d, setreg_find(d->name));
     }
+    seen[MI_DB_REF_FINE] = true;               /* dB REFERENCE's own setting, 0.01 dB a press */
     for (int m = 0; m < MI_COUNT; m++) TEST_ASSERT_TRUE_MESSAGE(seen[m], menu_labels[m]);
     TEST_ASSERT_NULL(setreg_find("nonsense"));
 }
@@ -2897,7 +2901,7 @@ static void test_serial_show_setreg_and_record(void)
     uint8_t rec[SETTINGS_MAX_LEN];
     app.serial_show = APP_SERIAL_HIDDEN;
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_EQUAL_size_t(54, n);
+    TEST_ASSERT_TRUE(n >= 54);                                     /* later issues append */
     TEST_ASSERT_EQUAL_UINT8(APP_SERIAL_HIDDEN, rec[52]);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
@@ -3553,6 +3557,240 @@ static void test_scpi_dbm(void)
     TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
 }
 
+/* ---- issue #28 (EEVblog #380, #382): dB and dBm in the big digits ----------- */
+
+/* 0 dBm into 600 ohm, AC volts, settled on the 5 V range. */
+static void acv_at_0dbm(void)
+{
+    app_key(&app, KEY_V);
+    w->acv = sqrt(0.6);
+    sim_board_run(&app, 3000);
+}
+
+static void test_math_key_cycles_stats_dbm_db(void)
+{
+    acv_at_0dbm();
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
+    TEST_ASSERT_FALSE(app.db_mode);
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
+    TEST_ASSERT_TRUE(app.db_mode);
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_OFF, app.math);
+    TEST_ASSERT_FALSE(app.db_mode);
+    app_key(&app, KEY_OHM);                                       /* not volts: no dBm or dB */
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
+    app_key(&app, KEY_MATH);
+    TEST_ASSERT_EQUAL_INT(MATH_OFF, app.math);
+}
+
+static void test_dbm_and_db_in_the_big_digits(void)
+{
+    app.db_ref_centi = 992;
+    acv_at_0dbm();
+    READS("0.7746");
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);              /* dBm */
+    sim_board_run(&app, 1000);
+    READS("0.00");
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 600 \xCE\xA9", app.view.sub);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.status, "dBm"));
+    TEST_ASSERT_FALSE(app.view.bar);
+    TEST_ASSERT_FALSE(app.view.hires);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 steps the impedance */
+    TEST_ASSERT_EQUAL_STRING("600", app.view.key_value[4]);
+
+    app_key(&app, KEY_MATH);                                      /* dB, against 9.92 dBm */
+    sim_board_run(&app, 1000);
+    READS("-9.92");
+    TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
+    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 still the impedance */
+    app_key(&app, KEY_F5);                                        /* 600 -> 800 ohm: -1.25 dB */
+    sim_board_run(&app, 1000);
+    READS("-11.17");
+
+    app_key(&app, KEY_MATH);                                      /* off: volts again */
+    sim_board_run(&app, 1000);
+    READS("0.7746");
+    TEST_ASSERT_EQUAL_STRING("V AC", app.view.unit);
+}
+
+/* DC volts too, either sign; -0.00 never shows. */
+static void test_dbm_in_dc_volts(void)
+{
+    w->dcv = -sqrt(0.6);
+    sim_board_run(&app, 2000);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);
+    sim_board_run(&app, 1000);
+    READS("0.00");
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("-0.7746 V DC   REF 600 \xCE\xA9", app.view.sub);
+}
+
+/* No reading and overload stay words: never -inf, nan or a dBm of nothing. */
+static void test_db_overload_and_no_reading(void)
+{
+    app_key(&app, KEY_V);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);
+    app_build_view(&app);
+    READS("-----");
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    app_key(&app, KEY_DOWN);                                      /* manual, 500 mV */
+    w->acv = 2.0;
+    sim_board_run(&app, 3000);
+    READS("overload");
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    TEST_ASSERT_TRUE(app.view.overload);
+    TEST_ASSERT_NULL(strstr(app.view.sub, "inf"));
+    TEST_ASSERT_NULL(strstr(app.view.sub, "nan"));
+    TEST_ASSERT_EQUAL_STRING("overload", ask("MEAS:SHOW?", 5));
+}
+
+static void test_db_reference_from_the_menu(void)
+{
+    TEST_ASSERT_EQUAL_INT32(0, app.db_ref_centi);
+    menu_goto(MI_DB_REF);
+    char b[24];
+    menu_value(&app, MI_DB_REF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("0.00 dBm", b);
+    for (int i = 0; i < 10; i++) app_key(&app, KEY_RIGHT);        /* 1 dB a press */
+    TEST_ASSERT_EQUAL_INT32(1000, app.db_ref_centi);
+    menu_goto(MI_DB_REF_FINE);
+    for (int i = 0; i < 8; i++) app_key(&app, KEY_LEFT);          /* 0.01 dB a press */
+    TEST_ASSERT_EQUAL_INT32(992, app.db_ref_centi);
+    menu_value(&app, MI_DB_REF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("9.92 dBm", b);
+    menu_value(&app, MI_DB_REF_FINE, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("9.92 dBm", b);
+    app.db_ref_centi = APP_DB_REF_MAX_CENTI - 50;                 /* the ends hold */
+    menu_adjust(&app, MI_DB_REF, +1);
+    TEST_ASSERT_EQUAL_INT32(APP_DB_REF_MAX_CENTI, app.db_ref_centi);
+    menu_adjust(&app, MI_DB_REF_FINE, +1);
+    TEST_ASSERT_EQUAL_INT32(APP_DB_REF_MAX_CENTI, app.db_ref_centi);
+    app.db_ref_centi = -APP_DB_REF_MAX_CENTI + 1;
+    menu_adjust(&app, MI_DB_REF_FINE, -1);
+    menu_adjust(&app, MI_DB_REF_FINE, -1);
+    TEST_ASSERT_EQUAL_INT32(-APP_DB_REF_MAX_CENTI, app.db_ref_centi);
+    menu_value(&app, MI_DB_REF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("-200.00 dBm", b);
+    /* the Link page's setting: 0.01 dBm units */
+    const sr_def_t *d = setreg_find("db_ref");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(SR_INT, d->type);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, -350));
+    TEST_ASSERT_EQUAL_INT32(-350, app.db_ref_centi);
+    TEST_ASSERT_EQUAL_INT(-350, setreg_get(&app, d));
+    TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, d, APP_DB_REF_MAX_CENTI + 1));
+    /* LOAD DEFAULTS puts it back to 0 */
+    app_factory_defaults(&app);
+    TEST_ASSERT_EQUAL_INT32(0, app.db_ref_centi);
+}
+
+static void test_db_reference_persists_and_old_records_load(void)
+{
+    menu_goto(MI_DB_REF);
+    for (int i = 0; i < 3; i++) app_key(&app, KEY_LEFT);         /* -3.00 dBm */
+    app_key(&app, KEY_UTILITY);
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_INT32(-300, app.db_ref_centi);
+
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 56);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)(-300 & 0xFF), rec[54]);    /* int16 LE */
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)((-300 >> 8) & 0xFF), rec[55]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    fresh.db_ref_centi = 0;
+    settings_apply(&fresh, rec, 54, SETTINGS_VERSION);           /* a 0.2.4 record */
+    TEST_ASSERT_EQUAL_INT32(0, fresh.db_ref_centi);
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT32(-300, fresh.db_ref_centi);
+    rec[54] = 0x30; rec[55] = 0x75;                              /* 30000: out of range, ignored */
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT32(-300, fresh.db_ref_centi);
+}
+
+/* SCPI and the keys agree: the same mode, reference and value. */
+static void test_db_scpi_agrees_with_the_keys(void)
+{
+    acv_at_0dbm();
+    ask("CALC:DB:REF 9.92", 5);
+    TEST_ASSERT_EQUAL_INT32(992, app.db_ref_centi);
+    char b[24];
+    menu_value(&app, MI_DB_REF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("9.92 dBm", b);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);              /* dBm */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_EQUAL_STRING("DBM", ask("CALC:FUNC?", 5));
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, atof(app.view.reading), atof(ask("MEAS?", 5)));
+    char show[32];
+    snprintf(show, sizeof show, "%sdBm", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING(show, ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_MATH);                                      /* dB */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_EQUAL_STRING("DB", ask("CALC:FUNC?", 5));
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, atof(app.view.reading), atof(ask("MEAS?", 5)));
+    TEST_ASSERT_DOUBLE_WITHIN(0.006, -9.92, atof(ask("MEAS?", 5)));
+    snprintf(show, sizeof show, "%sdB", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING(show, ask("MEAS:SHOW?", 5));
+    ask("CALC:FUNC DBM", 1000);                                   /* and SCPI moves the keys' view */
+    TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
+    app_key(&app, KEY_MATH);                                      /* the next press: dB */
+    TEST_ASSERT_TRUE(app.db_mode);
+    ask("CALC:STAT OFF", 1000);
+    TEST_ASSERT_EQUAL_STRING("V AC", app.view.unit);
+}
+
+/* SAVE, recording and the graph keep what the display shows. */
+static void test_db_saved_recorded_and_graphed(void)
+{
+    app.db_ref_centi = 992;
+    acv_at_0dbm();
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);   /* dB */
+    sim_board_run(&app, 3000);
+    READS("-9.92");
+    int n = app_save_point(&app);
+    TEST_ASSERT_TRUE(n > 0);
+    char lab[32], val[40];
+    TEST_ASSERT_TRUE(app_saved_row(&app, n - 1, lab, sizeof lab, val, sizeof val));
+    TEST_ASSERT_EQUAL_STRING("-9.92 dB", val);
+    TEST_ASSERT_TRUE(app.trace.n > 0);                            /* the graph is in dB too */
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, -9.92f, trace_at(&app.trace, app.trace.n - 1));
+    TEST_ASSERT_TRUE(trace_at(&app.trace, 0) < 0.0f);             /* no volts left from before */
+    app.rec_manual = true;
+    TEST_ASSERT_EQUAL_INT(0, app_rec_start(&app));
+    TEST_ASSERT_EQUAL_INT(0, app_rec_point(&app));
+    app_rec_stop(&app);
+    char num[24], unit[16];
+    float f;
+    TEST_ASSERT_TRUE(dlog_get(&app.log, app.log.count - 1, &f));
+    app_point_text(app.log.fn, app.log.tag, f, num, sizeof num, unit, sizeof unit);
+    TEST_ASSERT_EQUAL_STRING("-9.92", num);
+    TEST_ASSERT_EQUAL_STRING("dB", unit);
+}
+
+/* The Link page draws the D record's reading and unit: dB there too. */
+static void test_link_D_record_in_db(void)
+{
+    app.db_ref_centi = 992;
+    acv_at_0dbm();
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);
+    link_on();
+    link_run(1500);
+    const char *d = link_last('D');
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_STRING_LEN("-9.92,dB,", d, 9);
+    TEST_ASSERT_NOT_NULL(strstr(link_last('S'), "math=DB;"));
+}
+
 /* ---- dual display (stock parity: ACV/ACI + frequency, manual p. 27) --------- */
 
 static void test_dual_display(void)
@@ -3631,7 +3869,8 @@ static void test_dual_display_rules(void)
     TEST_ASSERT_FALSE(app.dual);
     TEST_ASSERT_EQUAL_INT(MATH_STATS, app.math);
 
-    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);         /* math off again */
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);         /* dBm, dB (issue #28) */
+    app_key(&app, KEY_MATH);                                  /* math off again */
     app_dual_on(&app);
     sim_board_run(&app, 1500);
     app_key(&app, KEY_F1);                                    /* REL: dual off, REL on */
@@ -5205,5 +5444,14 @@ int main(void)
     RUN_TEST(test_scpi_and_link_at_vlo_and_ulo);
     RUN_TEST(test_recording_at_slow_speeds);
     RUN_TEST(test_auto_hold_and_graph_span_at_slow_speeds);
+    RUN_TEST(test_math_key_cycles_stats_dbm_db);
+    RUN_TEST(test_dbm_and_db_in_the_big_digits);
+    RUN_TEST(test_dbm_in_dc_volts);
+    RUN_TEST(test_db_overload_and_no_reading);
+    RUN_TEST(test_db_reference_from_the_menu);
+    RUN_TEST(test_db_reference_persists_and_old_records_load);
+    RUN_TEST(test_db_scpi_agrees_with_the_keys);
+    RUN_TEST(test_db_saved_recorded_and_graphed);
+    RUN_TEST(test_link_D_record_in_db);
     return UNITY_END();
 }

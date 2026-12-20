@@ -38,6 +38,7 @@
 #define APP_RTD_LEAD_STEP     50     /* menu step, milliohms */
 #define APP_CJ_OFFSET_MAX     50     /* +-5.0 C, in 0.1 C (B29) */
 #define APP_UCAL_N            16     /* readings averaged for a user-calibration step (B31) */
+#define APP_DB_REF_MAX_CENTI 20000   /* dB REFERENCE: -200.00 .. +200.00 dBm, as CALC:DB:REF (issue #28) */
 typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } ucal_job_state_t;
 /* AC above the usable band (B20): under 1% error to ~4 kHz, -3 dB at
  * 8.4 kHz on stock (#288). Flagged when dual display knows the frequency.
@@ -215,7 +216,7 @@ typedef struct app {
     app_f5_t  f5_key;                 /* preference: the F5 shortcut (0.2.0) */
     meas_tunit_t temp_unit;
     bool      db_mode;                /* MATH_DBM shows dB relative to db_ref */
-    int32_t   db_ref_centi;           /* dB reference, 0.01 dBm */
+    int32_t   db_ref_centi;           /* preference: dB reference, 0.01 dBm (issue #28) */
 
     /* remote control */
     scpi_t    scpi;
@@ -401,6 +402,11 @@ void app_dual_off(app_t *a);
 bool app_power_on(app_t *a);
 void app_power_clear(app_t *a);   /* energy, charge and time back to 0 */
 void app_factory_defaults(app_t *a);     /* that, plus every preference */
+/* MATH (issue #28): MATH_OFF, MATH_STATS, or MATH_DBM showing dBm (db
+ * false) or dB against db_ref_centi (db true). dBm and dB only in DC and AC
+ * volts (elsewhere: off). Statistics start again, and the graph when its
+ * unit changes. The MATH key and CALC:FUNC both come here. */
+void app_math_set(app_t *a, app_math_t m, bool db);
 void app_apply_prefs(app_t *a);          /* push backlight, theme, baud to the board */
 /* Recording. The value logged is app_measurement()'s, or DLOG_OVERLOAD. */
 int  app_rec_start(app_t *a);           /* 0, or -1 with no log storage */

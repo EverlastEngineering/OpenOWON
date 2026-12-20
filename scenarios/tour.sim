@@ -91,6 +91,7 @@ key F3
 key F3
 run 400
 expect key3 NUM
+key MATH                   # STATS -> dBm -> dB -> off (issue #28)
 key MATH
 key MATH
 

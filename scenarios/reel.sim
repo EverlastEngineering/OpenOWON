@@ -120,6 +120,7 @@ run 1000
 key MATH
 run 8000
 shot build/sim-reel-09-stats.bmp
+key MATH                   # STATS -> dBm -> dB -> off (issue #28)
 key MATH
 key MATH
 set noise 0

@@ -138,6 +138,7 @@ static void prefs_defaults(app_t *a)
     a->beeper = true;
     sound_init(&a->snd);                /* pitch 3 kHz, full volume, classic */
     a->rref_idx = 11;                   /* 600 ohm */
+    a->db_ref_centi = 0;                /* dB REFERENCE 0.00 dBm (issue #28) */
     a->backlight_pct = 100;
     a->dim_idx = 0;
     a->theme_idx = 0;
@@ -611,13 +612,15 @@ APP_COLD void app_key(app_t *a, app_key_t k)
             restart(a);
         }
         else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) { }    /* no A jack: F5 greyed */
-        else if (a->math == MATH_DBM) a->rref_idx = (a->rref_idx + 1) % MEAS_NRREF;
+        else if (a->math == MATH_DBM) {
+            a->rref_idx = (a->rref_idx + 1) % MEAS_NRREF;
+            graph_reset(a);                                    /* the dBm figures move */
+        }
         else f5_shortcut(a);                                   /* F5 is free here */
         break;
-    case KEY_MATH:
-        a->math = (app_math_t)((a->math + 1) % 3);
-        if (a->math == MATH_DBM && a->fn != MEAS_DCV && a->fn != MEAS_ACV) a->math = MATH_OFF;
-        stats_reset(a);
+    case KEY_MATH:   /* off -> STATS -> dBm -> dB -> off; dBm and dB in volts only (issue #28) */
+        app_math_set(a, a->math == MATH_OFF ? MATH_STATS : a->math == MATH_STATS || !a->db_mode ? MATH_DBM
+                                                         : MATH_OFF, a->math == MATH_DBM);
         break;
     case KEY_RECORD: a->screen = SCREEN_RECORD; break;
     case KEY_UTILITY:
@@ -637,6 +640,32 @@ static double displayed(const app_t *a)
     return a->rel ? a->value - a->rel_value : a->value;
 }
 
+/* MATH dBm or dB applies: DC or AC volts (issue #28). */
+static bool db_on(const app_t *a)
+{
+    return a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV);
+}
+
+/* Volts to what MATH shows: dBm into the reference impedance, or dB against
+ * the dB reference. meas_dbm floors the power, so never -inf. */
+static double db_of(const app_t *a, double volts)
+{
+    double rr = meas_dbm_rref[a->rref_idx];
+    return a->db_mode ? meas_db(volts, rr, a->db_ref_centi) : meas_dbm(volts, rr);
+}
+
+void app_math_set(app_t *a, app_math_t m, bool db)
+{
+    if (m == MATH_DBM && a->fn != MEAS_DCV && a->fn != MEAS_ACV) m = MATH_OFF;
+    db = m == MATH_DBM && db;
+    if ((m == MATH_DBM) != (a->math == MATH_DBM) || (m == MATH_DBM && db != a->db_mode))
+        graph_reset(a);                   /* the trace holds volts, dBm or dB */
+    a->math = m;
+    a->db_mode = db;
+    stats_reset(a);
+    a->dirty = true;
+}
+
 bool app_measurement(const app_t *a, double *out)
 {
     if (!a->have || a->overload) return false;
@@ -648,10 +677,7 @@ bool app_measurement(const app_t *a, double *out)
         v = meas_temp_unit(v, a->temp_unit);
     else if (a->fn == MEAS_FREQ && a->period)
         v = v != 0.0 ? 1.0 / v : 0.0;
-    if (a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV)) {
-        double rr = meas_dbm_rref[a->rref_idx];
-        v = a->db_mode ? meas_db(v, rr, a->db_ref_centi) : meas_dbm(v, rr);
-    }
+    if (db_on(a)) v = db_of(a, v);
     *out = v;
     return true;
 }
@@ -686,7 +712,7 @@ void app_factory_defaults(app_t *a)
 
 uint8_t app_rec_tag(const app_t *a)
 {
-    bool dbm = a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV);
+    bool dbm = db_on(a);
     return (uint8_t)((a->fn == MEAS_TEMP ? a->temp_unit : 0) |
                      (a->fn == MEAS_FREQ && a->period) << 2 |
                      dbm << 3 | (dbm && a->db_mode) << 4 |
@@ -1095,6 +1121,7 @@ static void update(app_t *a)
             a->st_sum += v;
             a->st_n++;
         }
+        if (db_on(a)) v = db_of(a, v);   /* issue #28: the graph in dBm or dB, as shown */
         if (a->power) {                  /* B21: the graph follows the power */
             if (!a->pw_have) goto traced;
             v = a->pw_w;
@@ -1612,6 +1639,26 @@ void app_build_view(app_t *a)
     snprintf(v->unit, sizeof v->unit, "%s", a->fn == MEAS_TEMP ? tunits[a->temp_unit]
                                               : readout_unit(a->fn, code, a->period));
     snprintf(v->func, sizeof v->func, "%s", readout_fn_name(a->fn));
+    if (db_on(a)) {
+        /* Issue #28 (EEVblog #380): dBm or dB in the big digits, as stock;
+         * the volts and the reference on the line under them. LOW, overload
+         * and no reading stay words. */
+        char vt[44] = "";
+        if (v->reading[0] != '-' || v->reading[1] != '-') {      /* not "-----" */
+            if (!over && !low) snprintf(vt, sizeof vt, "%s %s   ", v->reading, v->unit);
+            else if (low) snprintf(vt, sizeof vt, "LOW   ");
+        }
+        if (a->db_mode) snprintf(v->sub, sizeof v->sub, "%sREF %.2f dBm", vt, a->db_ref_centi / 100.0);
+        else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
+        if (vt[0] && !low) {
+            double x = db_of(a, shown);
+            if (fabs(x) < 0.005) x = 0.0;                         /* never "-0.00" */
+            snprintf(v->reading, sizeof v->reading, "%.2f", x);
+        }
+        snprintf(v->unit, sizeof v->unit, "%s", a->db_mode ? "dB" : "dBm");
+        v->hires = false;
+        v->bar = false;                                          /* a bar of volts under dB: no */
+    }
     char rl[20];
     readout_range_label(rl, sizeof rl, a->fn, r);
     bool ranged = readout_autoranges(a->fn);
@@ -1689,13 +1736,8 @@ void app_build_view(app_t *a)
         fmt_si(b2, sizeof b2, a->st_max);
         fmt_si(b3, sizeof b3, a->st_sum / a->st_n);
         snprintf(v->sub, sizeof v->sub, "MIN %s  MAX %s  AVG %s", b1, b2, b3);
-    } else if (a->math == MATH_DBM && a->have && !a->overload) {
-        double rr = meas_dbm_rref[a->rref_idx];
-        if (a->db_mode)
-            snprintf(v->sub, sizeof v->sub, "%.2f dB  REF %.2f dBm", meas_db(d, rr, a->db_ref_centi),
-                     a->db_ref_centi / 100.0);
-        else
-            snprintf(v->sub, sizeof v->sub, "%.2f dBm  REF %u " "\xCE\xA9", meas_dbm(d, rr), (unsigned)rr);
+    } else if (db_on(a)) {
+        /* issue #28: written with the reading, above */
     } else if (a->fn == MEAS_FREQ && a->have) {
         snprintf(v->sub, sizeof v->sub, "DUTY %.1f%%", a->aux);
     } else if (a->fn == MEAS_TEMP && r == 0 && a->acq.have_cj) {
@@ -1796,6 +1838,7 @@ void app_build_view(app_t *a)
 static bool graph_scale(const app_t *a, float out[2])
 {
     if (!readout_autoranges(a->fn) || a->fn == MEAS_FREQ || a->fn == MEAS_TEMP) return false;
+    if (db_on(a)) return false;           /* issue #28: the trace is in dBm or dB, not volts */
     int r = a->range[a->fn];
     double fs = meas_to_si(a->fn, r, meas_fullscale(a->fn, r));    /* nominal: 5 V, not 5.5 */
     bool bipolar = a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel;
