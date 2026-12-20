@@ -103,3 +103,4 @@ with the volts read in AC volts first). Without one, steps 1, 4 and 5.
 
 | Date | Row | Result | Note |
 | --- | --- | --- | --- |
+| 2026-12-20 | Setup | pass | RC1 installed on the owner's meter through the Link (`/api/image`, `/api/install`, from 0.2.4-rc4); `*IDN?` reports `OpenOWON-0.2.5-rc1`; DC volts reads. The Link still runs `link-0.2.3-rc2` (R1 and R2 step 6 need the RC's Link image) |
