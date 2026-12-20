@@ -8,16 +8,17 @@ The RCs are public pre-releases on GitHub, for anyone who wants to test.
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
-## RC1: 0.2.5-rc1 (not built yet)
+## RC1: 0.2.5-rc1 (built 2026-12-20, public pre-release)
 
-0.2.4 plus #27 (R1, merged on `main`), #28 (R2, open PR #30) and #29
-(R3, open PR #31, stacked on #30). The version strings stay 0.2.4 until the RC
-is built.
+0.2.4 plus #27 (R1), #30 (R2) and #31 (R3). `make check` passes (503 host
+tests).
 
-- Meter: R2 and R3 change the meter image (`xdm1241-ui`).
-- Link: R1 and R2 change the page (`esp32/web`): R1 the reading's sign, R2
-  a "dB reference" row in the page's settings. The Link image needs the RC's
-  page for R1 and R2's step 6.
+- Meter: `OpenOWON-0.2.5-rc1-xdm1241.bin` 172,584 B (17 packs, 11,736 B
+  free), SHA-256 `3ad77e7b…6eae0747bd`; `*IDN?` reports `OpenOWON-0.2.5-rc1`.
+- Link: `link-0.2.5-rc1`, with the RC's page (R1, and R2's "dB reference"
+  row); needed for R1 and R2 step 6.
+- For review (owner, 2026-12-20): the dB REFERENCE entry (1 dB row plus a
+  FINE 0.01 dB row) and the REL label in dBm (unit "dB", top bar "REL dBm").
 
 ## Setup (once, ~5 min)
 
@@ -33,9 +34,9 @@ is built.
 
 | # | Change | PR | Issue | Source | Status |
 | --- | --- | --- | --- | --- | --- |
-| R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC |
-| R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | open PR |
-| R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31) (on #30) | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | open PR |
+| R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC1 |
+| R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
+| R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
 ## Tests (in order of play; ~20 min)
 
