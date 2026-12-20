@@ -41,6 +41,8 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_RTD_LEADS] = "PT100 LEADS",
     [MI_CJ_OFFSET] = "CJ OFFSET",
     [MI_DBM_REF]   = "dBm REFERENCE",
+    [MI_DB_REF]    = "dB REFERENCE",
+    [MI_DB_REF_FINE] = "  FINE",
     [MI_THEME]     = "THEME",
     [MI_WIFI]      = "WI-FI",
     [MI_WIFI_SETUP] = "WI-FI SETUP",
@@ -176,6 +178,8 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     }
     case MI_TEMP_UNIT: snprintf(out, cap, "%s", tunits[a->temp_unit % 3]); break;
     case MI_DBM_REF:   snprintf(out, cap, "%u " "\xCE\xA9", meas_dbm_rref[a->rref_idx]); break;
+    case MI_DB_REF:
+    case MI_DB_REF_FINE: snprintf(out, cap, "%.2f dBm", a->db_ref_centi / 100.0); break;   /* issue #28 */
     case MI_THEME:     snprintf(out, cap, "%s", a->theme->name); break;
     case MI_BAUD:      snprintf(out, cap, "%lu", (unsigned long)menu_baud[a->baud_idx]); break;
     case MI_DEFAULTS:  snprintf(out, cap, "%s", armed(a, it) ? "Press > again" : ">"); break;
@@ -305,6 +309,11 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
     case MI_TEMP_UNIT: a->temp_unit = (meas_tunit_t)((a->temp_unit + 3 + dir) % 3); break;
     case MI_DBM_REF:   a->rref_idx = clampi(a->rref_idx + dir, 0, MEAS_NRREF - 1); break;
+    case MI_DB_REF:                                      /* issue #28: 1 dB, or 0.01 dB on FINE */
+    case MI_DB_REF_FINE:
+        a->db_ref_centi = clampi(a->db_ref_centi + dir * (it == MI_DB_REF ? 100 : 1),
+                                 -APP_DB_REF_MAX_CENTI, APP_DB_REF_MAX_CENTI);
+        break;
     case MI_THEME:     a->theme_idx = (a->theme_idx + APP_NTHEMES + dir) % APP_NTHEMES; break;
     case MI_BAUD:      a->baud_idx = (uint8_t)clampi(a->baud_idx + dir, 0, MENU_NBAUD - 1); break;
     case MI_DEFAULTS:

@@ -30,6 +30,7 @@ static const sr_def_t defs[] = {
     { "cj_offset",       MI_CJ_OFFSET,    SR_INT,    -APP_CJ_OFFSET_MAX, APP_CJ_OFFSET_MAX, 1 },
     { "rtd_leads",       MI_RTD_LEADS,    SR_INT,    0, APP_RTD_LEAD_MAX_MOHM, APP_RTD_LEAD_STEP },
     { "dbm_ref",         MI_DBM_REF,      SR_ENUM,   0, MEAS_NRREF - 1, 1 },
+    { "db_ref",          MI_DB_REF,       SR_INT,    -APP_DB_REF_MAX_CENTI, APP_DB_REF_MAX_CENTI, 1 },   /* 0.01 dBm (issue #28) */
     { "beeper",          MI_BEEPER,       SR_BOOL,   0, 1, 1 },
     { "beep_pitch",      MI_BEEP_PITCH,   SR_INT,    SND_PITCH_MIN, SND_PITCH_MAX, 10 },
     { "beep_volume",     MI_BEEP_VOL,     SR_INT,    SND_VOL_MIN, 100, SND_VOL_STEP },
@@ -86,6 +87,7 @@ int setreg_get(const app_t *a, const sr_def_t *d)
     case MI_CJ_OFFSET:    return a->cj_offset_dc;
     case MI_RTD_LEADS:    return a->rtd_lead_mohm;
     case MI_DBM_REF:      return a->rref_idx;
+    case MI_DB_REF:       return a->db_ref_centi;
     case MI_BEEPER:       return a->beeper;
     case MI_BEEP_PITCH:   return sound_pitch(&a->snd);
     case MI_BEEP_VOL:     return a->snd.volume;
@@ -142,6 +144,7 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     case MI_CJ_OFFSET:    a->cj_offset_dc = (int8_t)v; break;
     case MI_RTD_LEADS:    a->rtd_lead_mohm = (uint16_t)v; break;
     case MI_DBM_REF:      a->rref_idx = v; break;
+    case MI_DB_REF:       a->db_ref_centi = v; break;
     case MI_BEEPER:       a->beeper = v; break;
     case MI_BEEP_PITCH:   a->snd.pitch_hz = (uint16_t)v; break;
     case MI_BEEP_VOL:     a->snd.volume = (uint8_t)v; break;

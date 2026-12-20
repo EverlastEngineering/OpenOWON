@@ -6,7 +6,9 @@
  * type: B bool, E enum (options: texts by index, '/'-separated), I int
  * (options: min/max/step), T read-only text, A action (any value runs it).
  * Values are what the setting stores: indexes for enums, the menu's units
- * for ints (0.1 V, 0.1 C, mOhm, Hz, ms, %). Texts are menu_value's.
+ * for ints (0.1 V, 0.1 C, mOhm, Hz, ms, %, 0.01 dBm). Texts are menu_value's.
+ * Utility rows that edit another row's setting (dB REFERENCE's FINE) have
+ * no entry of their own.
  */
 #ifndef APP_SETREG_H
 #define APP_SETREG_H

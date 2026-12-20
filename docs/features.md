@@ -15,7 +15,8 @@ Key names are the front-panel labels from OWON's manual.
   STATS, dBm or dB.
 - **Footer:** the range (AUTO when autoranging) and the function.
 - **Right-hand column:** what the five softkeys beside the screen (F1–F5, top to bottom) do on this screen.
-- **Line under the reading:** min/max/average, dBm, duty cycle,
+- **Line under the reading:** min/max/average, the volts and the
+  reference while the reading shows dBm or dB, duty cycle,
   the cold-junction temperature with the thermocouple's raw EMF in mV (to
   check a probe against a reference), or the REL offset, depending on
   what's active.
@@ -54,7 +55,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -64,12 +65,33 @@ menu to silence it). The colour theme is in the Utility menu.
 | Key | Does |
 | --- | --- |
 | RUN/STOP | cycles **Run → Hold → Auto-hold → Run** (the top bar shows HOLD or A-HOLD). Under remote control: return to the front panel |
-| MATH | off → min/max/average → dBm (voltage only) → off |
+| MATH | off → min/max/average → dBm → dB → off (dBm and dB in DC and AC volts only; elsewhere min/max/average → off). See dBm and dB below |
 | UTILITY | the Utility menu |
 | RECORD | the record screen |
 | DUAL | dual display (below) |
 
 <img src="screens/stats.png" width="480" alt="Statistics">
+
+### dBm and dB
+
+In DC and AC volts, MATH's third and fourth presses show the level in
+**dBm** and then in **dB**, in the big digits with two decimals, as stock's
+dB/dBm menu does (EEVblog #380). The line under them shows the volts and
+the reference: `0.7746 V AC   REF 600 Ω` in dBm, `0.7746 V AC   REF 9.92 dBm`
+in dB. The top bar says dBm or dB.
+
+- **dBm** is the power the voltage would put into the reference impedance,
+  against 1 mW: 0.7746 V into 600 Ω is 0.00 dBm. F5 (**REF**) steps the
+  impedance through stock's 17 values (50 Ω to 8 kΩ), as Utility →
+  **dBm reference** does.
+- **dB** is that dBm minus Utility → **dB reference** (stock's *dB Rel*):
+  with the reference at 9.92 dBm, 0.7746 V into 600 Ω reads −9.92 dB.
+- Overload and no reading stay words (`overload`, `-----`); AC below 1 % of
+  the range shows LOW, as in volts. `MEAS?` and `MEAS:SHOW?`, SAVE, recording,
+  the graph and the Link page all give the dBm or dB figure the display
+  shows.
+
+<img src="screens/db.png" width="480" alt="dB against a 9.92 dBm reference">
 
 ### AC below 1% of the range: LOW
 
@@ -395,13 +417,14 @@ line between: display, measuring, sound, system.
 | Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
 | Speed | ULO / VLO / low / mid / high (default low): a reading every ~246 / 123 / 61 ms at low / mid / high for DC volts, DC current, ohms and temperature (low is the quietest of those; even low is faster than stock's fastest). **VLO** shows a reading a second and **ULO** one every two seconds, each the **mean** of the conversions in that window (taken at low's rate), so the display is calmer as well as slower. A range or function change, an overload or REL starts a new window, so the first reading after one is not averaged across it; a step bigger than a tenth of the range shows at once. STATS, recording, auto-hold and `MEAS?` take the shown readings; power mode keeps low's pace (its watts and Wh follow every volts/current pair). **AC volts and AC current** follow SPEED too: the front end gives an AC reading about every 240 ms at every speed, so the meter averages them. High shows each one, as before; **mid** shows the mean of each 0.5 s, **low** of each 0.75 s, VLO of each second and ULO of each two seconds. The same restarts apply, the first reading after a range or function change comes at once, and LOW (below 1% of the range) is decided on the mean. In dual display the AC reading follows the windows; the Hz or DC reading beside it keeps its own pace. Continuity, diode (and the beeper), capacitance and frequency keep their own rates at every speed |
-| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current and dBm keep their F5; in frequency, FREQ switches to period |
+| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current, dBm and dB keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
 | Temperature unit | °C, °F, K |
 | CJ offset | −5.0 – +5.0 °C in 0.1 °C steps (default 0): added to the cold-junction (terminal) temperature the meter measures for thermocouples. Set it if the CJ reading under a type-K measurement differs from a thermometer at the input terminals |
 | PT100 leads | 0.00 – 5.00 Ω in 0.05 Ω steps: your test leads' resistance, subtracted from PT100 readings (a 2-wire PT100 reads about 2.6 °C high per ohm of lead). Or set it exactly over SCPI: select PT100, short the probe's two wires together at the sensor end, send `TEMP:RTD:LEAD NULL`. The line under a PT100 reading shows the raw resistance and the correction in use |
-| dBm reference | 50 – 8000 Ω (default 600 Ω) |
+| dBm reference | 50 – 8000 Ω (default 600 Ω): the impedance dBm and dB are worked out into. F5 steps it too while MATH shows dBm or dB |
+| dB reference | −200.00 – +200.00 dBm (default 0.00): MATH dB shows the reading's dBm minus this, as stock's *dB Rel*. This row steps 1 dB a press; the **Fine** row under it steps the same value 0.01 dB. Also `CALC:DB:REF <dBm>` over SCPI and the Link page's settings |
 | Beeper | on / off: the key click; continuity sounds while the leads are below the threshold, within tens of milliseconds at any speed; diode gives one short beep when a junction drops between 0 V and the diode threshold, and again only after the leads open |
 | Beep pitch | 1000 – 4000 Hz in 500 Hz steps (default 3000 Hz, close to stock's 3.04 kHz). Plays a test beep as you change it. The key click sounds a little higher, so you can tell a key from a result |
 | Beep volume | 10 – 100% (default 100%). Plays a test beep as you change it |

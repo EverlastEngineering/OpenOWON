@@ -8,7 +8,7 @@
  * The items follow stock's System and Beeper menus (menu tree, RAM
  * 0x20000390: Backlight, Default, Version, Serial Num, Baud, Beeper,
  * Threshold, Speed) plus ours: diode threshold, auto-hold, dim timeout, temperature
- * unit, dBm reference, theme, battery gauge, model, calibration status and
+ * unit, dBm reference, dB reference, theme, battery gauge, model, calibration status and
  * battery.
  */
 #ifndef APP_MENU_H
@@ -40,6 +40,8 @@ typedef enum {
     MI_CJ_OFFSET,
     MI_RTD_LEADS,
     MI_DBM_REF,
+    MI_DB_REF,          /* issue #28: MATH dB's reference, dBm, 1 dB a press */
+    MI_DB_REF_FINE,     /* the same reference, 0.01 dB a press */
     /* sound */
     MI_BEEPER,
     MI_BEEP_PITCH,

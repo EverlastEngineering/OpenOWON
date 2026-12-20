@@ -251,6 +251,65 @@ run 300
 key OHM                    # back where the section below expects it
 run 300
 
+# Issue #28 (EEVblog #380): MATH dB in the big digits. 0.7746 V AC is 0 dBm
+# into 600 ohm; with dB REFERENCE at 9.92 dBm (Utility: 1 dB a press, FINE
+# 0.01 dB) dB reads -9.92, as stock's photo in #380 shows -3.0.
+menu dB REFERENCE
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+key RIGHT
+run 300
+expect menu 10.00 dBm
+menu FINE
+key LEFT
+key LEFT
+key LEFT
+key LEFT
+key LEFT
+key LEFT
+key LEFT
+key LEFT
+run 300
+expect menu 9.92 dBm
+key UTILITY
+key RECORD                 # SAVE KEY off: F5 steps the dBm impedance again
+key RECORD
+run 300
+key F1
+run 300
+expect key1 OFF
+key F5
+run 300
+key V                      # DC volts, then AC
+key V
+set acv 0.774597
+run 3000
+key MATH                   # STATS, dBm
+key MATH
+run 1500
+expect reading 0.00
+expect unit dBm
+expect sub 0.7746 V AC   REF 600 Ω
+expect key5 600
+shot build/sim-46-dbm.bmp
+key MATH                   # dB
+run 1500
+expect reading -9.92
+expect unit dB
+expect sub 0.7746 V AC   REF 9.92 dBm
+shot build/sim-47-db.bmp
+key MATH                   # off
+set acv 0
+key OHM
+run 300
+
 # B48: AUTO OFF (Utility). 30 s before the idle time is up a notice goes over
 # the screen; a key keeps the meter on, and is not acted on.
 key UTILITY

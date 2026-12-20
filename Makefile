@@ -39,7 +39,7 @@ SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utili
           reel-04-diode-led:diode reel-13-theme-dark:theme-dark reel-14-theme-amber:theme-amber \
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave \
           reel-15t-theme-studio:theme-studio reel-15p-theme-phosphor:theme-phosphor reel-16-theme-stock:theme-stock \
-          reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved
+          reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved 47-db:db
 # histogram, mini-hist, the hero-* shots and the GIFs come from scripts/readme-media.py.
 screens: sim                    ## refresh docs/screens/ (the README's pictures and GIFs) from the simulator
 	@for s in $(SCREENS); do cp "build/sim-$${s%%:*}.png" "docs/screens/$${s##*:}.png"; done
