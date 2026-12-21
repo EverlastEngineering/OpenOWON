@@ -49,9 +49,10 @@ tests).
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC1 |
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
 | R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | in RC2 |
+| R5 | Bar graph: BAR GRAPH OFF / ON / CENTRE. ON is full width for either sign (the reading's size from the left, a minus at the left end when negative); CENTRE is the bar as it was (zero in the middle for DC and REL). The bar follows every conversion while the digits keep SPEED's pace (at VLO/ULO each sample, not the window's mean); only its strip is redrawn between readings (Aldo22) | [#PRNUM](https://github.com/halucinatedhex/OpenOWON/pull/PRNUM) | [#38](https://github.com/halucinatedhex/OpenOWON/issues/38) | EEVblog #390 | open PR |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
-## Tests (in order of play; ~25 min)
+## Tests (in order of play; ~30 min)
 
 ### R2: dBm and dB on the keys (~15 min, a steady AC source)
 
@@ -121,6 +122,26 @@ terminal or the Link's SCPI port open. Ear on the relays.
 4. Send `DIAG:RANGE?` and paste the answer into the results (one line,
    the last 8 range changes). If anything kept clicking, send it while it
    clicks, and once more after.
+
+### R5: the bar graph (~5 min, a DC source that can go negative)
+
+A DC source of a few volts whose polarity you can swap (a bench supply, or
+a cell with the leads reversed); for step 4 a pot or a supply you can turn
+by hand. DC volts, autorange, SPEED low.
+
+1. Utility → BAR GRAPH: RIGHT shows ON, again CENTRE, again OFF. Set ON.
+2. **Full width:** about +2.5 V in (5 V range). **Pass:** the bar fills
+   about half the width from the left, no minus. Swap the leads (-2.5 V).
+   **Pass:** the same length from the left, a minus at the bar's left end.
+   Over full scale on a manual range (UP, DOWN for manual 5 V, then more
+   than 5.5 V): the whole bar in the warning colour.
+3. **CENTRE:** Utility → BAR GRAPH to CENTRE. **Pass:** as 0.2.4: zero in
+   the middle, -2.5 V goes left a quarter of the width. Back to ON.
+4. **Every reading:** SPEED VLO (F5 or Utility). Turn the source slowly.
+   **Pass:** the bar moves smoothly (about 4 steps a second) while the
+   digits change once a second; at ULO once every two seconds. RUN/STOP
+   (HOLD): the bar stops with the digits. Keys answer as before; in
+   continuity the beeper is as quick as before with the bar on.
 
 ### R1: the Live view's sign (~3 min)
 
