@@ -1,0 +1,20 @@
+# Decision log
+
+One file per decision, numbered and never rewritten: what was decided, why,
+and what was rejected. A decision that is later reversed gets a **new**
+file that says so; the old one stays, so the reasoning is still visible.
+
+Files are named `NNNN-slug.md`, numbered in the order the decisions were
+taken. The plan the decisions belong to is in
+[`../superpowers/plans/`](../superpowers/plans/).
+
+| # | Decision | File |
+| --- | --- | --- |
+| 1 | The on-screen RANGE button becomes BEEP | [0001](0001-f2-becomes-the-beep-button.md) |
+| 2 | The SET screen is the first-run setup | [0002](0002-the-set-screen-is-first-run-only.md) |
+| 3 | Threshold units and the increment steps | [0003](0003-threshold-units-and-increments.md) |
+| 4 | Polarity defaults to magnitude | [0004](0004-polarity-defaults-to-magnitude.md) |
+| 5 | Sustained tone on the continuity gate | [0005](0005-sustained-tone-on-the-continuity-gate.md) |
+| 6 | The armed state survives a power cycle only if asked | [0006](0006-armed-state-survives-a-power-cycle-only-if-asked.md) |
+| 7 | The alarm follows the value on screen | [0007](0007-the-alarm-follows-the-value-on-screen.md) |
+| 8 | Where the new settings live in the record | [0008](0008-where-the-new-settings-live-in-the-record.md) |
