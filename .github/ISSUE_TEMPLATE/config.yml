@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Questions, ideas and RC feedback
+    url: https://github.com/halucinatedhex/OpenOWON/discussions
+    about: Ask a question, suggest a feature, or say how a release candidate went. Bugs and install reports are issues (below).
   - name: EEVblog thread
     url: https://www.eevblog.com/forum/testgear/owon-xdm1041-the-unknown-multimeter/
     about: Questions and discussion about the XDM1041 / XDM1241 and OpenOWON.
