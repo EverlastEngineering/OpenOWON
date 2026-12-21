@@ -9,8 +9,13 @@ of release candidates are all welcome.
   [pre-releases](https://github.com/halucinatedhex/OpenOWON/releases).
   The Link and the installer never offer them, so you install one by hand.
   Each RC has a bench card, `docs/releases/next-rc-test.md`, with the steps
-  worth checking. Report what you saw in an issue or on the
+  worth checking. Report what you saw in the RC's thread in
+  [Discussions](https://github.com/halucinatedhex/OpenOWON/discussions),
+  in an issue, or on the
   [EEVblog thread](https://www.eevblog.com/forum/testgear/owon-xdm1041-the-unknown-multimeter/).
+- **Ask a question or suggest a feature** in
+  [Discussions](https://github.com/halucinatedhex/OpenOWON/discussions)
+  (Q&A and Ideas). A question that turns out to be a bug becomes an issue.
 - **Report a bug** with the bug report template: meter model, OpenOWON
   version, what you did and what you saw. A photo or a capture helps.
 - **Report an install** with the install report template, working or not.
