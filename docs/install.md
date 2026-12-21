@@ -133,9 +133,11 @@ Get the file for your computer from [Releases](https://github.com/halucinatedhex
 | --- | --- | --- |
 | Windows | `OpenOWON-Installer-<version>-windows.exe` | Windows may warn about an unknown publisher: click **More info**, then **Run anyway** |
 | macOS (Apple Silicon) | `OpenOWON-Installer-<version>-macos.zip`: unzip, then open the app | macOS blocks it the first time: open **System Settings → Privacy & Security** and click **Open Anyway** |
+| macOS (Intel) | `OpenOWON-Installer-<version>-macos-x64.zip`: unzip, then open the app | the same |
 | Linux (x86-64) | `OpenOWON-Installer-<version>-linux.tar.gz`: extract and run | add yourself to the `dialout` group first (see [Troubleshooting](#troubleshooting)) |
 
-On an Intel Mac, or anywhere else with Python 3, you can run the app from
+On an Intel Mac, take the `-macos-x64` file: the Apple Silicon build will
+not run there. Anywhere else with Python 3, you can run the app from
 source: see [Command line](#command-line).
 
 ### First install

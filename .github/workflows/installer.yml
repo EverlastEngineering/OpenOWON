@@ -3,6 +3,7 @@
 #
 #   OpenOWON-Installer-<version>-windows.exe
 #   OpenOWON-Installer-<version>-macos.zip      (an .app; Apple Silicon)
+#   OpenOWON-Installer-<version>-macos-x64.zip  (an .app; Intel)
 #   OpenOWON-Installer-<version>-linux.tar.gz   (one executable; x86-64)
 #
 # each with a .sha256. Each carries the Link page and bridge (the Live
@@ -72,6 +73,8 @@ jobs:
             name: windows
           - os: macos-latest
             name: macos
+          - os: macos-15-intel     # Intel Macs: the Apple Silicon build above won't run there
+            name: macos-x64
           - os: ubuntu-22.04        # an older glibc, so it runs on most distributions
             name: linux
     runs-on: ${{ matrix.os }}
@@ -79,6 +82,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TARGET: ${{ matrix.name }}
     defaults:
       run:
         shell: bash
@@ -173,7 +177,8 @@ jobs:
           cd dist
           case "$RUNNER_OS" in
             Windows) OUT="$NAME-windows.exe"; mv "$NAME.exe" "$OUT" ;;
-            macOS)   OUT="$NAME-macos.zip"; ditto -c -k --keepParent "$NAME.app" "$OUT" ;;
+            macOS)   if [ "$TARGET" = "macos-x64" ]; then OUT="$NAME-macos-x64.zip"; else OUT="$NAME-macos.zip"; fi
+                     ditto -c -k --keepParent "$NAME.app" "$OUT" ;;
             Linux)   OUT="$NAME-linux.tar.gz"; tar czf "$OUT" "$NAME" ;;
           esac
           if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 "$OUT" > "$OUT.sha256"

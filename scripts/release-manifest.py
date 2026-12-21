@@ -30,6 +30,7 @@ FILES = {
     "link-full": r"OpenOWON-Link-%s-c3-full\.bin" % V,
     "installer-windows": r"OpenOWON-Installer-%s-windows\.exe" % V,
     "installer-macos": r"OpenOWON-Installer-%s-macos\.zip" % V,
+    "installer-macos-x64": r"OpenOWON-Installer-%s-macos-x64\.zip" % V,
     "installer-linux": r"OpenOWON-Installer-%s-linux\.tar\.gz" % V,
 }
 # any asset named for a version, keyed or not (the .hex, the .sha256s)
