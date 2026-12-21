@@ -8,6 +8,18 @@ The RCs are public pre-releases on GitHub, for anyone who wants to test.
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC2: 0.2.5-rc2 (built 2026-12-20, public pre-release)
+
+RC1 plus #33 (R4: autoranging doesn't hunt, `DIAG:RANGE?`). `make check`
+passes (512 host tests). Built for Aldo22 to check while the owner is away
+from the meter: not yet on the owner's meter.
+
+- Meter: `OpenOWON-0.2.5-rc2-xdm1241.bin` 173,896 B (17 packs, 10,424 B
+  free), SHA-256 `2e59c508…5f297e8fd1`; `*IDN?` reports `OpenOWON-0.2.5-rc2`.
+- Link: `link-0.2.5-rc2`; needed to send `DIAG:RANGE?` over the Link's
+  SCPI port (older Links refuse it). Over a plain USB serial adapter no
+  Link update is needed.
+
 ## RC1: 0.2.5-rc1 (built 2026-12-20, public pre-release)
 
 0.2.4 plus #27 (R1), #30 (R2) and #31 (R3). `make check` passes (503 host
@@ -36,7 +48,7 @@ tests).
 | --- | --- | --- | --- | --- | --- |
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC1 |
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
-| R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | open PR |
+| R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | in RC2 |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
 ## Tests (in order of play; ~25 min)
