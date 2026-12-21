@@ -8,6 +8,17 @@ The RCs are public pre-releases on GitHub, for anyone who wants to test.
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC3: 0.2.5-rc3 (built 2026-12-21, public pre-release)
+
+RC2 plus #39 (R5: bar graph OFF / ON / CENTRE, ON full width for either
+sign, the bar on every reading). `make check` passes (519 host tests). Not
+yet on the owner's meter.
+
+- Meter: `OpenOWON-0.2.5-rc3-xdm1241.bin` 175,104 B (**18 packs**, 9,216 B
+  free), SHA-256 `6a3095e0…b833060f`; `*IDN?` reports `OpenOWON-0.2.5-rc3`.
+- Link: `link-0.2.5-rc3` (no page change for R5: the page shows the
+  three-way BAR GRAPH setting from the meter's settings list).
+
 ## RC2: 0.2.5-rc2 (built 2026-12-20, public pre-release)
 
 RC1 plus #33 (R4: autoranging doesn't hunt, `DIAG:RANGE?`). `make check`
@@ -49,7 +60,7 @@ tests).
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC1 |
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
 | R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | in RC2 |
-| R5 | Bar graph: BAR GRAPH OFF / ON / CENTRE. ON is full width for either sign (the reading's size from the left, a minus at the left end when negative); CENTRE is the bar as it was (zero in the middle for DC and REL). The bar follows every conversion while the digits keep SPEED's pace (at VLO/ULO each sample, not the window's mean); only its strip is redrawn between readings (Aldo22) | [#39](https://github.com/halucinatedhex/OpenOWON/pull/39) | [#38](https://github.com/halucinatedhex/OpenOWON/issues/38) | EEVblog #390 | open PR |
+| R5 | Bar graph: BAR GRAPH OFF / ON / CENTRE. ON is full width for either sign (the reading's size from the left, a minus at the left end when negative); CENTRE is the bar as it was (zero in the middle for DC and REL). The bar follows every conversion while the digits keep SPEED's pace (at VLO/ULO each sample, not the window's mean); only its strip is redrawn between readings (Aldo22) | [#39](https://github.com/halucinatedhex/OpenOWON/pull/39) | [#38](https://github.com/halucinatedhex/OpenOWON/issues/38) | EEVblog #390 | in RC3 |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
 ## Tests (in order of play; ~30 min)
@@ -155,3 +166,4 @@ by hand. DC volts, autorange, SPEED low.
 | Date | Row | Result | Note |
 | --- | --- | --- | --- |
 | 2026-12-20 | Setup | pass | RC1 installed on the owner's meter through the Link (`/api/image`, `/api/install`, from 0.2.4-rc4); `*IDN?` reports `OpenOWON-0.2.5-rc1`; DC volts reads. The Link still runs `link-0.2.3-rc2` (R1 and R2 step 6 need the RC's Link image) |
+| 2026-12-21 | R4 | pass (Aldo22) | 0.2.5-rc2 on his meter: "Auto ranging works now!" (EEVblog #390). AC or DC not stated; no `DIAG:RANGE?` needed |
