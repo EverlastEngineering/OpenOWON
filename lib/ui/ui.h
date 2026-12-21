@@ -132,9 +132,17 @@ void  trace_range(const trace_t *t, float *lo, float *hi);
 typedef struct { const char *label, *value; bool off; } softkey_t;
 
 /* Bar graph under the reading (B37): frac is the reading over the range's
- * full scale (clamped to +-1.1). Bipolar puts zero in the middle. Ticks
- * every 10% (longer at 50%); past full scale the bar turns th->warn. */
-void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, bool bipolar);
+ * full scale (clamped to +-1.1). Ticks every 10% (longer at 50%); past full
+ * scale the bar turns th->warn. Modes (issue #38):
+ *   UI_BAR_LEFT    |frac| from the left, no sign (CENTRE's AC, ohms, ...)
+ *   UI_BAR_CENTRE  zero in the middle, each sign half the width (B37's DC)
+ *   UI_BAR_SIGNED  |frac| over the whole track, which starts UI_BAR_SIGN_W
+ *                  in; a minus in th->fg left of it when frac is negative
+ * It draws in x..x+w-1, y..y+h+UI_BAR_BELOW-1 and nowhere else. */
+typedef enum { UI_BAR_LEFT = 0, UI_BAR_CENTRE, UI_BAR_SIGNED } ui_bar_mode_t;
+#define UI_BAR_SIGN_W 16
+#define UI_BAR_BELOW   7     /* the baseline and ticks under the bar */
+void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, ui_bar_mode_t mode);
 
 /* Where screen_measure draws character i of `reading` (tab as there): its
  * cell, the glyph's advance by the font's height. Nothing outside it is
