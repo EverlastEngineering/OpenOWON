@@ -287,6 +287,38 @@ Hardware rules, which the scripts enforce:
 
 [`bench.md`](bench.md) is the runbook.
 
+## The installer app
+
+The app that installs OpenOWON on a meter is `scripts/openowon-installer.py`
+(a Tk window over the scripts in `scripts/`). CI builds it for a release
+(`.github/workflows/installer.yml`); to build it on your own machine:
+
+```sh
+make installer      # build/installer/dist: the app, a zip and its .sha256
+```
+
+It needs a Python with **Tk 8.6 or newer**. The app's window is blank on
+Apple's old Tk 8.5, and the app says so and refuses to start; macOS's own
+Python has no Tk at all. `brew install python-tk@3.13` or python.org's
+installer both give you one.
+
+What it does: builds the meter image (`pio run -e xdm1241-ui`), takes the
+Link image from `build/link/` or from the latest release, and packs
+everything with PyInstaller, exactly as CI does. The app then opens and
+closes itself once (`--smoke`); the build fails if it does not, or if the
+app is missing its image, esptool or its certificates.
+
+| Option | |
+| --- | --- |
+| `--dry-run` | print the plan, build nothing |
+| `--image PATH` | bundle that meter image instead of building one |
+| `--link-image PATH` | bundle that Link image |
+| `--no-link` | bundle no Link image, so the app has no **Flash Link** |
+| `--python PATH` | the Python to build with |
+
+The app is built for the machine it is built on: CI builds one per system,
+and a build on your own machine is for that machine only.
+
 ## Releasing
 
 Work lands on `main` through pull requests (CI runs `make check` on each).
