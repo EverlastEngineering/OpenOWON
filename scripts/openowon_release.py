@@ -28,7 +28,8 @@ NOTES_PREFIX = REPO + "/releases/"
 
 # The files a release may carry, in the manifest's order.
 FILE_KEYS = ("meter", "link-update", "link-full",
-             "installer-windows", "installer-macos", "installer-linux")
+             "installer-windows", "installer-macos", "installer-macos-x64",
+             "installer-linux")
 
 VERSION_RE = r"(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?"
 _VERSION = re.compile(r"(?:OpenOWON-|link-|v)?" + VERSION_RE)

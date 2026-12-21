@@ -313,7 +313,7 @@ pre-releases are never offered. Add the RC's section to
 3. **Publish** the release with the notes as its body, and attach
    `OpenOWON-<version>-xdm1241.bin`, its `.hex` and `SHA256SUMS`.
 4. **Wait for CI.** `.github/workflows/installer.yml` attaches the Link
-   images, the holder's STL and the three installer apps (about 20
+   images, the holder's STL and the four installer apps (about 20
    minutes).
 5. **The manifest, last**, once every file is attached:
 
