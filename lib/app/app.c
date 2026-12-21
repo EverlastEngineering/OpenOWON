@@ -22,6 +22,7 @@ const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &the
                                                    &theme_synthwave, &theme_bench, &theme_studio,
                                                    &theme_phosphor };   /* append only: stored by index */
 const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
+const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };               /* issue #38 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
@@ -106,6 +107,7 @@ static void restart(app_t *a)
     else if (a->dual && a->dual_fn != MEAS_FREQ) acq_set_secondary(&a->acq, a->dual_fn, dual_range(a));   /* B23 */
     meas_filter_reset(&a->filt);
     a->have = false;
+    a->bar_range = -1;                   /* issue #38: the bar's sample was on another range */
     a->tc_emf_mv = NAN;                  /* B26: none until a type-K sample */
     a->rtd_ohm = NAN;
     a->acq.rtd_lead_ohm = a->rtd_lead_mohm / 1000.0;
@@ -1114,6 +1116,16 @@ static void sample(app_t *a, const acq_sample_t *s)
     /* Issue #77: AC's first reading after a restart is shown at once (its
      * coupling discards have already cost ~1 s); the windows follow it. */
     if (!a->have && (a->fn == MEAS_ACV || a->fn == MEAS_ACI) && app_window_ms(a)) a->show_now = true;
+    /* Issue #38: the bar takes every conversion, whatever SPEED averages
+     * for the digits; frozen in HOLD. Continuity's bar keeps the display
+     * tick: its samples drive the beeper, and stay as quick as they were. */
+    if (!a->hold) {
+        a->bar_val = s->value;
+        a->bar_over = s->overrange || readout_overload(a->fn, a->range[a->fn], s->value);
+        a->bar_range = (int8_t)a->range[a->fn];
+        if (a->bargraph && a->have && a->fn != MEAS_CONT && !a->menu_open && a->screen == SCREEN_MEASURE)
+            a->dirty = true;              /* app_render: the bar alone */
+    }
     bool was_pinned = a->filt.pinned;
     meas_filter_push(&a->filt, s->value, step);
     /* A step bigger than 10% of full scale restarts the average (stock); show
@@ -1744,12 +1756,24 @@ void app_build_view(app_t *a)
     v->overload = over;
 
     /* B37: the bar, for functions with a full scale (not frequency or
-     * temperature), from the value shown, on the range shown. */
+     * temperature), on the range shown. Issue #38: from the last
+     * conversion on that range (the digits may be a window's mean); in
+     * HOLD, auto-hold and continuity from the value shown. */
     double fs = readout_fullscale(a->fn, r);
     if (a->bargraph && a->have && fs > 0 && a->fn != MEAS_FREQ && a->fn != MEAS_TEMP) {
         v->bar = true;
-        v->bar_bipolar = a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel;
-        v->bar_frac = over ? 1.1f : (float)(shown / fs);
+        v->bar_mode = a->bargraph == APP_BAR_ON ? UI_BAR_SIGNED
+                    : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
+        double bv = shown;
+        bool bo = over;
+        if (a->bar_range == r && !a->hold && !(a->autohold && a->ah_holding) && a->fn != MEAS_CONT) {
+            bv = rel_volts(a) ? a->bar_val - a->rel_value : a->bar_val;
+            bo = a->bar_over;
+            if ((a->fn == MEAS_ACV || a->fn == MEAS_ACI || a->fn == MEAS_CAP) &&
+                meas_below_floor(a->fn, r, bv, false, rel_volts(a))) bv = 0.0;
+        }
+        /* past full scale: the whole bar in the warning colour (ON: with the sign) */
+        v->bar_frac = !bo ? (float)(bv / fs) : v->bar_mode == UI_BAR_SIGNED && bv < 0 ? -1.1f : 1.1f;
     }
 
     static const char *const tunits[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };   /* shown, not SCPI */
@@ -1963,6 +1987,12 @@ static bool graph_scale(const app_t *a, float out[2])
     return true;
 }
 
+/* The bar under the reading (B37); it draws in BARG_H + UI_BAR_BELOW rows. */
+#define BARG_X 12
+#define BARG_Y (SCR_H - FOOT_H - 24)
+#define BARG_W (SCR_W - RAIL_W - 24)
+#define BARG_H 10
+
 static void draw_screen(const app_t *a, fb_t *f)
 {
     const app_view_t *v = &a->view;
@@ -2071,7 +2101,7 @@ static void draw_screen(const app_t *a, fb_t *f)
         fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), UI_READ_Y,
                       d, 6, 1, a->fixed_digits, th->dim);
     }
-    if (v->bar) ui_bar(f, th, 12, SCR_H - FOOT_H - 24, SCR_W - RAIL_W - 24, 10, v->bar_frac, v->bar_bipolar);
+    if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
     if (v->sub[0]) {                      /* small when it would run under the rail */
         int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
         fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
@@ -2108,14 +2138,17 @@ static uint32_t fnv1a(const rgb565_t *px, size_t n)
     return fnv1a_more(2166136261u, px, n * sizeof *px);
 }
 
-/* A fingerprint of everything app_draw reads except the reading: the rest
- * of the view (cleared before each build, so its bytes are stable), the
- * theme, which screen and menu row, and for the graph screens the trace and
- * its scale. About 1 KB to hash, against 300 KB of pixels for a full
- * compose. frame_key adds the reading. */
+/* A fingerprint of everything app_draw reads except the reading and the
+ * bar: the rest of the view (cleared before each build, so its bytes are
+ * stable), the theme, which screen and menu row, and for the graph screens
+ * the trace and its scale. About 1 KB to hash, against 300 KB of pixels for
+ * a full compose. frame_key adds the reading and bar_key. */
+_Static_assert(offsetof(app_view_t, reading) < offsetof(app_view_t, bar_frac) &&
+               offsetof(app_view_t, bar_mode) < offsetof(app_view_t, unit) &&
+               offsetof(app_view_t, bar) < offsetof(app_view_t, unit), "the bar's fields follow the reading");
 static uint32_t frame_rest_key(const app_t *a)
 {
-    const size_t at = offsetof(app_view_t, reading), after = at + sizeof a->view.reading;
+    const size_t at = offsetof(app_view_t, reading), after = offsetof(app_view_t, unit);
     uint32_t h = fnv1a_more(2166136261u, &a->view, at);
     h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
     struct {
@@ -2152,9 +2185,44 @@ static uint32_t frame_rest_key(const app_t *a)
     return h;
 }
 
-static uint32_t frame_key(const app_t *a, uint32_t rest)
+/* The bar as the view has it (issue #38): it can change without the rest. */
+static uint32_t bar_key(const app_t *a)
 {
-    return fnv1a_more(rest, a->view.reading, sizeof a->view.reading);
+    const app_view_t *v = &a->view;
+    if (!v->bar) return 0;
+    struct { float frac; uint32_t mode; } b = { v->bar_frac, v->bar_mode };
+    return fnv1a_more(2166136261u, &b, sizeof b) | 1u;
+}
+
+static uint32_t frame_key(const app_t *a, uint32_t rest, uint32_t bar)
+{
+    uint32_t h = fnv1a_more(rest, a->view.reading, sizeof a->view.reading);
+    return fnv1a_more(h, &bar, sizeof bar);
+}
+
+/* Piece (x, y) of a frame: rows-high bands, except the main reading's rows,
+ * which go in vertical strips as tall as the digits and as wide as one
+ * band's pixels (issue #78). Pieces go along a row of strips, then down. */
+static void piece_at(int rows, int x, int y, int *w, int *h)
+{
+    int sw = SCR_W * rows / UI_READ_H;
+    *w = SCR_W; *h = rows;
+    if (y == UI_READ_Y && sw < SCR_W) { *h = UI_READ_H; *w = sw < SCR_W - x ? sw : SCR_W - x; }
+    else if (y < UI_READ_Y && y + *h > UI_READ_Y) *h = UI_READ_Y - y;
+    if (*h > SCR_H - y) *h = SCR_H - y;
+}
+#define FOR_PIECES(rows, b, x, y, w, h) \
+    for (int b = 0, x = 0, y = 0, w, h; y < SCR_H && b < APP_NBANDS_MAX && (piece_at(rows, x, y, &w, &h), 1); \
+         b++, (x += w) < SCR_W || (x = 0, y += h))
+
+/* The pieces a rectangle drawn on its own lies in: their hashes no longer
+ * match the panel, so the next full frame sends them. */
+static uint64_t pieces_over(int rows, int rx, int ry, int rw, int rh)
+{
+    uint64_t m = 0;
+    FOR_PIECES(rows, b, x, y, w, h)
+        if (x < rx + rw && rx < x + w && y < ry + rh && ry < y + h) m |= (uint64_t)1 << b;
+    return m;
 }
 
 /* Between two pieces of a frame (bands, the reading's strips, digit
@@ -2237,15 +2305,35 @@ static bool draw_digit_cells(app_t *a)
         app_draw(a, &f);
         lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
         a->cells_sent++;
-        /* Those pieces' hashes no longer match the panel: send them next
-         * time. A cell lies in the reading's strips (app_render): strip k is
-         * piece `above` + k, after the bands above the reading. */
-        int sw = SCR_W * p->band_rows / UI_READ_H, above = (UI_READ_Y + p->band_rows - 1) / p->band_rows;
-        if (sw <= 0 || sw >= SCR_W) a->band_stale = ~(uint64_t)0;
-        else for (int k = x / sw; k <= (x + w - 1) / sw && above + k < APP_NBANDS_MAX; k++)
-            a->band_stale |= (uint64_t)1 << (above + k);
+        /* Those pieces' hashes no longer match the panel: send them next time. */
+        a->band_stale |= pieces_over(p->band_rows, x, y, w, h);
     }
     return true;
+}
+
+/* Issue #38: only the bar changed (the reading's cells may have too): the
+ * bar's rectangle, composed by the same app_draw clipped to it, in one
+ * blit, and only when its pixels differ from what the panel has. */
+static bool bar_alone_ok(const app_t *a)
+{
+    return !a->menu_open && a->screen == SCREEN_MEASURE &&
+           BARG_W * (BARG_H + UI_BAR_BELOW) <= SCR_W * a->p->band_rows;
+}
+
+static void draw_bar_alone(app_t *a, bool gap)
+{
+    const platform_t *p = a->p;
+    const int x = BARG_X, y = BARG_Y, w = BARG_W, h = BARG_H + UI_BAR_BELOW;
+    if (gap) render_gap(a, false);
+    fb_t f;
+    fb_init_band(&f, p->band, w, h, x, y);
+    app_draw(a, &f);
+    uint32_t px = fnv1a(p->band, (size_t)w * h) | 1u;
+    if (px == a->bar_px) return;                  /* the same pixels: a sub-pixel change */
+    lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);
+    a->bar_px = px;
+    a->bars_sent++;
+    a->band_stale |= pieces_over(p->band_rows, x, y, w, h);
 }
 
 /* Draw the screen one band at a time and push only the bands that changed.
@@ -2260,23 +2348,25 @@ void app_render(app_t *a)
     const platform_t *p = a->p;
     int rows = p->band_rows;
     if (!p->band || rows <= 0) return;
-    int sw = SCR_W * rows / UI_READ_H;            /* strip width: one band's pixels */
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
-    uint32_t rest = frame_rest_key(a), key = frame_key(a, rest);
+    uint32_t rest = frame_rest_key(a), bar = bar_key(a), key = frame_key(a, rest, bar);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
     a->frames_drawn++;
-    bool cells = a->hash_valid && rest == a->frame_rest && draw_digit_cells(a);
+    /* Only the reading's digits and the bar changed: those alone. */
+    bool part = a->hash_valid && rest == a->frame_rest;
+    bool digits = memcmp(a->drawn_reading, a->view.reading, sizeof a->drawn_reading) != 0;
+    bool barred = bar != a->frame_bar;
+    if (part && barred && !bar_alone_ok(a)) part = false;
+    if (part && digits) part = draw_digit_cells(a);
+    if (part && barred) draw_bar_alone(a, digits);
     a->frame_key = key;
     a->frame_rest = rest;
+    a->frame_bar = bar;
     memcpy(a->drawn_reading, a->view.reading, sizeof a->drawn_reading);
-    if (cells) return;
-    /* Piece b is w x h at (x, y): along a row of strips, then down. */
-    for (int b = 0, x = 0, y = 0, w, h; y < SCR_H && b < APP_NBANDS_MAX; b++, (x += w) < SCR_W || (x = 0, y += h)) {
+    if (part) return;
+    a->bar_px = 0;                                /* the full frame decides the bar's pixels */
+    FOR_PIECES(rows, b, x, y, w, h) {
         if (b) render_gap(a, x > 0);
-        w = SCR_W; h = rows;
-        if (y == UI_READ_Y && sw < SCR_W) { h = UI_READ_H; w = sw < SCR_W - x ? sw : SCR_W - x; }
-        else if (y < UI_READ_Y && y + h > UI_READ_Y) h = UI_READ_Y - y;
-        if (h > SCR_H - y) h = SCR_H - y;
         fb_t f;
         fb_init_band(&f, p->band, w, h, x, y);
         app_draw(a, &f);

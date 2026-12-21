@@ -107,6 +107,12 @@ typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
  * renderer draws only from this. */
 typedef struct {
     char reading[24];
+    /* The bar under the reading (B37; issue #38). frame_rest_key leaves
+     * these out (bar_key has them, so the bar can be redrawn on its own):
+     * keep them together, between reading and unit. */
+    float   bar_frac;         /* reading / full scale */
+    bool    bar;
+    uint8_t bar_mode;         /* ui_bar_mode_t */
     char unit[16];
     char status[48];          /* "UCAL REC DUAL RMT HOLD A-HOLD REL HI-RES STATS" is 46 */
     char range[32];
@@ -121,9 +127,6 @@ typedef struct {
     bool low;                 /* AC below 1% of the range: reading is "LOW", drawn as a word (issue #71) */
     int8_t  battery;          /* B47: 0-100, -1 not measured */
     int16_t cursor;           /* record screen: plot point under the cursor, -1 none (B36) */
-    bool  bar;                /* bar graph under the reading (B37) */
-    bool  bar_bipolar;
-    float bar_frac;           /* reading / full scale */
     char menu_value[MI_COUNT][20];   /* Utility menu, when open */
     char wifi_line[WIFI_NLINES][48]; /* B42: Utility -> WI-FI page */
     uint8_t wifi_nlines;
@@ -199,11 +202,16 @@ typedef struct app {
 
     bool      hold;
     bool      autohold;               /* preference: auto-hold on (B15) */
-    bool      bargraph;               /* preference: bar graph under the reading (B37) */
+    uint8_t   bargraph;               /* preference: APP_BAR_OFF / _ON / _CENTRE (B37, issue #38) */
     bool      fixed_digits;           /* preference: equal-width digits (forum #327; 0.2.0) */
     bool      hires;                  /* preference: one digit more in DC volts (issue #24) */
     uint8_t   batt_gauge;             /* preference: APP_GAUGE_AUTO / _ON / _OFF (issue #1) */
     uint8_t   serial_show;            /* preference: APP_SERIAL_FULL / _LAST4 / _HIDDEN (issue #19) */
+    /* Issue #38: the bar follows every conversion, not the display tick:
+     * the last one, on the range it was taken on (-1: none since a restart). */
+    double    bar_val;                /* SI, before REL */
+    int8_t    bar_range;
+    bool      bar_over;
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
     int       ah_range;
@@ -343,6 +351,9 @@ typedef struct app {
     uint32_t  frame_rest;             /* frame_key without the reading */
     char      drawn_reading[24];      /* the reading as last drawn */
     uint32_t  cells_sent;             /* statistics: digit cells sent on their own */
+    uint32_t  frame_bar;              /* bar_key of the last frame */
+    uint32_t  bar_px;                 /* hash of the bar's pixels on the panel, 0 unknown */
+    uint32_t  bars_sent;              /* statistics: the bar sent on its own (issue #38) */
     uint32_t  bands_sent;             /* statistics: bands pushed to the panel */
     uint32_t  frame_key;              /* fingerprint of what the last frame drew */
     uint32_t  frames_drawn;           /* statistics: frames composed */
@@ -378,6 +389,14 @@ bool app_cal_row(const app_t *a, int i, meas_fn_t *fn, int *range,
 bool app_fn_avail(const app_t *a, meas_fn_t fn);
 void app_build_view(app_t *a);
 int  app_battery_pct(int mv);     /* B47: 0-100 from the cell's mV, -1 if unknown */
+/* BAR GRAPH (B37; issue #38, EEVblog #390), settings byte 29: ON is the
+ * reading's size over the whole width, either sign, a minus at the left for
+ * negative; CENTRE is B37's bar, zero in the middle for DC and REL. */
+#define APP_BAR_OFF     0
+#define APP_BAR_ON      1
+#define APP_BAR_CENTRE  2
+#define APP_NBAR        3
+extern const char *const app_bar_name[APP_NBAR];         /* OFF, ON, CENTRE */
 /* Issue #1: meters without a cell. The battery gauge setting: */
 #define APP_GAUGE_AUTO  0         /* shown unless the meter has no cell */
 #define APP_GAUGE_ON    1

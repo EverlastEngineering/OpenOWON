@@ -1,0 +1,85 @@
+# Issue #38 (EEVblog #390): BAR GRAPH ON is full width for either sign, a
+# minus at the bar's left for a negative reading; CENTRE is the bar as it
+# was (zero in the middle in DC). The bar follows every conversion, while
+# the digits keep SPEED's pace. `expect bar` is the bar's mode and the
+# reading over the range's full scale.
+
+menu BAR GRAPH
+key RIGHT
+run 300
+expect menu ON
+key UTILITY
+
+# DC volts, 5 V range: -2.5 V and +2.5 V both fill half the bar.
+set dcv -2.5
+run 2000
+expect reading -2.5000
+expect range AUTO 5 V
+expect bar full -0.50
+shot build/sim-48-bar-full-negative.bmp
+
+set dcv 2.5
+run 2000
+expect reading 2.5000
+expect bar full 0.50
+shot build/sim-49-bar-full-positive.bmp
+
+# CENTRE: zero in the middle, as before.
+menu BAR GRAPH
+key RIGHT
+run 300
+expect menu CENTRE
+key UTILITY
+set dcv -2.5
+run 2000
+expect bar centre -0.50
+shot build/sim-50-bar-centre.bmp
+
+# SPEED VLO: the digits are each second's mean; the bar takes each
+# conversion. Half a second after a small step the digits still show the
+# old window, the bar the new input.
+menu BAR GRAPH
+key LEFT
+run 300
+expect menu ON
+menu SPEED
+key LEFT
+run 300
+expect menu VLO
+key UTILITY
+set dcv 2.0
+run 3000
+expect reading 2.0000
+expect bar full 0.40
+set dcv 2.2
+run 600
+expect reading 2.0000
+expect bar full 0.44
+run 1500
+expect reading 2.2000
+
+# Past full scale on the manual 5 V range: the whole bar, with its minus,
+# in the warning colour.
+menu SPEED
+key RIGHT
+run 300
+expect menu LOW
+key UTILITY
+key UP
+key DOWN
+set dcv -5.8
+run 1500
+expect range 5 V
+expect reading overload
+expect bar full -1.10
+shot build/sim-51-bar-full-overload.bmp
+
+# Back to OFF.
+menu BAR GRAPH
+key RIGHT
+key RIGHT
+run 300
+expect menu OFF
+key UTILITY
+run 600
+expect bar off

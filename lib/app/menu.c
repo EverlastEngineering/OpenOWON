@@ -157,7 +157,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         if (a->snd.click_vol) snprintf(out, cap, "%u%%", a->snd.click_vol);
         else snprintf(out, cap, "OFF");
         break;
-    case MI_BARGRAPH:  snprintf(out, cap, "%s", a->bargraph ? "ON" : "OFF"); break;
+    case MI_BARGRAPH:  snprintf(out, cap, "%s", app_bar_name[a->bargraph % APP_NBAR]); break;
     case MI_DIGITS:    snprintf(out, cap, "%s", a->fixed_digits ? "FIXED" : "STOCK"); break;
     case MI_HIRES:     snprintf(out, cap, "%s", a->hires ? "DC V" : "OFF"); break;
     case MI_BATT_GAUGE: {
@@ -283,7 +283,7 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         if (a->snd.click_vol && a->snd.click_vol < SND_VOL_MIN) a->snd.click_vol = SND_VOL_MIN;
         app_sound(a, SND_CLICK);                    /* hear the new level (nothing at OFF) */
         break;
-    case MI_BARGRAPH:  a->bargraph = !a->bargraph; break;
+    case MI_BARGRAPH:  a->bargraph = (uint8_t)((a->bargraph + APP_NBAR + dir) % APP_NBAR); break;
     case MI_DIGITS:    a->fixed_digits = !a->fixed_digits; break;
     case MI_HIRES:     a->hires = !a->hires; break;
     case MI_BATT_GAUGE:

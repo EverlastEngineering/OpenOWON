@@ -65,8 +65,9 @@ set dcv 3.271
 run 1500
 shot build/sim-reel-06-bargraph.bmp
 menu BAR GRAPH
-key RIGHT
+key LEFT
 run 300
+expect menu OFF
 key UTILITY
 run 300
 

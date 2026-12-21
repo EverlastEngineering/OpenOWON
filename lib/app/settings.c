@@ -18,7 +18,8 @@
  *   26     recording mode (0 timed, 1 manual)
  *   27     diode beep threshold, 0.1 V steps (1..30)
  *   28     auto-hold (0 off, 1 on)
- *   29     bar graph (0 off, 1 on)
+ *   29     bar graph (0 off, 1 on, 2 centre; 2 since issue #38: older
+ *          builds ignore it and keep theirs, off)
  *   30..31 beep pitch, Hz (u16 LE)
  *   32     beep volume, % (10..100)
  *   33     beep style (0 classic, 1 soft, 2 chirp, 3 custom)
@@ -140,7 +141,7 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     }
     if (len >= 28 && b[27] >= APP_DIODE_TH_MIN && b[27] <= APP_DIODE_TH_MAX) a->diode_th_dv = b[27];
     /* byte 28 (auto-hold) ignored: not restored across power cycles */
-    if (len >= 30 && b[29] <= 1) a->bargraph = b[29];
+    if (len >= 30 && b[29] < APP_NBAR) a->bargraph = b[29];
     if (len >= 34) {
         uint16_t hz = (uint16_t)(b[30] | b[31] << 8);
         if (hz >= SND_PITCH_MIN && hz <= SND_PITCH_MAX) a->snd.pitch_hz = hz;
