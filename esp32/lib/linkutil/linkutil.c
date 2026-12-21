@@ -18,6 +18,11 @@ static const char *const allow[] = {
     "CONFIGURE", "FUNCTION", "MEASURE", "CALCULATE", "TEMPERATURE", "CONTINUITY:THRESHOLD",
     "SAVE",                                      /* saved readings (0.2.0) */
 };
+/* Read-only queries allowed whole and only whole, ahead of the deny list
+ * (DIAG stays refused: DIAG:RESET enters the bootloader). */
+static const char *const exact[] = {
+    "DIAG:RANGE?", "DIAGNOSTIC:RANGE?",          /* the last autorange steps (issue #32) */
+};
 /* Never, even if an allowed prefix would take it. */
 static const char *const deny[] = {
     "SYST:LINK", "SYSTEM:LINK", "SYST:TERM", "SYSTEM:TERM", "DOWNLOAD", "VERSION",
@@ -31,6 +36,12 @@ static bool starts(const char *s, const char *p)
     return true;
 }
 
+static bool same(const char *s, const char *p)
+{
+    for (; *p; s++, p++) if (toupper((unsigned char)*s) != *p) return false;
+    return *s == 0;
+}
+
 static bool part_ok(const char *s, size_t n)
 {
     char b[64];
@@ -40,6 +51,10 @@ static bool part_ok(const char *s, size_t n)
     size_t k = 0;
     for (; k < n && k < sizeof b - 1 && !isspace((unsigned char)s[k]); k++) b[k] = s[k];
     b[k] = 0;                                    /* the header only */
+    size_t rest = k;
+    while (rest < n && isspace((unsigned char)s[rest])) rest++;
+    if (rest == n)                               /* nothing after the header */
+        for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) if (same(b, exact[i])) return true;
     for (size_t i = 0; i < sizeof deny / sizeof deny[0]; i++) if (starts(b, deny[i])) return false;
     for (size_t i = 0; i < sizeof allow / sizeof allow[0]; i++) if (starts(b, allow[i])) return true;
     return false;

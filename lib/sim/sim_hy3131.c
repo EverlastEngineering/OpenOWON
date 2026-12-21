@@ -281,6 +281,12 @@ static void produce_rms(void)
 {
     bool v_in = cfg_fn == MEAS_ACV;
     double v = v_in ? world.acv : through_jack(cfg_range, world.aci);
+    if (AC_STEP && world.ac_floor > 0.0) {              /* issue #32: reads low near the bottom */
+        double f = world.ac_floor * meas_to_si(cfg_fn, cfg_range, meas_fullscale(cfg_fn, cfg_range));
+        v = v * v > f * f ? sqrt(v * v - f * f) : 0.0;
+    }
+    if (AC_STEP && world.ac_rise_ms > 0.0)              /* issue #32: still rising after a change */
+        v *= 1.0 - exp(-(double)ac_ms / world.ac_rise_ms);
     if (AC_STEP) {                                      /* the coupling step, adding in rms */
         double dc = v_in ? world.dcv : through_jack(cfg_range, world.dci);
         double t = (double)ac_ms - AC_HOLD_MS;

@@ -10,7 +10,8 @@
  *   - overload: straight to the top range. An overloaded reading says only
  *     "too big", and the top range measures the real value.
  *   - below 90% of the next range down: straight to the smallest range that
- *     holds the reading, with a margin for the current range's resolution.
+ *     holds the reading, with a margin for the current range's resolution
+ *     (in AC, 1% of the current range: issue #32).
  *   - above 105% of full scale but not overloaded: one range up.
  * Capacitance keeps one step at a time: its high ranges are slow to measure.
  *

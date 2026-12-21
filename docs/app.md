@@ -265,6 +265,8 @@ Stock is reported slow everywhere (`community-research.md`). Ours
 | Above 105% of full scale, not overloaded | one range up. Readings show to 110%, and the 5% keeps noise at full scale from flapping |
 | While ranging | every sample decides; the first sample that holds is shown at once, not at the next 200 ms tick |
 | Steady state | only clear cases act at once: an overload, or **two** samples in a row below 80% of the next range down. Everything else waits for the averaged update |
+| After leaving a range upwards (issue #32) | going back down onto it, or below, waits 2 s from the overload and from arriving on the present range, and takes **two** samples in a row under 90% of its full scale, even while hunting; meanwhile it may go down as far as the range above it. Two readings under 50% of it (a real drop, e.g. lifting the leads) let go at once. After twice the wait on one range (4 s) the guard lapses, so ordinary steps keep their speed. Leaving the same range upwards again within 10 s of the guard letting go is a hunt: the wait doubles (2, 4, 8, 16 s). Not capacitance (B60). A function change, HOLD and manual ranging forget it |
+| AC down-steps (issue #32) | the reading's uncertainty is 1% of the range it was read on (issue #71's LOW floor), not 3 counts: from 750 V, 0.6 V goes to 50 V, then 5 V, never straight onto 500 mV |
 | A step bigger than 10% of full scale within a range | shown at once (the filter restarts on it, as stock's does) |
 | Capacitance (B60) | a reading goes straight to the range that holds it (down onto 5 µF or 50 µF only below 30% of them: their cycles are seconds long); an overload goes up one. The first gate after a change is ranged on, not shown; while climbing, a range calls over range after 2-6 s instead of 4-9 s. A reading is the 1.07 s gate plus up to one charge cycle, ~21 ms per µF on 500 µF: that, not the firmware, sets how fast big parts arrive |
 
@@ -304,6 +306,27 @@ least 40 ms earlier (0.5% + 0.2% of full scale).
 
 With AC at the meter's 240 ms (#61) the ACV row is 1675 / 944 ms, and with
 #61's settling below **2149 / 1184 ms**: one more RMS sum per range tried.
+
+**Issue #32's costs** (the same table, worst of 12 phases): ACV 300 V →
+100 mV takes **4544 ms** (was 1184): 500 V → 50 V → 5 V → 500 mV, three
+hops of about 1.1 s each, since a reading under 1% of a range no longer
+picks a range far below. Ω 4 MΩ → 100 Ω takes **703 ms** (was 303): the
+step comes within 4 s of the slow climb to 5 MΩ, so the guard wants a
+second sample. Every other row is unchanged.
+
+**EEVblog #388** (issue #32): in AC volts, auto, a source stepped from
+0.5 V to 0.6 V set the relays clicking for good; at 0.7 V it settled. The
+simulator's AC is ideal unless a scenario asks for imperfections
+(`lib/sim/sim_hy3131.c`, `set acfloor` / `set acrise`): an RMS floor (a
+fraction of the range's full scale, taken off in quadrature) and an RMS rise
+after every reconfiguration (first order, tau in ms). With `acfloor 0.005`
+and `acrise 1000` the old ranging hunted at 0.6 V (500 mV → 750 V → 500 mV
+→ 5 V → 500 mV …, five changes in 10 s, the display `-----`) and settled at
+0.7 V; the rise alone (from about 900 ms) does it too, the floor alone
+doesn't (the overshoot rule catches it). Now 500 mV → 750 V → 50 V → 5 V and
+it stays (`scenarios/autorange-hunt.sim`); with a 3 s rise, far slower
+than the wait, one more round trip and then the doubled wait holds it.
+What the meter really does is not known yet: `DIAG:RANGE?` is for that.
 
 **AC with DC on the input (#61).** AC volts and current block DC with a
 capacitor, which recharges after any reconfiguration with DC present: the

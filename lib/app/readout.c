@@ -94,8 +94,12 @@ int readout_autorange(meas_fn_t fn, int range, double si, bool overload)
     if (v > 1.05 * fs_si(fn, range)) return range < top ? range + 1 : range;
     if (range == bottom || v >= 0.9 * fs_si(fn, range - 1)) return range;
     /* Down: the smallest range whose full scale holds the reading plus its
-     * uncertainty here (2% and three counts of this range). */
-    double need = v * 1.02 + 3.0 * fs_si(fn, range) / 50000.0;
+     * uncertainty here (2% and three counts of this range). AC readings
+     * under 1% of a range mean little (issue #71's LOW), so in AC the
+     * uncertainty is 1% of this range (issue #32: from 750 V, 0.6 V goes
+     * to 50 V, then 5 V, never straight onto 500 mV). */
+    bool ac = fn == MEAS_ACV || fn == MEAS_ACI;
+    double need = v * 1.02 + (ac ? 0.01 : 3.0 / 50000.0) * fs_si(fn, range);
     int r = bottom;
     while (r < range && fs_si(fn, r) < need) r++;
     return r;

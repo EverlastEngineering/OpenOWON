@@ -78,6 +78,17 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
  * sums (one every ~240 ms on our meter) over a window: MID ~2, LOW ~3. */
 #define APP_AC_MID_MS    500u
 #define APP_AC_LOW_MS    750u
+/* Issue #32: autoranging's anti-hunting guard. After leaving a range
+ * upwards, going back down onto it waits this long after the overload (and
+ * after arriving on the range it is on) and takes two samples in a row
+ * under 90% of its full scale; after twice this long on one range the
+ * guard lapses. Leaving the same range upwards again within APP_RG_TRIP_MS
+ * of the guard letting go of it is a hunt: the wait doubles, up to
+ * 2^APP_RG_TRIPS_MAX times. */
+#define APP_RG_HOLD_MS  2000u
+#define APP_RG_TRIP_MS 10000u
+#define APP_RG_TRIPS_MAX   3
+#define APP_RLOG_N         8     /* DIAG:RANGE?: the autorange steps kept */
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
@@ -170,6 +181,21 @@ typedef struct app {
     int8_t    hunt_from;              /* hunting: the range the last step came from (-1: none) */
     bool      hunt_prev_over, hunt_have;
     bool      show_now;               /* a range has just held: update the display at once */
+    /* Issue #32: the range autoranging last left upwards (an overload, or
+     * over 105%), -1 for none, and when; samples in a row under 90% and
+     * under 50% of its full scale. */
+    int8_t    rg_k;
+    uint8_t   rg_low, rg_vlow;
+    uint32_t  rg_at;                  /* the overload, or arriving on the present range since */
+    uint8_t   rg_trips;               /* hunts caught: the wait is APP_RG_HOLD_MS << rg_trips */
+    int8_t    rg_down_k;              /* the range the guard last let a step down onto (-1: none) */
+    uint32_t  rg_down_at;
+    struct {                          /* DIAG:RANGE?: the last autorange steps */
+        uint32_t t;                   /* ms */
+        float    v;                   /* the reading that moved it, SI */
+        uint8_t  fn, from, to, flags; /* flags: 1 overload, 2 hunting */
+    } rlog[APP_RLOG_N];
+    uint16_t  rlog_n;                 /* steps since power-on: the next slot is rlog_n % APP_RLOG_N */
 
     bool      hold;
     bool      autohold;               /* preference: auto-hold on (B15) */

@@ -44,6 +44,20 @@ static void test_allowlist_takes_sigrok_and_saved_readings(void)
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) TEST_ASSERT_TRUE_MESSAGE(lu_allowed(ok[i]), ok[i]);
 }
 
+/* DIAG:RANGE? (issue #32) is read-only and allowed exactly; every other
+ * DIAG stays refused (DIAG:RESET enters the bootloader). */
+static void test_allowlist_takes_diag_range_only(void)
+{
+    const char *ok[] = { "DIAG:RANGE?", "diag:range?", "DIAGNOSTIC:RANGE?", ":DIAG:RANGE?",
+                         "MEAS?;DIAG:RANGE?", "DIAG:RANGE? " };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) TEST_ASSERT_TRUE_MESSAGE(lu_allowed(ok[i]), ok[i]);
+    const char *no[] = { "DIAG:RESET", "DIAG:RANGE", "DIAG:RANGE? 1", "DIAG:RANGEX?", "DIAG:RANG?",
+                         "DIAG:RANGE?;DIAG:RESET", "DIAG:RANGE?;DOWNLOAD", "DIAG:RANGE?;INT:START",
+                         "DIAG:RANGE?;VERSION 4.9", "DIAG:RANGE?;MODEL XDM1041", "DIAG:RANGE?;PROduce",
+                         "DIAG:ADC?", "DIAG:BOOT?", "DIAG:RANGE?DIAG:RESET" };
+    for (size_t i = 0; i < sizeof no / sizeof no[0]; i++) TEST_ASSERT_FALSE_MESSAGE(lu_allowed(no[i]), no[i]);
+}
+
 /* The SCPI port's line splitter: CR, LF or CRLF ends a line; empty lines
  * vanish; an overlong line is dropped whole, up to its end. */
 static char got[8][64];
@@ -220,6 +234,7 @@ int main(void)
     RUN_TEST(test_allowlist_takes_the_front_panel_commands);
     RUN_TEST(test_allowlist_refuses_anything_that_writes_the_factory_page);
     RUN_TEST(test_allowlist_takes_sigrok_and_saved_readings);
+    RUN_TEST(test_allowlist_takes_diag_range_only);
     RUN_TEST(test_lines_split_on_any_line_end);
     RUN_TEST(test_lines_join_across_reads);
     RUN_TEST(test_lines_drop_an_overlong_line_whole);

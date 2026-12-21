@@ -1,0 +1,88 @@
+# Issue #32 (EEVblog #388): in AC volts, auto, stepping a source from 0.5 V
+# to 0.6 V set the relays clicking for good and the display unstable; at
+# 0.7 V it settled. The simulator's AC is ideal unless told otherwise, so
+# this scenario gives it two of the meter's imperfections (lib/sim/
+# sim_hy3131.c): an RMS floor of 0.5% of each range's full scale (0.6 V on
+# the 750 V range reads 0) and RMS sums that rise with a 1 s time constant
+# after every range change. With those, the old autoranging hunted between
+# 500 mV and 5 V at 0.6 V and settled at 0.7 V, as reported. `moves` counts
+# range changes since `mark`.
+
+set acfloor 0.005
+set acrise 1000
+key V
+set acv 0.3
+run 4000
+expect func ACV
+expect range AUTO 500 mV
+set acv 0.5
+run 4000
+expect range AUTO 500 mV
+
+# 0.6 V: overload on 500 mV, up to 750 V, then 50 V, then 5 V (the AC
+# down-step allows 1% of the range for the reading's uncertainty), and the
+# guard keeps it there while the RMS sums rise.
+mark
+set acv 0.6
+run 4000
+expect range AUTO 5 V
+expect moves 3
+mark
+run 2000
+expect range AUTO 5 V
+run 2000
+expect range AUTO 5 V
+run 2000
+expect range AUTO 5 V
+run 4000
+expect range AUTO 5 V
+expect reading 0.5995
+expect moves 0
+shot build/sim-32-acv-0v6.bmp
+
+# 0.7 V: same range, nothing moves.
+mark
+set acv 0.7
+run 4000
+expect range AUTO 5 V
+expect reading 0.6996
+expect moves 0
+
+# Down again: 0.3 V is under 90% of 500 mV; the guard has long expired, so
+# two low readings take it down, and it stays.
+mark
+set acv 0.3
+run 4000
+expect range AUTO 500 mV
+run 4000
+expect range AUTO 500 mV
+expect moves 1
+
+# DC volts, the same steps (the simulator's DC is ideal: this guards the
+# fast hunt, B10d, against the guard). 0.6 V overloads 500 mV, goes to
+# 1000 V, then 5 V; it stays there at 0.6 V and 0.7 V.
+set acfloor 0
+set acrise 0
+set acv 0
+key V
+set dcv 0.3
+run 4000
+expect func DCV
+expect range AUTO 500 mV
+set dcv 0.5
+run 4000
+expect range AUTO 500 mV
+mark
+set dcv 0.6
+run 3000
+expect range AUTO 5 V
+expect reading 0.6000
+expect moves 2
+mark
+run 4000
+expect range AUTO 5 V
+set dcv 0.7
+run 4000
+expect range AUTO 5 V
+expect reading 0.7000
+expect moves 0
