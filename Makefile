@@ -89,10 +89,15 @@ triage:              ## analyse the stock firmware image
 probe:               ## identify probe + target, show backup status
 	./scripts/probe-info.sh
 
+# ---- the installer app (docs/developer-guide.md) ---------------------------
+
+installer: $(FONTS_H)           ## build the installer app for this machine (build/installer/)
+	@python3 scripts/build-installer.py $(ARGS)
+
 clean:               ## remove build artefacts
 	rm -rf build .pio
 
-.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all check fw triage probe clean
+.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all check fw triage probe clean installer
 
 # ---- OpenOWON Link: the ESP32-C3 front end (docs/link.md) -------------------
 link-bundle:                    ## gzip the page into esp32/data/web.bin
