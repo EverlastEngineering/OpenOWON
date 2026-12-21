@@ -143,6 +143,24 @@ static void test_autorange_rules(void)
     TEST_ASSERT_EQUAL_INT(6, readout_autorange(MEAS_CAP, 6, 1.0, true));      /* top stays */
 }
 
+/* Issue #32: in AC a reading's uncertainty when going down is 1% of the
+ * range it was read on (issue #71's LOW floor), not three counts: 0.6 V
+ * on 750 V never picks 500 mV, it goes to 50 V, then 5 V. DC keeps the
+ * three counts. */
+static void test_autorange_ac_down_allows_the_low_floor(void)
+{
+    TEST_ASSERT_EQUAL_INT(2, readout_autorange(MEAS_ACV, 4, 0.6, false));     /* 750 V -> 50 V */
+    TEST_ASSERT_EQUAL_INT(1, readout_autorange(MEAS_ACV, 2, 0.6, false));     /* 50 V -> 5 V */
+    TEST_ASSERT_EQUAL_INT(1, readout_autorange(MEAS_ACV, 1, 0.6, false));     /* holds on 5 V */
+    TEST_ASSERT_EQUAL_INT(2, readout_autorange(MEAS_ACV, 4, 0.0, false));     /* LOW on 750 V: 50 V, not 500 mV */
+    TEST_ASSERT_EQUAL_INT(0, readout_autorange(MEAS_ACV, 1, 0.3, false));     /* 5 V -> 500 mV */
+    TEST_ASSERT_EQUAL_INT(1, readout_autorange(MEAS_ACV, 1, 0.446, false));   /* 0.446 + 1% of 5 V > 500 mV */
+    TEST_ASSERT_EQUAL_INT(2, readout_autorange(MEAS_ACI, 3, 1e-3, false));    /* 1 mA on 500 mA: 50 mA */
+    TEST_ASSERT_EQUAL_INT(1, readout_autorange(MEAS_DCI, 3, 1e-3, false));    /* DC: straight to 5 mA */
+    TEST_ASSERT_EQUAL_INT(2, readout_autorange(MEAS_DCV, 5, 0.6, false));     /* DC: 1000 V -> 5 V */
+    TEST_ASSERT_EQUAL_INT(3, readout_autorange(MEAS_ACV, 3, 300.0, false));   /* in range: unchanged */
+}
+
 /* ---- bus and display plumbing ---------------------------------------------- */
 
 static void test_bus_model_round_trips_through_driver(void)
@@ -231,7 +249,7 @@ static void test_acv_and_dbm(void)
     w->acv = sqrt(0.6);                          /* 0 dBm into 600 ohm */
     app_key(&app, KEY_MATH);
     app_key(&app, KEY_MATH);
-    sim_board_run(&app, 3000);                   /* overload, the top range, then 5 V */
+    sim_board_run(&app, 4500);                   /* overload, the top range, 50 V, then 5 V (issue #32) */
     READS("0.00");                               /* issue #28: dBm in the big digits */
     TEST_ASSERT_EQUAL_STRING("dBm", app.view.unit);
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 600 \xCE\xA9", app.view.sub);
@@ -2056,6 +2074,212 @@ static void test_hunt_overshoot_goes_back_up_one(void)
     TEST_ASSERT_FALSE_MESSAGE(back_to_top, "the overshoot should not climb back to the top range");
     TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_OHM2]);  /* 50 kohm */
     TEST_ASSERT_DOUBLE_WITHIN(20.0, 10000.0, app.value);
+}
+
+/* ---- issue #32: the anti-hunting guard ------------------------------------ */
+
+/* Run until the next primary sample has been taken. */
+static void next_sample(void)
+{
+    uint32_t n = app.samples;
+    for (int t = 0; t < 2000 && app.samples == n; t++) sim_board_run(&app, 1);
+}
+
+/* DC volts on 500 mV, then v (0.6 V unless given): overload, up to 5 V.
+ * Returns with the meter on 5 V and the guard holding 500 mV. */
+static void guard_setup_at(double v)
+{
+    w->dcv = 0.3;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_DCV]);
+    w->dcv = v;
+    for (int t = 0; t < 3000 && app.range[MEAS_DCV] != 2; t++) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_INT(1, app.rg_k);                    /* 500 mV remembered */
+}
+static void guard_setup(void) { guard_setup_at(0.6); }
+
+/* Within the wait, a reading under 90% of 500 mV (but over 50%: not a
+ * real drop) doesn't step back onto it, however many there are; the
+ * wait is up 2 s after arriving on 5 V, and two in a row then do. */
+static void test_autorange_guard_waits_after_an_overload(void)
+{
+    guard_setup();
+    uint32_t arrived = sim_board_millis();
+    w->dcv = 0.3;
+    while (sim_board_millis() - arrived < APP_RG_HOLD_MS - 100u) {
+        sim_board_run(&app, 10);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "stepped back onto 500 mV within the wait");
+    }
+    sim_board_run(&app, 800);                              /* the wait, then two samples */
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);                   /* forgotten once it lets go */
+    sim_board_run(&app, 1000);
+    READS("300.00");
+}
+
+/* After the wait, one low sample on its own doesn't step down: the next
+ * one must agree. (The old ranging acted on one at the display update: a
+ * step over 10% of full scale restarts the filter, and its first mean
+ * decided.) */
+static void test_autorange_guard_needs_two_low_samples(void)
+{
+    guard_setup_at(4.0);
+    sim_board_run(&app, APP_RG_HOLD_MS + 100u);            /* the wait is up, the guard still on */
+    TEST_ASSERT_EQUAL_INT(1, app.rg_k);
+    next_sample();
+    w->dcv = 0.3;                                          /* exactly one low conversion */
+    next_sample();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "one low sample took it down");
+    w->dcv = 4.0;
+    for (int t = 0; t < 600; t++) {                        /* (and not down and back up) */
+        sim_board_run(&app, 1);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "one low sample took it down");
+    }
+    READS("4.0000");
+    w->dcv = 0.3;                                          /* now two (or more) */
+    sim_board_run(&app, 800);
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_DCV]);
+}
+
+/* A real drop (two readings under half of 500 mV) goes down at once; a
+ * function change, HOLD and manual ranging forget the guard; and after
+ * twice the wait on one range it lapses by itself. */
+static void test_autorange_guard_lets_go(void)
+{
+    guard_setup();
+    uint32_t t0 = sim_board_millis();
+    w->dcv = 0.01;                                         /* leads lifted: a real drop */
+    while (app.range[MEAS_DCV] != 0 && sim_board_millis() - t0 < 3000u) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);         /* 50 mV ... */
+    TEST_ASSERT_LESS_THAN_UINT32(APP_RG_HOLD_MS - 500u, sim_board_millis() - t0);   /* ... without the wait */
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
+
+    guard_setup();
+    app_key(&app, KEY_V);                                  /* AC volts */
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
+    app_key(&app, KEY_V);
+    sim_board_run(&app, 1000);
+
+    guard_setup();
+    app_key(&app, KEY_RUNSTOP);                            /* HOLD */
+    sim_board_run(&app, 300);
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
+    app_key(&app, KEY_RUNSTOP);                            /* auto-hold */
+    app_key(&app, KEY_RUNSTOP);                            /* run */
+    sim_board_run(&app, 1000);
+
+    guard_setup();
+    app_key(&app, KEY_UP);                                 /* manual range */
+    sim_board_run(&app, 300);
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
+    app_key(&app, KEY_F2);                                 /* auto again */
+    w->dcv = 0.3;
+    sim_board_run(&app, 3000);
+
+    guard_setup();
+    sim_board_run(&app, 2u * APP_RG_HOLD_MS + 300u);       /* twice the wait on 5 V: lapsed */
+    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
+    w->dcv = 0.3;
+    sim_board_run(&app, 600);
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_DCV]);         /* the ordinary rules: quick */
+}
+
+/* A reading the down-step would put on k but over 90% of it (two ranges
+ * up, where three counts are small): the guard sends it to the range above
+ * k at once, it doesn't sit waiting for a low sample that never comes. */
+static void test_autorange_guard_never_stalls(void)
+{
+    w->dcv = 30.0;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_DCV]);         /* 50 V */
+    w->dcv = 600.0;                                        /* overload: the top */
+    sim_board_run(&app, 2500);
+    TEST_ASSERT_EQUAL_INT(5, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_INT(3, app.rg_k);
+    w->dcv = 47.0;                                         /* 94% of 50 V */
+    uint32_t t0 = sim_board_millis();
+    while (app.range[MEAS_DCV] == 5 && sim_board_millis() - t0 < 3000u) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_INT(4, app.range[MEAS_DCV]);         /* 500 V, not onto 50 V yet */
+    TEST_ASSERT_LESS_THAN_UINT32(800u, sim_board_millis() - t0);
+    sim_board_run(&app, 2000);
+    READS("47.00");
+}
+
+/* EEVblog #388 in the simulator: AC volts with an RMS floor and RMS sums
+ * that rise after each range change (lib/sim, issue #32). At 0.6 V the old
+ * ranging hunted between 500 mV and 5 V for good; now 500 mV -> 750 V ->
+ * 50 V -> 5 V, and it stays. */
+static void test_autorange_ac_no_hunt_at_0v6(void)
+{
+    w->ac_floor = 0.005;
+    w->ac_rise_ms = 1000.0;
+    app_key(&app, KEY_V);
+    w->acv = 0.5;
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACV]);
+    w->acv = 0.6;
+    int moves = 0, r = app.range[MEAS_ACV];
+    for (int t = 0; t < 20000; t++) {
+        sim_board_run(&app, 1);
+        if (app.range[MEAS_ACV] != r) { moves++; r = app.range[MEAS_ACV]; }
+    }
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_ACV]);
+    TEST_ASSERT_EQUAL_INT(3, moves);
+    READS("0.5995");
+}
+
+/* The guard repeats itself if the meter hunts anyway (a slower rise than
+ * the wait): each time it leaves the same range upwards soon after going
+ * back down onto it, the wait doubles. */
+static void test_autorange_guard_doubles_on_a_hunt(void)
+{
+    w->ac_rise_ms = 3000.0;                                /* far slower than the 2 s wait */
+    app_key(&app, KEY_V);
+    w->acv = 0.5;
+    sim_board_run(&app, 15000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_ACV]);
+    w->acv = 0.6;
+    int moves = 0, r = app.range[MEAS_ACV];
+    for (int t = 0; t < 60000; t++) {
+        sim_board_run(&app, 1);
+        if (app.range[MEAS_ACV] != r) { moves++; r = app.range[MEAS_ACV]; }
+    }
+    TEST_ASSERT_EQUAL_INT(1, app.range[MEAS_ACV]);
+    TEST_ASSERT_TRUE(app.rg_trips >= 1);
+    TEST_ASSERT_LESS_OR_EQUAL_INT(6, moves);               /* old ranging: one every ~4 s */
+}
+
+/* DIAG:RANGE? (issue #32): the last steps, oldest first, read-only. */
+static void test_diag_range_query(void)
+{
+    char line[1024];
+    sim_board_serial_send("DIAG:RANGE?");
+    sim_board_run(&app, 50);
+    TEST_ASSERT_TRUE(sim_board_serial_take(line, sizeof line));
+    TEST_ASSERT_EQUAL_STRING("NONE", line);
+    guard_setup();
+    sim_board_serial_send("diag:range?");
+    sim_board_run(&app, 50);
+    TEST_ASSERT_TRUE(sim_board_serial_take(line, sizeof line));
+    TEST_ASSERT_NOT_NULL(strstr(line, "fn=DCV,from=1,to=5,"));    /* 0.6 V overloads 500 mV: the top */
+    TEST_ASSERT_NOT_NULL(strstr(line, "ovl=1,hunt=0"));
+    char *last = strrchr(line, ';');
+    TEST_ASSERT_NOT_NULL(last);
+    TEST_ASSERT_NOT_NULL(strstr(last, "fn=DCV,from=5,to=2,v=6.000E-01,ovl=0,hunt=1"));   /* newest last */
+    for (int i = 0; i < 6; i++) {                          /* more steps than the ring holds */
+        w->dcv = i & 1 ? 0.6 : 20.0;
+        sim_board_run(&app, 3000);
+    }
+    sim_board_serial_send("DIAG:RANGE?");
+    sim_board_run(&app, 50);
+    TEST_ASSERT_TRUE(sim_board_serial_take(line, sizeof line));
+    int n = 1;
+    for (const char *c = line; *c; c++) n += *c == ';';
+    TEST_ASSERT_EQUAL_INT(APP_RLOG_N, n);
+    sim_board_serial_send("DIAG:RANGE");                   /* a query only */
+    sim_board_run(&app, 50);
+    TEST_ASSERT_FALSE(sim_board_serial_take(line, sizeof line));
 }
 
 /* B58: the mini views keep the big reading and draw the trend or its
@@ -5374,6 +5598,7 @@ int main(void)
     RUN_TEST(test_value_matches_pow);
     RUN_TEST(test_units_and_labels);
     RUN_TEST(test_autorange_rules);
+    RUN_TEST(test_autorange_ac_down_allows_the_low_floor);
     RUN_TEST(test_bus_model_round_trips_through_driver);
     RUN_TEST(test_band_render_matches_full_render);
     RUN_TEST(test_only_changed_bands_are_sent);
@@ -5422,6 +5647,13 @@ int main(void)
     RUN_TEST(test_hold_power_keeps_ranging);
     RUN_TEST(test_clock_and_recording_timestamps);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
+    RUN_TEST(test_autorange_guard_waits_after_an_overload);
+    RUN_TEST(test_autorange_guard_needs_two_low_samples);
+    RUN_TEST(test_autorange_guard_lets_go);
+    RUN_TEST(test_autorange_guard_never_stalls);
+    RUN_TEST(test_autorange_ac_no_hunt_at_0v6);
+    RUN_TEST(test_autorange_guard_doubles_on_a_hunt);
+    RUN_TEST(test_diag_range_query);
     RUN_TEST(test_ac_waits_for_rms);
     RUN_TEST(test_every_unit_renders_in_the_unit_font);
     RUN_TEST(test_capacitance_and_frequency);

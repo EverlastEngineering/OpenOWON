@@ -690,6 +690,30 @@ static void h_fcal_list(scpi_t *s, const scpi_call_t *c)
     s->write(s->ctx, "\r\n", 2);
 }
 
+/* DIAG:RANGE? (issue #32, read-only): the last APP_RLOG_N autorange steps,
+ * oldest first, "t=12345,fn=ACV,from=0,to=4,v=6.012E-01,ovl=1,hunt=0;...":
+ * ms since power-on, the function, the ranges (0-based), the reading that
+ * moved it (SI), an overload, and whether autoranging was hunting. NONE
+ * before the first. */
+static void h_diag_range(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    need_query(s, c, true);
+    if (!c->query) return;
+    if (!a->rlog_n || !s->write) { scpi_reply(s, "NONE"); return; }
+    unsigned n = a->rlog_n < APP_RLOG_N ? a->rlog_n : APP_RLOG_N;
+    for (unsigned i = 0; i < n; i++) {                    /* streamed: one step at a time */
+        unsigned j = (unsigned)(a->rlog_n - n + i) % APP_RLOG_N;
+        char b[80];
+        int k = snprintf(b, sizeof b, "%st=%lu,fn=%s,from=%u,to=%u,v=%.3E,ovl=%u,hunt=%u", i ? ";" : "",
+                         (unsigned long)a->rlog[j].t, readout_fn_name((meas_fn_t)a->rlog[j].fn),
+                         a->rlog[j].from, a->rlog[j].to, (double)a->rlog[j].v,
+                         a->rlog[j].flags & 1u, (a->rlog[j].flags >> 1) & 1u);
+        if (k > 0) s->write(s->ctx, b, (size_t)(k < (int)sizeof b ? k : (int)sizeof b - 1));
+    }
+    s->write(s->ctx, "\r\n", 2);
+}
+
 static void h_ucal_list(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
@@ -1189,6 +1213,7 @@ static const scpi_cmd_t cmds[] = {
     { "CALibration:USER:STATe", h_ucal_stat }, { "CALibration:USER", h_ucal },
     { "CALibration:USER:LIST", h_ucal_list }, { "CALibration:USER:CLEar", h_ucal_clear },
     { "CALibration:FACTory:LIST", h_fcal_list },
+    { "DIAGnostic:RANGE", h_diag_range },
     { "SYSTem:BEEPer:FREQuency", h_beep_freq }, { "SYSTem:BEEPer:VOLume", h_beep_vol },
     { "SYSTem:BEEPer:STYLe", h_beep_style }, { "SYSTem:BEEPer:PLAY", h_beep_play },
     { "SYSTem:BEEPer:ATTack", h_beep_att }, { "SYSTem:BEEPer:RELease", h_beep_rel },

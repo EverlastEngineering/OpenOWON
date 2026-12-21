@@ -16,6 +16,8 @@
  *   - reading INTF clears it (stock never writes INTF)
  *   - sample periods: AD1 246 ms, RMS 240 ms (both measured), counters 500 ms
  *   - AC: a DC input's step through the coupling capacitor (issue #61)
+ *   - AC, only when a scenario asks (ac_floor, ac_rise_ms; issue #32): a
+ *     floor near the bottom of each range and a rise after each change
  */
 #ifndef SIM_HY3131_H
 #define SIM_HY3131_H
@@ -42,6 +44,10 @@ typedef struct {
     double jack_a;          /* current lead in the A jack (1) or the mA jack (0) */
     double lead_ohm;        /* test-lead resistance, in series with PT100 (2-wire) */
     double rtd_shorted;     /* 1: the PT100's leads shorted at the sensor (only lead_ohm seen) */
+    /* AC imperfections (issue #32), host only, 0 = ideal (every scenario's default): */
+    double ac_floor;        /* an RMS floor, a fraction of the range's full scale, taken off in
+                             * quadrature: a reading near the bottom of a range reads low */
+    double ac_rise_ms;      /* the RMS reading's rise after a reconfiguration, first order, tau in ms */
 } sim_world_t;
 
 void sim_hy3131_reset(void);

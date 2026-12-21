@@ -82,6 +82,13 @@ static int dual_range(const app_t *a);
 static bool rec_fast_ok(meas_fn_t fn) { return fn == MEAS_DCV || fn == MEAS_DCI || fn == MEAS_OHM2; }
 static bool cal_page_key(app_t *a, app_key_t k);
 
+/* Issue #32: forget the range autoranging last left upwards. */
+static void rg_clear(app_t *a)
+{
+    a->rg_k = a->rg_down_k = -1;
+    a->rg_low = a->rg_vlow = a->rg_trips = 0;
+}
+
 /* Autoranging is looking for a range: convert fast meanwhile (B10d). */
 static void set_hunting(app_t *a, bool on)
 {
@@ -120,6 +127,7 @@ void app_select(app_t *a, meas_fn_t fn)
     if (fn != a->fn) {
         if (a->log.active) app_rec_stop(a);     /* a session holds one function */
         app_dual_off(a);                        /* a pair belongs to one function */
+        rg_clear(a);                            /* issue #32: the guard belongs to one function */
         a->fn = fn;
         a->rel = false;
         a->ah_holding = false;                  /* a held reading belongs to one function */
@@ -207,6 +215,7 @@ void app_init(app_t *a, const platform_t *p)
     a->p = p;
     for (int f = 0; f < MEAS_NFUNC; f++) a->range[f] = start_range[f];
     a->autorange = true;
+    a->rg_k = a->rg_down_k = -1;         /* issue #32: no range left upwards yet */
     prefs_defaults(a);
     a->fn = MEAS_DCV;
 
@@ -246,6 +255,7 @@ static void set_range(app_t *a, int r)
     readout_range_span(a->fn, a->range[a->fn], &lo, &hi);
     if (r < lo || r > hi) return;
     r = avail(a, a->fn, r);
+    rg_clear(a);                                 /* issue #32: a manual range forgets the guard */
     if (r == a->range[a->fn]) return;
     a->range[a->fn] = r;
     restart(a);
@@ -792,10 +802,32 @@ int app_rec_point(app_t *a)
  * shown immediately instead of at the next 200 ms tick. Returns true if the
  * range changed (the sample belongs to the old range: drop it). */
 /* Autoranging moves to range nr and hunts from there, remembering where it
- * came from (an overload after a step down goes back up one). */
-static void range_step(app_t *a, int nr)
+ * came from (an overload after a step down goes back up one). v and over
+ * are the reading that moved it, for DIAG:RANGE?. */
+static void range_step(app_t *a, int nr, double v, bool over)
 {
     int from = a->range[a->fn];
+    uint32_t now = a->p->millis();
+    unsigned i = a->rlog_n % APP_RLOG_N;  /* DIAG:RANGE? (issue #32) */
+    a->rlog[i].t = now;
+    a->rlog[i].v = (float)v;
+    a->rlog[i].fn = (uint8_t)a->fn;
+    a->rlog[i].from = (uint8_t)from;
+    a->rlog[i].to = (uint8_t)nr;
+    a->rlog[i].flags = (uint8_t)((over ? 1 : 0) | (a->hunting ? 2 : 0));
+    a->rlog_n++;
+    /* Issue #32: leaving a range upwards, remember it (capacitance has its
+     * own rules, B60); leaving it again soon after the guard let a step back
+     * down onto it is a hunt, and the wait doubles. Arriving on any range
+     * restarts the wait: its first readings may still be settling. */
+    if (nr > from && a->fn != MEAS_CAP) {
+        bool again = from == a->rg_down_k && now - a->rg_down_at < APP_RG_TRIP_MS;
+        if (again && a->rg_trips < APP_RG_TRIPS_MAX) a->rg_trips++;
+        else if (!again && from != a->rg_k) a->rg_trips = 0;
+        a->rg_k = (int8_t)from;
+        a->rg_at = now;
+        a->rg_low = a->rg_vlow = 0;
+    } else if (a->rg_k >= 0) a->rg_at = now;
     a->range[a->fn] = nr;
     restart(a);
     set_hunting(a, true);
@@ -853,16 +885,76 @@ static bool cal_page_key(app_t *a, app_key_t k)
     }
 }
 
+/* Issue #32 (EEVblog #388): autoranging hunted between 500 mV and higher
+ * ranges at 0.6 V, the relays clicking for as long as the input stayed.
+ * After autoranging leaves range k upwards, going back down onto k or below
+ * needs APP_RG_HOLD_MS since that overload and two samples in a row under
+ * 90% of k's full scale, even while hunting; until the time is up it may
+ * go down as far as k + 1. The time restarts on arriving on each range
+ * (the first readings there may still be settling: the RMS sums rise) and
+ * doubles for each hunt caught (APP_RG_TRIP_MS). After twice the wait on
+ * one range the guard lapses, so ordinary down-steps keep their speed. Two
+ * readings under 50% of k forget it (a real drop) until a hunt is caught;
+ * a function change, HOLD and manual ranging forget everything.
+ *
+ * rg_down: the guard lets go of k; watch for a hunt (leaving k upwards
+ * again soon). */
+static void rg_down(app_t *a)
+{
+    a->rg_down_k = a->rg_k;
+    a->rg_down_at = a->p->millis();
+    a->rg_k = -1;
+    a->rg_low = a->rg_vlow = 0;
+}
+
+static void rg_sample(app_t *a, double v, bool over)
+{
+    if (a->rg_k < 0) return;
+    /* Twice the wait on one range: its readings are settled, and the
+     * ordinary rules take over (a step back onto k soon is still a hunt). */
+    if (a->p->millis() - a->rg_at >= 2u * (APP_RG_HOLD_MS << a->rg_trips)) { rg_down(a); return; }
+    double fs = readout_fullscale(a->fn, a->rg_k);
+    /* AC under 1% of the range in use means little (issue #71's LOW): it
+     * may hold k back, never forget it. */
+    bool ac = a->fn == MEAS_ACV || a->fn == MEAS_ACI;
+    bool real = !ac || fabs(v) >= 0.01 * readout_fullscale(a->fn, a->range[a->fn]);
+    bool low = !over && fabs(v) < 0.9 * fs, vlow = low && real && fabs(v) < 0.5 * fs;
+    a->rg_low = low ? (uint8_t)(a->rg_low < 255 ? a->rg_low + 1 : 255) : 0;
+    a->rg_vlow = vlow ? (uint8_t)(a->rg_vlow < 255 ? a->rg_vlow + 1 : 255) : 0;
+    /* A real drop forgets k at once, unless a hunt has been caught: a slow
+     * rise reads low twice too. */
+    if (a->rg_vlow >= 2 && !a->rg_trips) rg_down(a);
+}
+
+/* Where a step from r towards nr may go under the guard. *wait: the time is
+ * up and this is the first sample under 90% of k; stay for the next one. */
+static int rg_target(app_t *a, int r, int nr, bool *wait)
+{
+    *wait = false;
+    int k = a->rg_k;
+    if (k < 0 || nr >= r || nr > k) return nr;
+    if (a->p->millis() - a->rg_at >= (APP_RG_HOLD_MS << a->rg_trips)) {
+        if (a->rg_low >= 2) { rg_down(a); return nr; }
+        if (a->rg_low == 1) { *wait = true; return r; }
+    }
+    int c = avail(a, a->fn, k + 1);      /* not onto k yet: as far as the range above it */
+    return c > k && c < r ? c : r;
+}
+
 static bool range_on_sample(app_t *a, const acq_sample_t *s)
 {
-    if (!a->autorange || !readout_autoranges(a->fn)) { if (a->hunting) set_hunting(a, false); return false; }
+    if (!a->autorange || !readout_autoranges(a->fn)) {
+        if (a->hunting) set_hunting(a, false);
+        rg_clear(a);                      /* issue #32: manual ranging forgets the guard */
+        return false;
+    }
     /* HOLD freezes the range here too, not only at the display update: on
      * the meter, capacitance with HOLD on climbed 50 nF -> 50 uF on its
      * over-range timeouts behind the frozen display. The acquisition runs
      * on, on this range; ranging resumes from here on release. Not in
      * power mode (B21): the energy integration runs on under HOLD and
      * needs the current on a range that holds it. */
-    if (a->hold && !a->power) return false;
+    if (a->hold && !a->power) { rg_clear(a); return false; }
     int r = a->range[a->fn];
     bool over = s->overrange || readout_overload(a->fn, r, s->value);
     /* Ohms settles over a time on its high ranges (on the meter, 2026-11-14:
@@ -884,6 +976,7 @@ static bool range_on_sample(app_t *a, const acq_sample_t *s)
         a->hunt_prev = s->value; a->hunt_prev_over = over; a->hunt_prev_at = now;
         if (!agree) return true;          /* still settling: drop it, wait for the next */
     }
+    rg_sample(a, s->value, over);
     int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, over));
     /* An overload just after a step down means the step overshot (on the
      * meter, touching the probes to 10 kohm: a brief low reading on 50 Mohm
@@ -892,15 +985,18 @@ static bool range_on_sample(app_t *a, const acq_sample_t *s)
     if (over && a->hunting && a->hunt_from > r) nr = avail(a, a->fn, r + 1);
     /* 0 on 5 / 50 mF is "clipped", not a value: one range down, no jump. */
     if (acq_cap_slope(a->fn, r) && s->value == 0.0 && !over) nr = avail(a, a->fn, r - 1);
+    bool wait;
+    nr = rg_target(a, r, nr, &wait);      /* issue #32 */
     bool low = nr < r && fabs(s->value) < 0.8 * readout_fullscale(a->fn, r - 1);
     a->low_run = low ? (uint8_t)(a->low_run < 255 ? a->low_run + 1 : 255) : 0;
     /* 5 / 50 mF: a reading takes 3-5.5 s, and 0 means the capacitor clipped
      * AD1 before the fit had its points: too small for this range, now. */
     bool clear = over || a->low_run >= 2 || (acq_cap_slope(a->fn, r) && s->value == 0.0);
     if (nr != r && (a->hunting || clear)) {
-        range_step(a, nr);
+        range_step(a, nr, s->value, over);
         return true;
     }
+    if (wait && a->hunting) return true;  /* issue #32: one more low sample, then down */
     if (a->hunting) {                    /* this range holds: measure at full resolution */
         set_hunting(a, false);
         a->show_now = true;
@@ -957,7 +1053,7 @@ static void settling_sample(app_t *a, const acq_sample_t *s)
     int r = a->range[a->fn];
     if (s->overrange || readout_overload(a->fn, r, s->value)) return;
     int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, false));
-    if (nr != r) range_step(a, nr);
+    if (nr != r) range_step(a, nr, s->value, false);
 }
 
 /* The continuity beeper follows each sample, not the display rate; also
@@ -1116,8 +1212,9 @@ static void update(app_t *a)
 
     if (a->hold) return;                 /* HOLD freezes ranging too: nothing restarts */
     if (a->autorange && readout_autoranges(a->fn)) {
-        int nr = avail(a, a->fn, readout_autorange(a->fn, r, mean, over));
-        if (nr != r) { range_step(a, nr); return; }
+        bool wait;
+        int nr = rg_target(a, r, avail(a, a->fn, readout_autorange(a->fn, r, mean, over)), &wait);
+        if (nr != r) { range_step(a, nr, mean, over); return; }
     }
 
     a->value = mean;

@@ -36,9 +36,10 @@ tests).
 | --- | --- | --- | --- | --- | --- |
 | R1 | Link page / Live view: the reading's minus sign keeps its place, so the digits don't move sideways as a reading near zero changes sign (hugo) | [#27](https://github.com/halucinatedhex/OpenOWON/pull/27) | [#26](https://github.com/halucinatedhex/OpenOWON/issues/26) | EEVblog #375 | in RC1 |
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
+| R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | open PR |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
-## Tests (in order of play; ~20 min)
+## Tests (in order of play; ~25 min)
 
 ### R2: dBm and dB on the keys (~15 min, a steady AC source)
 
@@ -91,6 +92,23 @@ with the volts read in AC volts first). Without one, steps 1, 4 and 5.
 5. SCPI with REL on in dBm: `CALC:FUNC?` answers `NULL`; `MEAS?` and
    `MEAS:SHOW?` give the big digits (`6.02dB`). `CALC:STAT OFF`: REL and
    MATH off. With REL on, MATH (to dB, or off) turns REL off.
+
+### R4: autoranging at 0.6 V (~5 min, an adjustable source)
+
+A generator (1 kHz sine) or any AC source that can be set to 0.5, 0.6 and
+0.7 V RMS; then a DC source for the same three. Autorange on (F2), a USB
+terminal or the Link's SCPI port open. Ear on the relays.
+
+1. **AC volts.** 0.5 V: settles on 500 mV. Step to 0.6 V. **Pass:** a few
+   relay clicks (500 mV → 750 V → 50 V → 5 V), then silence; on 5 V within
+   ~3 s, reading steady at ~0.6000 V. Wait 30 s: no more clicks.
+2. Step to 0.7 V: no click, 0.7000 V. Back to 0.5 V: down to 500 mV within
+   ~3 s, then silence.
+3. **DC volts,** the same 0.5 / 0.6 / 0.7 V. **Pass:** 0.6 V goes to 5 V
+   (one or two clicks) and stays.
+4. Send `DIAG:RANGE?` and paste the answer into the results (one line,
+   the last 8 range changes). If anything kept clicking, send it while it
+   clicks, and once more after.
 
 ### R1: the Live view's sign (~3 min)
 

@@ -4,14 +4,18 @@
  *
  * Script lines (# starts a comment):
  *   set <quantity> <value>   dcv acv dci aci ohm diode cap freq duty temp cj noise
+ *                            acfloor (RMS floor, fraction of full scale) acrise (RMS
+ *                            rise after a change, tau in ms): issue #32, 0 = ideal
  *   key <name>               V I OHM CAP FREQ TEMP UP DOWN LEFT RIGHT RUNSTOP
  *                            MATH RECORD UTILITY DUAL F1..F6
  *   run <ms>                 advance virtual time
  *   shot <path.bmp>          save the panel as it is right now
  *   send <scpi line>         send a line to the meter's serial port
  *   expect <field> <text>    field: reading unit range func status sub, or
- *                            reply (the meter's next serial line)
+ *                            reply (the meter's next serial line), or moves
+ *                            (range changes since the last mark)
  *                            (fails the run if different)
+ *   mark                     start counting range changes for `expect moves`
  *   print                    print the current view
  *
  * Exit status is the number of failed expectations, so a script is also a test.
@@ -48,12 +52,24 @@ static double *quantity(sim_world_t *w, const char *q)
     if (!strcmp(q, "cj")) return &w->cj_c;
     if (!strcmp(q, "noise")) return &w->noise_counts;
     if (!strcmp(q, "jack_a")) return &w->jack_a;
+    if (!strcmp(q, "acfloor")) return &w->ac_floor;     /* issue #32: fraction of full scale */
+    if (!strcmp(q, "acrise")) return &w->ac_rise_ms;    /* issue #32: tau, ms */
     return NULL;
 }
+
+/* Issue #32: range changes seen since the last `mark`, counted by watching
+ * the range after every millisecond of `run` (the app's internals not
+ * needed, so a scenario can be run against older code). */
+static unsigned moves;
 
 static const char *field(const app_t *a, const char *f)
 {
     const app_view_t *v = &a->view;
+    static char nmoves[12];
+    if (!strcmp(f, "moves")) {           /* issue #32: range changes since `mark` */
+        snprintf(nmoves, sizeof nmoves, "%u", moves);
+        return nmoves;
+    }
     if (!strncmp(f, "key", 3) && f[3] >= '1' && f[3] <= '6' && !f[4]) return v->key_value[f[3] - '1'];
     if (!strcmp(f, "menu")) return a->menu_open ? v->menu_value[a->menu_sel] : "(closed)";
     if (!strcmp(f, "reading")) return v->reading;
@@ -120,7 +136,15 @@ int main(int argc, char **argv)
             for (int n = 0; app.menu_sel != it && n < MI_COUNT; n++)
                 app_key(&app, app.menu_sel < it ? KEY_DOWN : KEY_UP);
         } else if (!strcmp(cmd, "run")) {
-            sim_board_run(&app, (uint32_t)strtoul(a1, NULL, 10));
+            /* One tick at a time: the same steps as one long run, and every
+             * range change is seen (`expect moves`). */
+            uint32_t end = sim_board_millis() + (uint32_t)strtoul(a1, NULL, 10);
+            while ((int32_t)(end - sim_board_millis()) > 0) {
+                meas_fn_t fn = app.fn;
+                int r = app.range[fn];
+                sim_board_run(&app, 1);
+                if (app.fn == fn && app.range[fn] != r) moves++;
+            }
         } else if (!strcmp(cmd, "shot")) {
             if (sim_lcd_save_bmp(a1)) { perror(a1); return 2; }
             printf("  %s\n", a1);
@@ -153,6 +177,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "%s:%d: expected %s '%s', got '%s'\n", argv[1], lineno, f, want, got);
                 failures++;
             }
+        } else if (!strcmp(cmd, "mark")) {
+            moves = 0;
         } else if (!strcmp(cmd, "print")) {
             const app_view_t *v = &app.view;
             printf("  t=%ums  %s  [%s %s]  %s  %s\n", sim_board_millis(), v->reading, v->unit,

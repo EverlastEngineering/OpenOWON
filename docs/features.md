@@ -39,6 +39,13 @@ Key names are the front-panel labels from OWON's manual.
 - **The reading appears as soon as the range is right**, not on the next
   display update.
 - **Noise near a range boundary doesn't make it flip back and forth.**
+- **It doesn't hunt.** After an overload sends it up from a range, it goes
+  back down onto that range only once the readings have had 2 s to settle
+  and two in a row say so (a clear drop, like lifting the leads, still goes
+  down at once). If it hunts anyway, the wait doubles each time. In AC, a
+  reading under 1% of a range doesn't send it straight to the bottom
+  range: from 750 V, 0.6 V goes to 50 V, then 5 V. `DIAG:RANGE?` lists the
+  last eight range changes, for a bug report.
 - **Current has two inputs,** the mA jack (500 µA – 500 mA) and the A jack
   (5 A, 10 A). Ranging stays on the selected one, and too much current for
   the mA input shows overload. Move the lead and press F5. In DC and AC
