@@ -515,11 +515,17 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool 
     }
 }
 
-void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, bool bipolar)
+void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, ui_bar_mode_t mode)
 {
-    if (off_band(f, y, h + 6)) return;
+    if (off_band(f, y, h + UI_BAR_BELOW)) return;
+    bool bipolar = mode == UI_BAR_CENTRE;
     if (frac > 1.1f) frac = 1.1f;
     if (frac < -1.1f) frac = -1.1f;
+    if (mode == UI_BAR_SIGNED) {                  /* issue #38: the sign apart, the track after it */
+        if (frac < 0) fb_rect(f, x + 3, y + h / 2 - 1, UI_BAR_SIGN_W - 6, 3, th->fg);
+        x += UI_BAR_SIGN_W;
+        w -= UI_BAR_SIGN_W;
+    }
     if (!bipolar && frac < 0) frac = -frac;
     rgb565_t c = (frac > 1.0f || frac < -1.0f) ? th->warn : th->accent;
     if (frac > 1.0f) frac = 1.0f;

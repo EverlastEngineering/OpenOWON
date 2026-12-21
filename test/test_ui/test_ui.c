@@ -121,17 +121,91 @@ static int count_colour(rgb565_t c, int y)
 static void test_bar_graph_draws_to_scale(void)
 {
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 0.5f, false);
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 0.5f, UI_BAR_LEFT);
     TEST_ASSERT_INT_WITHIN(1, 150, count_colour(theme_dark.accent, 105));
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, -0.5f, true);  /* left of centre */
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, -0.5f, UI_BAR_CENTRE);  /* left of centre */
     TEST_ASSERT_INT_WITHIN(1, 75, count_colour(theme_dark.accent, 105));
     TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[105 * SCR_W + 10 + 150 - 10]);
     TEST_ASSERT_EQUAL_HEX16(0, buf[105 * SCR_W + 10 + 150 + 10]);
     fb_clear(&f, 0);
-    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 1.05f, false); /* over range */
+    ui_bar(&f, &theme_dark, 10, 100, 300, 10, 1.05f, UI_BAR_LEFT); /* over range */
     TEST_ASSERT_INT_WITHIN(1, 300, count_colour(theme_dark.warn, 105));
     TEST_ASSERT_EQUAL_INT(11, count_colour(theme_dark.grid, 112));   /* 11 ticks */
+}
+
+/* Issue #38: BAR GRAPH CENTRE (and the unipolar bar it keeps for AC, ohms,
+ * ...) draws exactly as the bar did before ON became full width: these are
+ * the old drawing's hashes, captured before the change. */
+static uint32_t bar_hash(float frac, int mode)
+{
+    fb_clear(&f, 0);
+    ui_bar(&f, &theme_dark, 12, 232, 364, 10, frac, mode);
+    uint32_t h = 2166136261u;
+    for (int y = 225; y < 256; y++)
+        for (int x = 0; x < SCR_W; x++) { h ^= buf[y * SCR_W + x]; h *= 16777619u; }
+    return h;
+}
+
+static void test_bar_centre_draws_as_before(void)
+{
+    static const float fr[] = { 0.0f, 0.5f, -0.5f, 0.2f, -0.2f, 1.0f, -1.0f, 1.1f, -1.1f, 0.03f };
+    static const uint32_t gold[2][10] = {
+        { 0x4577ab71u, 0xb6fc6ff5u, 0xb6fc6ff5u, 0xd44350f1u, 0xd44350f1u,
+          0x8f1326b9u, 0x8f1326b9u, 0x252f87b9u, 0x252f87b9u, 0xaca1fdf1u },   /* from the left */
+        { 0xce1d65b1u, 0x24804031u, 0x7149a131u, 0x5618cdc9u, 0xcae1bf49u,
+          0x483c7955u, 0x4ea3c1b5u, 0x83339d9du, 0x5922049du, 0x617bed31u },   /* zero in the middle */
+    };
+    static const ui_bar_mode_t mode[2] = { UI_BAR_LEFT, UI_BAR_CENTRE };
+    for (int m = 0; m < 2; m++)
+        for (unsigned i = 0; i < sizeof fr / sizeof fr[0]; i++)
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(gold[m][i], bar_hash(fr[i], mode[m]), "drawn differently");
+}
+
+/* Issue #38 (EEVblog #390): BAR GRAPH ON, the bar's length is |reading| /
+ * full scale over the whole track, either sign, and a minus sign in the
+ * text ink at the left end says the reading is negative. -2.5 V and
+ * +2.5 V on the 5 V range: half the track, from its left. */
+static int count_in(rgb565_t c, int y, int x0, int x1)
+{
+    int n = 0;
+    for (int x = x0; x < x1; x++) n += buf[y * SCR_W + x] == c;
+    return n;
+}
+
+static void test_bar_on_full_width_either_sign(void)
+{
+    const int x = 12, y = 232, w = 364, h = 10, tx = x + UI_BAR_SIGN_W, tw = w - UI_BAR_SIGN_W;
+    for (int sign = -1; sign <= 1; sign += 2) {
+        fb_clear(&f, 0);
+        ui_bar(&f, &theme_dark, x, y, w, h, sign * 0.5f, UI_BAR_SIGNED);
+        TEST_ASSERT_INT_WITHIN(1, tw / 2, count_colour(theme_dark.accent, y + 5));   /* half the track */
+        TEST_ASSERT_EQUAL_HEX16(theme_dark.accent, buf[(y + 5) * SCR_W + tx]);      /* from its left */
+        TEST_ASSERT_EQUAL_HEX16(0, buf[(y + 5) * SCR_W + tx + tw / 2 + 2]);
+        int minus = count_in(theme_dark.fg, y + h / 2, x, tx);                      /* the polarity marker */
+        if (sign < 0) TEST_ASSERT_TRUE(minus >= 8);
+        else TEST_ASSERT_EQUAL_INT(0, minus);
+        TEST_ASSERT_EQUAL_INT(0, count_in(theme_dark.fg, y, x, tx));               /* a minus, not a block */
+    }
+    /* full scale either way: the whole track; past it, the warning colour */
+    fb_clear(&f, 0);
+    ui_bar(&f, &theme_dark, x, y, w, h, -1.0f, UI_BAR_SIGNED);
+    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.accent, y + 5));
+    fb_clear(&f, 0);
+    ui_bar(&f, &theme_dark, x, y, w, h, -1.05f, UI_BAR_SIGNED);
+    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.warn, y + 5));
+    TEST_ASSERT_TRUE(count_in(theme_dark.fg, y + h / 2, x, tx) >= 8);
+    fb_clear(&f, 0);
+    ui_bar(&f, &theme_dark, x, y, w, h, 1.05f, UI_BAR_SIGNED);
+    TEST_ASSERT_INT_WITHIN(1, tw, count_colour(theme_dark.warn, y + 5));
+    /* ticks every 10% of the track, from its left */
+    TEST_ASSERT_EQUAL_INT(11, count_colour(theme_dark.grid, y + h + 2));
+    TEST_ASSERT_EQUAL_HEX16(theme_dark.grid, buf[(y + h + 2) * SCR_W + tx]);
+    /* nothing outside the rectangle the app redraws on its own */
+    for (int yy = 0; yy < SCR_H; yy++)
+        for (int xx = 0; xx < SCR_W; xx++)
+            if (buf[yy * SCR_W + xx] && (yy < y || yy >= y + h + UI_BAR_BELOW || xx < x || xx >= x + w))
+                TEST_FAIL_MESSAGE("bar drew outside its rectangle");
 }
 
 static void test_clipping_does_not_corrupt_memory(void)
@@ -381,6 +455,8 @@ int main(void)
     RUN_TEST(test_title_case_labels);
     RUN_TEST(test_label_text_is_bounded_and_antialiased);
     RUN_TEST(test_bar_graph_draws_to_scale);
+    RUN_TEST(test_bar_centre_draws_as_before);
+    RUN_TEST(test_bar_on_full_width_either_sign);
     RUN_TEST(test_clipping_does_not_corrupt_memory);
     RUN_TEST(test_screens_actually_paint);
     RUN_TEST(test_plot_fixed_scale_clips_to_the_box);

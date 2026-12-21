@@ -11,7 +11,9 @@
  *   run <ms>                 advance virtual time
  *   shot <path.bmp>          save the panel as it is right now
  *   send <scpi line>         send a line to the meter's serial port
- *   expect <field> <text>    field: reading unit range func status sub, or
+ *   expect <field> <text>    field: reading unit range func status sub, bar
+ *                            ("off", or the bar's mode and fraction of full
+ *                            scale: "full -0.50", "centre 0.20", "left 0.80"), or
  *                            reply (the meter's next serial line), or moves
  *                            (range changes since the last mark)
  *                            (fails the run if different)
@@ -80,6 +82,13 @@ static const char *field(const app_t *a, const char *f)
     if (!strcmp(f, "func")) return v->func;
     if (!strcmp(f, "status")) return v->status;
     if (!strcmp(f, "sub")) return v->sub;
+    if (!strcmp(f, "bar")) {             /* issue #38 */
+        static const char *const mode[] = { "left", "centre", "full" };
+        static char b[24];
+        if (!v->bar) return "off";
+        snprintf(b, sizeof b, "%s %.2f", mode[v->bar_mode % 3], v->bar_frac);
+        return b;
+    }
     return NULL;
 }
 

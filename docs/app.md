@@ -142,6 +142,19 @@ Rendering only happens when something changed, at three levels:
   with the reading changing the heartbeat shows about 10 `cells=` a second
   and `bands=` near 0.
 
+- **Bar (issue #38):** the bar graph follows every conversion (the last
+  sample on the range shown, REL applied), while the digits keep SPEED's
+  pace; HOLD, auto-hold and continuity draw it from the shown value. The
+  bar's view fields sit between `reading` and `unit` and are left out of
+  the frame's fingerprint (`bar_key` has them), so a change of the bar
+  alone (and of digit cells with it) composes the bar's rectangle,
+  364 × 17 px, by `app_draw` clipped to it, and sends it in one blit
+  (12 KB), only if its pixels changed; the bands it lies in are marked
+  stale, as for a cell. The AFE rate is not changed: at VLO and ULO that is
+  LOW's ~4 a second, at MID and HIGH up to ~16 a second, and each costs an
+  `app_build_view` and that one blit. `test_app` counts the bar's moves
+  against samples and readings and checks the panel against a full draw.
+
 The `xdm1241-ui` console heartbeat reports `bands=` and `cells=` sent,
 `frames=` composed and `skipped=` per second.
 

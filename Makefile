@@ -34,7 +34,7 @@ sim: $(FONTS_H)                 ## run the whole meter on the host: scenarios/*.
 
 # The README's screenshots, from the simulator run (sim-NN -> docs/screens).
 SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utility:utility 16-dual:dual \
-          30-bargraph-dcv:bargraph 33-autohold:autohold 34-beep-settings:beeper \
+          48-bar-full-negative:bargraph 33-autohold:autohold 34-beep-settings:beeper \
           35-browse-recording:log-browse 10-thermocouple:thermocouple \
           reel-04-diode-led:diode reel-13-theme-dark:theme-dark reel-14-theme-amber:theme-amber \
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave \

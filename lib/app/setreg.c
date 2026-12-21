@@ -17,7 +17,7 @@ static const sr_def_t defs[] = {
     { "dim",             MI_DIM,          SR_ENUM,   0, MENU_NDIM - 1, 1 },
     { "auto_off",        MI_AUTO_OFF,     SR_ENUM,   0, PWR_NAUTO - 1, 1 },
     { "theme",           MI_THEME,        SR_ENUM,   0, APP_NTHEMES - 1, 1 },
-    { "bargraph",        MI_BARGRAPH,     SR_BOOL,   0, 1, 1 },
+    { "bargraph",        MI_BARGRAPH,     SR_ENUM,   0, APP_NBAR - 1, 1 },   /* OFF, ON, CENTRE (issue #38) */
     { "fixed_digits",    MI_DIGITS,       SR_BOOL,   0, 1, 1 },
     { "hires",           MI_HIRES,        SR_BOOL,   0, 1, 1 },
     { "batt_gauge",      MI_BATT_GAUGE,   SR_ENUM,   0, APP_NGAUGE - 1, 1 },
@@ -131,7 +131,7 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     case MI_AUTO_OFF:     a->auto_off_idx = (uint8_t)v; break;
     case MI_LOWBATT_OFF:  a->low_batt_off = v; break;
     case MI_THEME:        a->theme_idx = v; break;
-    case MI_BARGRAPH:     a->bargraph = v; break;
+    case MI_BARGRAPH:     a->bargraph = (uint8_t)v; break;
     case MI_DIGITS:       a->fixed_digits = v; break;
     case MI_HIRES:        a->hires = v; break;
     case MI_BATT_GAUGE:   a->batt_gauge = (uint8_t)v; break;
@@ -182,6 +182,7 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
         break;
     case MI_THEME:        snprintf(o, cap, "%s", app_themes[i]->name); break;
     case MI_BATT_GAUGE:   snprintf(o, cap, "%s", gauge[i]); break;
+    case MI_BARGRAPH:     snprintf(o, cap, "%s", app_bar_name[i]); break;
     case MI_SPEED:        snprintf(o, cap, "%s", app_speed_name[i]); break;
     case MI_F5_KEY:       snprintf(o, cap, "%s", f5[i]); break;
     case MI_SERIAL_SHOW:  snprintf(o, cap, "%s", app_serial_show[i]); break;

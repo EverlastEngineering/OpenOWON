@@ -937,7 +937,7 @@ var demo = { seq: 0, lv: 4.4, tgt: 4.4, st: 'fn=RES;range=2;auto=1;rate=F;hold=0
 function demoStart() {
   conn(true);
   onMessage({ t: 'hello', fw: 'demo', node: 'openowon-demo', meter: 'ours', idn: 'OWON,XDM1241,0,OpenOWON-0.1.1' });
-  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;bargraph|B|1|ON|;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH/VLO/ULO;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
+  onMessage({ t: 'settings', raw: 'backlight|I|70|70%|10/100/10;theme|E|0|stock|stock/dark/amber/paper/synthwave/bench/studio/phosphor;bargraph|E|1|ON|OFF/ON/CENTRE;beeper|B|1|ON|;speed|E|2|HIGH|LOW/MID/HIGH/VLO/ULO;wifi|B|1|ON|;defaults|A|0|>|;version|T|0|OpenOWON-0.1.1|;model|T|0|XDM1241|' });
   onMessage({ t: 'state', raw: demo.st });
   var items = [];
   for (var i = 0; i < 16 * 60 * 5; i++) items.push(demoReading());

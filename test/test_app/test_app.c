@@ -672,7 +672,7 @@ static void test_digit_change_sends_only_its_cells(void)
     TEST_ASSERT_EQUAL_UINT32(cells + 2, app.cells_sent);
     TEST_ASSERT_EQUAL_UINT32(bands, app.bands_sent);
     panel_matches_draw("two cells");
-    app.view.bar = !app.view.bar;
+    app.view.overload = !app.view.overload;               /* anything but the reading and the bar */
     show("1.2346");
     TEST_ASSERT_TRUE(app.bands_sent > bands);
     panel_matches_draw("a band a cell went into was skipped");
@@ -1494,30 +1494,62 @@ static void test_auto_hold_capacitance(void)
     app_key(&app, KEY_RUNSTOP);                              /* back to Run */
 }
 
-/* B37: the bar graph under the reading, off by default. */
+/* B37: the bar graph under the reading, off by default. Issue #38: BAR
+ * GRAPH cycles OFF -> ON -> CENTRE; ON is full width for either sign. */
 static void test_bar_graph(void)
 {
+    char b[24];
     w->dcv = 2.5;
     sim_board_run(&app, 1500);
     TEST_ASSERT_FALSE(app.view.bar);                         /* off by default */
+    menu_value(&app, MI_BARGRAPH, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
     menu_goto(MI_BARGRAPH);
     app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BARGRAPH, b, sizeof b); TEST_ASSERT_EQUAL_STRING("ON", b);
     app_key(&app, KEY_UTILITY);
     sim_board_run(&app, 600);
     TEST_ASSERT_TRUE(app.view.bar);
-    TEST_ASSERT_TRUE(app.view.bar_bipolar);                  /* DC: zero in the middle */
+    TEST_ASSERT_EQUAL_INT(UI_BAR_SIGNED, app.view.bar_mode);    /* DC too: full width */
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, app.view.bar_frac);      /* 2.5 V of 5 V */
     w->dcv = -1.0;
     sim_board_run(&app, 1500);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, -0.2f, app.view.bar_frac);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, -0.2f, app.view.bar_frac);     /* the sign for the minus */
+    TEST_ASSERT_EQUAL_INT(UI_BAR_SIGNED, app.view.bar_mode);
     app_key(&app, KEY_OHM);
     w->ohm = 4000.0;
     sim_board_run(&app, 3000);
-    TEST_ASSERT_FALSE(app.view.bar_bipolar);
+    TEST_ASSERT_EQUAL_INT(UI_BAR_SIGNED, app.view.bar_mode);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.8f, app.view.bar_frac);      /* 4 k of 5 k */
     app_key(&app, KEY_FREQ);
     sim_board_run(&app, 2000);
     TEST_ASSERT_FALSE(app.view.bar);                         /* no full scale */
+
+    /* CENTRE: B37's bar as it was, zero in the middle for DC and REL */
+    menu_goto(MI_BARGRAPH);
+    app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BARGRAPH, b, sizeof b); TEST_ASSERT_EQUAL_STRING("CENTRE", b);
+    app_key(&app, KEY_UTILITY);
+    TEST_ASSERT_EQUAL_UINT8(2, app.bargraph);
+    app_key(&app, KEY_V);
+    w->dcv = -1.0;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(UI_BAR_CENTRE, app.view.bar_mode);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, -0.2f, app.view.bar_frac);
+    app_key(&app, KEY_OHM);
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(UI_BAR_LEFT, app.view.bar_mode);      /* ohms from the left */
+    app_key(&app, KEY_F1);                                   /* REL */
+    sim_board_run(&app, 600);
+    TEST_ASSERT_EQUAL_INT(UI_BAR_CENTRE, app.view.bar_mode);    /* REL: centred */
+    app_key(&app, KEY_F1);
+
+    /* and round to OFF */
+    menu_goto(MI_BARGRAPH);
+    app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BARGRAPH, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    app_key(&app, KEY_UTILITY);
+    sim_board_run(&app, 600);
+    TEST_ASSERT_FALSE(app.view.bar);
 }
 
 /* B57: beeper pitch, volume and style from the menu and SCPI; continuity
@@ -5590,6 +5622,166 @@ static void test_auto_hold_and_graph_span_at_slow_speeds(void)
     TEST_ASSERT_EQUAL_UINT32(512, app_span_seconds(&app, 0));
 }
 
+/* ---- issue #38 (EEVblog #390): the bar at every reading ------------------- */
+
+/* At VLO the digits show each second's mean; the bar follows each
+ * conversion (LOW's ~4 a second), not the window. */
+static void test_bar_follows_each_sample_at_vlo(void)
+{
+    app.bargraph = 1;
+    set_speed(APP_SPEED_VLO);
+    w->dcv = 1.0;
+    sim_board_run(&app, 3000);
+    READS("1.0000");
+    run_to_next_tick();
+    w->dcv = 1.2;                                            /* within 10%: no restart */
+    sim_board_run(&app, 600);
+    READS("1.0000");                                         /* the digits wait for the window */
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.24f, app.view.bar_frac);   /* the bar does not */
+
+    /* a ramp: count what changes */
+    run_to_next_tick();
+    char was[24];
+    snprintf(was, sizeof was, "%s", app.view.reading);
+    float fwas = app.view.bar_frac;
+    int nread = 0, nbar = 0;
+    uint32_t s0 = app.samples, bars0 = app.bars_sent, bands0 = app.bands_sent;
+    for (int t = 0; t < 4000; t++) {
+        w->dcv = 1.2 + t * 0.00005;                          /* 1.2 -> 1.4 V over 4 s */
+        sim_board_run(&app, 1);
+        if (strcmp(was, app.view.reading)) { nread++; snprintf(was, sizeof was, "%s", app.view.reading); }
+        if (app.view.bar_frac != fwas) { nbar++; fwas = app.view.bar_frac; }
+    }
+    int ns = (int)(app.samples - s0);
+    char m[96];
+    snprintf(m, sizeof m, "samples %d, bar moves %d, readings %d", ns, nbar, nread);
+    TEST_ASSERT_INT_WITHIN_MESSAGE(1, 4, nread, m);           /* one a second */
+    TEST_ASSERT_TRUE_MESSAGE(nbar >= ns - 1 && ns >= 12, m);  /* one a conversion */
+    TEST_ASSERT_TRUE_MESSAGE(app.bars_sent - bars0 >= (uint32_t)(nbar - nread - 1), m);
+    TEST_ASSERT_TRUE_MESSAGE(app.bands_sent - bands0 < (uint32_t)(nread + 1) * 16u, m);   /* no full frame a sample */
+    panel_matches_draw("bar drawn on its own");
+}
+
+/* At HIGH the conversions (~16 a second) outrun the 200 ms display tick:
+ * the bar takes each one. */
+static void test_bar_follows_each_sample_at_high(void)
+{
+    app.bargraph = 1;
+    set_speed(APP_SPEED_HIGH);
+    w->dcv = 1.0;
+    sim_board_run(&app, 2000);
+    float fwas = app.view.bar_frac;
+    int nbar = 0;
+    uint32_t s0 = app.samples, u0 = app.last_update;
+    int ticks = 0;
+    for (int t = 0; t < 2000; t++) {
+        w->dcv = 1.0 + t * 0.0001;
+        sim_board_run(&app, 1);
+        if (app.view.bar_frac != fwas) { nbar++; fwas = app.view.bar_frac; }
+        if (app.last_update != u0) { ticks++; u0 = app.last_update; }
+    }
+    int ns = (int)(app.samples - s0);
+    char m[96];
+    snprintf(m, sizeof m, "samples %d, bar moves %d, ticks %d", ns, nbar, ticks);
+    TEST_ASSERT_TRUE_MESSAGE(ns > ticks + 5, m);
+    TEST_ASSERT_TRUE_MESSAGE(nbar > ticks + 5, m);
+    panel_matches_draw("bar at HIGH");
+}
+
+/* HOLD freezes the bar with the digits; RUN lets it go again. */
+static void test_bar_freezes_in_hold(void)
+{
+    app.bargraph = 1;
+    set_speed(APP_SPEED_VLO);
+    w->dcv = 2.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_RUNSTOP);                              /* Hold */
+    TEST_ASSERT_TRUE(app.hold);
+    sim_board_run(&app, 300);
+    float held = app.view.bar_frac;
+    char r[24];
+    snprintf(r, sizeof r, "%s", app.view.reading);
+    w->dcv = 2.2;
+    sim_board_run(&app, 3000);
+    READS(r);
+    TEST_ASSERT_EQUAL_FLOAT(held, app.view.bar_frac);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.4f, held);
+    app_key(&app, KEY_RUNSTOP);                              /* Auto-hold */
+    app_key(&app, KEY_RUNSTOP);                              /* Run */
+    TEST_ASSERT_FALSE(app.hold);
+    sim_board_run(&app, 600);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.44f, app.view.bar_frac);
+}
+
+/* The bar follows each sample on the range shown; an overloaded sample is
+ * the full bar in the warning colour; REL subtracts as the digits do. */
+static void test_bar_sample_over_and_rel(void)
+{
+    app.bargraph = 1;
+    set_speed(APP_SPEED_VLO);
+    app.autorange = false;
+    app.range[MEAS_DCV] = 2;
+    app_select(&app, MEAS_DCV);
+    w->dcv = 1.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                                   /* REL */
+    run_to_next_tick();
+    w->dcv = 1.5;
+    sim_board_run(&app, 600);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.1f, app.view.bar_frac);    /* 0.5 V over REL's 1 V */
+    TEST_ASSERT_EQUAL_INT(UI_BAR_SIGNED, app.view.bar_mode);
+    app_key(&app, KEY_F1);                                   /* REL off */
+    w->dcv = 6.0;                                             /* overload on the manual 5 V range */
+    sim_board_run(&app, 600);
+    TEST_ASSERT_TRUE(app.view.bar_frac > 1.0f);
+}
+
+/* Settings byte 29 holds 0 off, 1 on (full width), 2 centre; a record from
+ * before (0/1) loads as it was. SYST:SETT bargraph takes 0..2. */
+static void test_bar_setting_persists_and_scpi(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    for (uint8_t v = 0; v <= 2; v++) {
+        app.bargraph = v;
+        size_t n = settings_pack(&app, rec, sizeof rec);
+        TEST_ASSERT_EQUAL_UINT8(v, rec[29]);
+        app_t fresh;
+        app_init(&fresh, sim_board_platform());
+        fresh.bargraph = (uint8_t)(2 - v);
+        settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+        TEST_ASSERT_EQUAL_UINT8(v, fresh.bargraph);
+    }
+    app.bargraph = 1;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, 54, SETTINGS_VERSION);         /* a 0.2.3 record holding 1: ON */
+    TEST_ASSERT_EQUAL_UINT8(1, fresh.bargraph);
+    rec[29] = 3;                                               /* unknown: ignored */
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(1, fresh.bargraph);
+
+    ask("SYST:SETT bargraph,2", 5);
+    TEST_ASSERT_EQUAL_UINT8(2, app.bargraph);
+    TEST_ASSERT_EQUAL_STRING("2,CENTRE", ask("SYST:SETT? bargraph", 5));
+    ask("SYST:SETT bargraph,3", 5);
+    TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range\"", ask("SYST:ERR?", 5));
+    TEST_ASSERT_EQUAL_UINT8(2, app.bargraph);
+    ask("SYST:SETT bargraph,1", 5);
+    TEST_ASSERT_EQUAL_STRING("1,ON", ask("SYST:SETT? bargraph", 5));
+    const sr_def_t *d = setreg_find("bargraph");
+    TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
+    char opt[48];
+    setreg_options(&app, d, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("OFF/ON/CENTRE", opt);
+
+    /* through flash and a reboot */
+    ask("SYST:SETT bargraph,2", 5);
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_UINT8(APP_BAR_CENTRE, app.bargraph);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -5809,5 +6001,10 @@ int main(void)
     RUN_TEST(test_rel_in_db_leaves_the_db_reference);
     RUN_TEST(test_rel_in_db_over_scpi);
     RUN_TEST(test_math_change_clears_rel_across_db);
+    RUN_TEST(test_bar_follows_each_sample_at_vlo);
+    RUN_TEST(test_bar_follows_each_sample_at_high);
+    RUN_TEST(test_bar_freezes_in_hold);
+    RUN_TEST(test_bar_sample_over_and_rel);
+    RUN_TEST(test_bar_setting_persists_and_scpi);
     return UNITY_END();
 }

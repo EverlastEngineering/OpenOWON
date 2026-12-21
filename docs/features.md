@@ -139,10 +139,33 @@ autoranging.
 ### Bar graph
 
 Turn on **BAR GRAPH** in the Utility menu for an analog-style bar under the
-reading: zero to full scale of the range, with ticks every 10%. For DC
-volts and current (and with REL on) zero is in the middle, so negative
-readings go left. It turns to the warning colour past full scale.
-Frequency and temperature have no full scale, so no bar.
+reading, scaled to the range's full scale, with ticks every 10%. It has
+two styles:
+
+- **ON**: the bar's length is the reading's size, from the left, over the
+  whole width, whatever the sign: -2.5 V and +2.5 V on the 5 V range both
+  fill half the bar. A minus at the bar's left end says the reading is
+  negative. This is the bar most meters have, and it uses the full width
+  in DC too.
+- **CENTRE**: zero in the middle for DC volts and current (and with REL
+  on), so negative readings go left and each sign has half the width; the
+  other functions run from the left. Handy for nulling a bridge or
+  trimming to zero.
+
+Past full scale the whole bar turns to the warning colour. Frequency and
+temperature have no full scale, so no bar; nor in dBm and dB.
+
+<img src="screens/bargraph.png" width="480" alt="Bar graph ON, -2.5 V on the 5 V range">
+
+The bar follows **every reading the front end takes**, while the digits
+keep the pace SPEED sets: at VLO and ULO the digits show the mean of each
+1 or 2 s window and the bar moves with each conversion inside it (about 4
+a second), an analog-style trend; at mid and high in DC it takes each
+conversion too (up to ~16 a second) where the digits change every 0.2 s.
+SPEED still sets how fast the front end converts. Only the bar's strip is
+redrawn between readings. HOLD and auto-hold freeze the bar with the
+digits. Continuity's bar keeps the display's pace, so its beeper stays as
+quick as it is.
 
 ### HI-RES: one more digit in DC volts
 
@@ -427,7 +450,7 @@ line between: display, measuring, sound, system.
 | Dim after | never, 1, 5, 15 or 30 min of no key presses; the first key press only wakes the screen |
 | Auto off | never, 5, 10, 15, 30 or 60 min (default never): the meter switches itself off after this long with no key presses and no remote commands, and never while a recording runs. 30 s before, a notice goes over the screen with a beep (a dimmed screen lights up for it); any key keeps the meter on and does nothing else. Uses the same switch-off as Power off below |
 | Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer), bench (the live view page's Bench: white on near-black, sky-blue units and traces, an amber mean line on the histograms), studio (the Live view page's light theme: white bars and keys on pale grey, blue accents), phosphor (green on black like an old HP CRT, the Live view page's Phosphor colours) |
-| Bar graph | on / off (default off): see Bar graph above |
+| Bar graph | OFF / ON / CENTRE (default OFF): ON is full width for either sign with a minus at the left for negative readings, CENTRE puts zero in the middle in DC and with REL; either follows every conversion: see Bar graph above |
 | Digits | FIXED / STOCK (default FIXED): FIXED gives every digit of the big reading the same width, so the decimal point doesn't shift as digits change, and a digit that changes is redrawn on its own, against flicker (forum #334); STOCK draws them as stock does, each its own width |
 | Hi-res | OFF / DC V (default OFF): one digit more in DC volts, drawn dimmer, from the 5 V range up at SPEED low: see HI-RES above |
 | Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |

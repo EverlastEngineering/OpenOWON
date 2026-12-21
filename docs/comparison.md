@@ -13,7 +13,7 @@ Feature by feature, with screenshots. For how to use each one, see the
 | **Trend graph** | ✗ | ✓ | • 51 s, 4 min or 26 min<br>• auto or full-scale axis, pause<br><img src="screens/graph.gif" width="240" alt="graph"> |
 | **Histogram** | ✗ | ✓ | • the spread of readings, from the graph screen<br>• mean and standard deviation<br><img src="screens/histogram.png" width="240" alt="histogram"> |
 | **Mini graph under the reading** | ✗ | ✓ | • the trend, or its histogram, drawn under the big digits<br>• the number stays big; the history is visible at the same time<br><img src="screens/mini-trend.png" width="240" alt="mini trend"> <img src="screens/mini-hist.png" width="240" alt="mini histogram"> |
-| **Bar graph** | ✗ | ✓ | • under the reading, zero in the middle for DC and REL<br><img src="screens/bargraph.png" width="240" alt="bargraph"> |
+| **Bar graph** | ✗ | ✓ | • under the reading, full width for either sign (or zero in the middle: CENTRE), following every conversion whatever SPEED<br><img src="screens/bargraph.png" width="240" alt="bargraph"> |
 | **Saved readings** | the 1,000-point log keeps each point's function, shown as a list | **169, mixed units, timed** | • F5 saves the reading on screen, in any function<br>• a list on the meter: number, time, value and unit<br>• survives power cuts<br>• download with `SAVE:DATA?` in stock's format |
 | **Clock and timestamps** | ✗ | ✓ | • a real-time clock on its backup cell, set over SCPI, from the Link's page, or by NTP through the Link<br>• each recording keeps its start time; the browse cursor shows clock time |
 | **Statistics with REL** | ✗ | ✓ | • REL works alongside min / max / average<br>• in dB/dBm, REL makes the present level 0.00 dB<br><img src="screens/stats.png" width="240" alt="stats"> |
