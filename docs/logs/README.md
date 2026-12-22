@@ -33,3 +33,7 @@ taken. The plan the decisions belong to is in
 | 21 | The threshold is in millivolts | [0021](0021-the-threshold-is-in-millivolts.md) |
 | 22 | A modal lists its values descending | [0022](0022-a-modal-lists-its-values-in-descending-order.md) |
 | 23 | VIEW and the shortcut open modals | [0023](0023-view-and-speed-open-modals.md) |
+| 24 | The alarm's band can always be crossed | [0024](0024-the-alarm-band-can-always-be-crossed.md) |
+| 25 | The hint under the reading | [0025](0025-the-hint-under-the-reading-says-what-the-keys-will-do.md) |
+| 26 | The threshold shows its value; the defaults | [0026](0026-the-threshold-shows-the-value-it-has.md) |
+| 27 | The Range key always changes the unit | [0027](0027-the-range-key-always-changes-the-unit.md) |

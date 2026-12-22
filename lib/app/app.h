@@ -44,7 +44,9 @@
 #define APP_BUZZ_STEP_N        4     /* four steps in the unit in use */
 #define APP_BUZZ_TH_MAX_MV 1000000u /* 1000.0 V: the meter's top DCV range */
 #define APP_BUZZ_BAND_PCT      1     /* the alarm's hysteresis band, % of the threshold */
-#define APP_BUZZ_BAND_MIN   0.05    /* V: the smallest band */
+#define APP_BUZZ_BAND_MIN_MV   2     /* mV: the smallest band (the mV resolution) */
+#define APP_BUZZ_BAND_MAX_PCT 25     /* % of the threshold: the band can never be
+                                       * so wide that the alarm could not stop */
 /* The increment ladder, in millivolts: the millivolt decade and the volt
  * decade (docs/logs/0021). */
 extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */
@@ -149,6 +151,10 @@ typedef struct {
     char func[16];
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
     char sub2[128];           /* a second line (power: energy, charge, time) */
+    /* B64: the key hint under the reading: what the up and down arrows
+     * and the RANGE key will do with the selected row (docs/logs/0025). */
+    char hint[3][32];         /* the arrow, the RANGE key, the arrow */
+    bool hint_on;             /* the hint is showing */
     /* B64: Buzz's value-selector modal: the setting's name and its
      * options, the current one in reverse video (docs/logs/0017). */
     char buzz_modal_title[16];
@@ -158,7 +164,7 @@ typedef struct {
     bool buzz_modal;          /* the modal is up */
     int8_t  buzz_sel;         /* the selected row of the submenu, -1 for none */
     char key_label[UI_NKEYS][12];
-    char key_value[UI_NKEYS][12];
+    char key_value[UI_NKEYS][16];      /* the Buzz threshold can be long */
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     bool overload;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
@@ -500,6 +506,9 @@ void app_dual_off(app_t *a);
  * False if the board can't, or the main function isn't DC current. */
 bool app_power_on(app_t *a);
 void app_power_clear(app_t *a);   /* energy, charge and time back to 0 */
+/* The Clear action: the statistics and the graph back to zero (B64: it is
+ * the Clear entry of the VIEW modal). */
+void app_clear(app_t *a);
 void app_factory_defaults(app_t *a);     /* that, plus every preference */
 /* MATH (issue #28): MATH_OFF, MATH_STATS, or MATH_DBM showing dBm (db
  * false) or dB against db_ref_centi (db true). dBm and dB only in DC and AC

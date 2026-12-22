@@ -342,14 +342,23 @@ expect key4 Off
 key F4
 run 300
 expect key1 Off
-expect key2 0.0V
-expect key3 0.1V
-expect key4 ±
+expect key2 5.0V            # the default threshold
+expect key3 1V              # the default step
+expect key4 +               # the default sign
 shot build/sim-50-buzz-menu.bmp
 key F3                 # the Step row: the modal opens on the increment
 run 300
+expect key3 1V
+key F3                 # and the key cycles it: a bigger step
+run 300
+expect key3 10V
+key F3
+run 300
+expect key3 100V
+key F3
+run 300
 expect key3 0.1V
-key F3                 # and the key cycles it
+key F3
 run 300
 expect key3 1V
 shot build/sim-51-buzz-modal.bmp
@@ -363,19 +372,19 @@ key UP
 key UP
 key UP
 run 300
-expect key2 5.0V
+expect key2 10.0V
 key F1                 # the alarm on
 run 300
 expect key1 On
 key F5                 # Back
 run 300
-expect key4 ±5.0V
-set dcv 4.9
+expect key4 +10.0V
+set dcv 9.9
 run 1500
-expect reading 4.9000
-set dcv 5.1
+expect reading 9.900
+set dcv 10.1
 run 1500
-expect reading 5.1000
+expect reading 10.100
 shot build/sim-52-buzz-armed.bmp
 key F3                 # VIEW: the modal
 run 300

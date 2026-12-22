@@ -193,15 +193,20 @@ wait until you leave it. The threshold is edited live: there is no OK and
 no Cancel, and **Back** is both.
 
 **The RANGE key** under the display is the **OK** of a list: it closes
-one. In the Buzz submenu it is **Back** — except with **Thres** selected,
-where it switches the threshold between **mV** and **V**.
+one. In the Buzz submenu it switches the threshold between **mV** and
+**V**, on every row of the submenu. It never closes the submenu: the
+**Back** softkey does that.
 
-**mV or V.** The threshold is shown in volts by default, to 0.1 V
-("5.0V"), and the increments are then 0.1 V, 1 V, 10 V and 100 V. With
-**Thres** selected, the RANGE key switches it to millivolts: the
-threshold reads to 1 mV ("12.0mV") and the increments become 1 mV, 10 mV,
-100 mV and 1 V. The threshold itself does not change; only the way it is
-shown and the size of the step do.
+**mV or V.** The threshold is shown in volts by default, and the
+increments are then 0.1 V, 1 V, 10 V and 100 V. The RANGE key switches it
+to millivolts: the threshold reads to 1 mV ("12.0mV") and the increments
+become 1 mV, 10 mV, 100 mV and 1 V. The threshold itself does not change;
+only the way it is shown and the size of the step do.
+
+**What the threshold shows is the value it has.** In volts it is written
+to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping moves the
+threshold by whole steps, and the part of the value the step cannot show
+is dropped first: 90 mV with a 1 V step goes up to 1.0 V, not 1.09 V.
 
 **Lists beside the keys.** Wherever a control has a list of choices —
 the increment, the view, the speed — pressing it opens the list beside
@@ -211,9 +216,21 @@ moves to the next choice; the **RANGE key** closes the list. The list
 always runs from the largest value to the smallest, so DOWN is down in
 the value as well as down the list.
 
-The sound is the continuity beep, sustained for as long as the reading is
-at or above the threshold. It stops a band below it (1% of the threshold,
-at least 0.05 V), so a reading sitting on the threshold does not chatter.
+**The keys say what they will do.** While the submenu is up, the space
+under the reading carries a hint, one line for each key that acts on the
+selected row — with little pictures of the panel's own keys:
+
+```
+  [^]      raise threshold        (the Step row: raise step)
+  [RANGE]  mV / V
+  [v]      lower threshold        (the Step row: lower step)
+```
+
+**The sound** is the continuity beep, sustained for as long as the
+reading is at or above the threshold. It stops a band below it — 1% of
+the threshold, at least 2 mV and at most a quarter of the threshold — so
+a reading sitting on the threshold does not chatter, and the alarm can
+always be stopped.
 
 The alarm follows the reading as displayed, REL included, and it is for
 plain DC volts only: in the dual display and in power mode it stays
@@ -221,6 +238,10 @@ silent, and the button is RANGE there again.
 
 Whether the alarm comes back armed after the meter is switched off and
 on is Utility → **BUZZ AT POWER UP**.
+
+**The defaults.** A meter that has never been set up starts with a
+threshold of **5 V**, a step of **1 V**, the **"+"** sign (only a positive
+reading counts) and the alarm **off**.
 
 ### HI-RES: one more digit in DC volts
 

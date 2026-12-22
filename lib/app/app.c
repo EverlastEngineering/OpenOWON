@@ -169,14 +169,13 @@ static void prefs_defaults(app_t *a)
 {
     a->cont_threshold = 50;
     a->diode_th_dv = APP_DIODE_TH_DEF;
-    /* B64: no threshold yet (the button offers the setup screen), the
-     * finest increment, magnitude polarity, armed after a power cycle but
-     * not sounding until the owner arms it (docs/logs/0002, 0004, 0006). */
-    a->buzz_th_mv = 0;
+    /* B64: 5 V with a 1 V step, positive readings only, and the alarm
+     * off until it is armed (docs/logs/0026). */
+    a->buzz_th_mv = 5000;
     a->buzz_mv = false;
-    a->buzz_step = 0;
+    a->buzz_step = 1;
     a->buzz_armed = false;
-    a->buzz_either_sign = true;
+    a->buzz_either_sign = false;
     a->buzz_powerup = true;
     a->beeper = true;
     sound_init(&a->snd);                /* pitch 3 kHz, full volume, classic */
@@ -476,6 +475,13 @@ static bool power_possible(const app_t *a)
     return a->fn == MEAS_DCI && a->p->vi_avail && a->p->vi_avail(a->range[MEAS_DCI], -1);
 }
 
+void app_clear(app_t *a)
+{
+    stats_reset(a);
+    graph_reset(a);
+    a->dirty = true;
+}
+
 void app_power_clear(app_t *a)
 {
     a->pw_wh = a->pw_ah = 0.0;
@@ -662,7 +668,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
                        buzz_button(a);                    /* B64: the Buzz button */
                        break;
                    }
-                   stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
+                   app_clear(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
 
@@ -690,6 +696,27 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         break;
     default:
         break;
+    }
+}
+
+/* A key, drawn like the panel's own: a box with a mark in it. The hint
+ * under the reading shows the up and down arrows and the RANGE key, so the
+ * owner can see what they will do (docs/logs/0025).
+ * kind: 0 = up arrow, 1 = down arrow, 2 = the RANGE key. */
+static void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h, int kind)
+{
+    fb_rect(f, x, y, w, h, th->bar);
+    fb_frame(f, x, y, w, h, th->panel);
+    if (kind == 2) {                       /* the RANGE key: its name */
+        fb_text(f, x + (w - fb_text_w("RANGE", 1)) / 2, y + (h - fb_text_h(1)) / 2,
+                "RANGE", 1, th->accent);
+        return;
+    }
+    int cx = x + w / 2, cy = y + h / 2;
+    for (int i = 0; i < 5; i++) {           /* a small triangle */
+        int half = i;
+        int yy = kind ? cy - 2 + i : cy + 2 - i;
+        fb_hline(f, cx - half, yy, half * 2 + 1, th->accent);
     }
 }
 
@@ -765,14 +792,24 @@ static const char *buzz_step_text(const app_t *a)
 /* The threshold's text, in the unit in use: "5.0V" or "12.0mV". */
 static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit)
 {
-    if (mv_unit) snprintf(out, cap, "%u.0mV", mv);
-    else snprintf(out, cap, "%u.%uV", mv / 1000u, (mv % 1000u) / 100u);
+    if (mv_unit) { snprintf(out, cap, "%lu.0mV", (unsigned long)mv); return; }
+    /* In volts it shows the value it really has, to the millivolt: 90 mV
+     * reads "0.09V", not "0.0V" (docs/logs/0024). */
+    unsigned long v = (unsigned long)(mv / 1000u), frac = (unsigned long)(mv % 1000u);
+    if (frac % 100u == 0) snprintf(out, cap, "%lu.%luV", v, (frac / 100u) % 10u);
+    else if (frac % 10u == 0) snprintf(out, cap, "%lu.%02luV", v, frac / 10u);
+    else snprintf(out, cap, "%lu.%03luV", v, frac);
 }
 
 /* The threshold moves by the increment (docs/logs/0003, 0011). */
 static void buzz_thresh_move(app_t *a, int dir)
 {
-    int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)buzz_step_mv(a);
+    /* The value is first put on the increment's grid, so the part it
+     * cannot show is dropped: 90 mV with a 1 V step goes up to 1.0 V, not
+     * 1.09 V (docs/logs/0024). */
+    uint32_t step = buzz_step_mv(a);
+    uint32_t on_grid = step ? (a->buzz_th_mv / step) * step : 0;
+    int64_t v = (int64_t)on_grid + (int64_t)dir * (int64_t)step;
     if (v < 0) v = 0;
     if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
     a->buzz_th_mv = (uint32_t)v;
@@ -798,8 +835,7 @@ static uint8_t buzz_view_index(const app_t *a)
 static void buzz_view_set(app_t *a, uint8_t idx)
 {
     if (idx >= 5) {                       /* Clear */
-        stats_reset(a);
-        graph_reset(a);
+        app_clear(a);
         return;
     }
     if (idx < 3) { a->screen = SCREEN_MEASURE; a->mini = idx; a->graph_hist = false; }
@@ -930,9 +966,9 @@ static void buzz_menu_key(app_t *a, app_key_t k)
                     a->dirty = true;
                     return;
     case KEY_F5:    buzz_menu_close(a); return;
-    case KEY_LEFT:  /* the Range key: the unit on Thres, otherwise Back */
-                    if (a->buzz_row == BUZZ_ROW_THRESH) { a->buzz_mv = !a->buzz_mv; a->dirty = true; return; }
-                    buzz_menu_close(a);
+    case KEY_LEFT:  /* the Range key: the unit, always (docs/logs/0027) */
+                    a->buzz_mv = !a->buzz_mv;
+                    a->dirty = true;
                     return;
     case KEY_UTILITY: buzz_menu_close(a); a->menu_open = true; a->menu_armed = false;
                     a->hash_valid = false; return;
@@ -964,7 +1000,12 @@ static bool buzz_over(app_t *a)
     if (!a->buzz_either_sign && v < 0) { a->buzz_sounding = false; return false; }
     double th = a->buzz_th_mv / 1000.0;
     double band = th * APP_BUZZ_BAND_PCT / 100.0;
-    if (band < APP_BUZZ_BAND_MIN) band = APP_BUZZ_BAND_MIN;
+    if (band < APP_BUZZ_BAND_MIN_MV / 1000.0) band = APP_BUZZ_BAND_MIN_MV / 1000.0;
+    /* The band is never wider than a quarter of the threshold: the alarm
+     * must always be able to stop (docs/logs/0024). A band of 0.05 V on a
+     * 12 mV threshold could never be crossed, and the tone latched on. */
+    double widest = th * APP_BUZZ_BAND_MAX_PCT / 100.0;
+    if (band > widest) band = widest;
     if (a->buzz_sounding) {
         if (fabs(v) < th - band) a->buzz_sounding = false;
     } else if (fabs(v) >= th) {
@@ -2212,8 +2253,14 @@ void app_build_view(app_t *a)
     }
 
     if (a->buzz_menu) {                   /* B64: Buzz's submenu (docs/logs/0016) */
-        snprintf(v->sub, sizeof v->sub, "Buzz: UP/DOWN changes it, BACK exits");
         v->buzz_sel = (int8_t)a->buzz_row;
+        /* What the arrows and the RANGE key will do with the row that is
+         * selected (docs/logs/0025). */
+        bool step_row = a->buzz_row == BUZZ_ROW_STEP;
+        snprintf(v->hint[0], sizeof v->hint[0], step_row ? "raise step" : "raise threshold");
+        snprintf(v->hint[1], sizeof v->hint[1], "mV / V");
+        snprintf(v->hint[2], sizeof v->hint[2], step_row ? "lower step" : "lower threshold");
+        v->hint_on = true;
     }
     if (a->buzz_modal) {                  /* the value-selector modal (docs/logs/0017) */
         int n = buzz_modal_count(a->buzz_modal_kind);
@@ -2307,9 +2354,17 @@ void app_build_view(app_t *a)
             char tb[16];
             key(v, 3, "Buzz", "Off");
             buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv, a->buzz_mv);
-            if (a->buzz_armed)
-                snprintf(v->key_value[3], sizeof v->key_value[3], "%s%s",
-                         a->buzz_either_sign ? "\xC2\xB1" : "+", tb);
+            if (a->buzz_armed) {
+                /* The sign, then the threshold: copied with its length, so
+                 * the compiler can see that it fits. */
+                const char *sgn = a->buzz_either_sign ? "\xC2\xB1" : "+";
+                size_t n = strlen(sgn), m = strlen(tb);
+                if (n + m < sizeof v->key_value[3]) {
+                    memcpy(v->key_value[3], sgn, n);
+                    memcpy(v->key_value[3] + n, tb, m + 1);
+                } else
+                    v->key_value[3][0] = 0;
+            }
         } else
             key(v, 3, "CLEAR", "");                        /* where Buzz is not */
     }
@@ -2474,15 +2529,23 @@ static void draw_screen(const app_t *a, fb_t *f)
         fb_stock_text(f, SCR_W - RAIL_W - 12 - fb_stock_w(d, 6, 1, a->fixed_digits), UI_READ_Y,
                       d, 6, 1, a->fixed_digits, th->dim);
     }
-    if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
+    if (v->bar && !v->hint_on) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
     if (!v->buzz_modal) {                /* the modal covers these while it is up */
-        if (v->sub[0]) {                  /* small when it would run under the rail */
-            int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-            fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
-        }
-        if (v->sub2[0]) {                 /* B21: energy, charge, time */
-            int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-            fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
+        if (v->hint_on) {                 /* the key hint has the space (B64) */
+            for (int i = 0; i < 3; i++) {
+                int y = BAR_H + 126 + i * 24;   /* 160, 184, 208: above the footer */
+                buzz_key_pic(f, th, 12, y, 40, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
+                fb_text(f, 60, y + (20 - fb_text_h(2)) / 2, v->hint[i], 2, th->accent);
+            }
+        } else {
+            if (v->sub[0]) {              /* small when it would run under the rail */
+                int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+                fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
+            }
+            if (v->sub2[0]) {             /* B21: energy, charge, time */
+                int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+                fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
+            }
         }
     }
     /* B64: the selected row of the Buzz submenu, framed in the rail

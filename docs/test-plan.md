@@ -607,26 +607,46 @@ potentiometer). ~10 min.
    the list. **Pass:** the list, the highlight, the step, and the close.
 4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
    by the increment. **Pass:** the threshold moves by the step.
-5. With **Thres** selected, the **RANGE key** switches the threshold
-   between V and mV: it reads **0.0mV** in millivolts, and the step
-   becomes 1mV, 10mV, 100mV, 1V. **Pass:** both.
-6. **Buzz** (F1): the alarm goes on, and the value reads **On**. **Pass:**
-   both.
-7. **Back**: the measure screen is back, and the Buzz button now shows the
-   threshold with its sign: **±5.0V**. **Pass:** both.
+5. The **RANGE key** switches the threshold between V and mV — on every
+   row of the submenu, not only on **Thres**: it reads **5000.0mV** in
+   millivolts, and the step becomes 1mV, 10mV, 100mV, 1V. The RANGE key
+   never closes the submenu; the **Back** softkey does. **Pass:** all
+   three.
+6. The area under the reading carries a hint of three lines, with a
+   picture of the key each line names: **raise threshold**, **mV / V**,
+   **lower threshold**. With **Step** selected the first and third lines
+   read **raise step** and **lower step**. **Pass:** the three lines, and
+   the two wordings.
+7. **Buzz** (F1): the alarm goes on, and the value reads the threshold
+   with its sign, not **On**. **Pass:** both.
+8. **Back**: the measure screen is back, and the Buzz button shows the
+   threshold with its sign: **+5.0V** by default (the sign rule starts
+   at the positive side). **Pass:** both.
 8. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
    Histogram, Graph, Histogram, Clear) with the current one highlighted;
    **SPEED** opens the speeds (High, Medium, Low, Very low, Ultra low).
    **Pass:** both lists, and the RANGE key closing them.
-9. With the supply below the threshold the meter is quiet; above it, the
-   continuity tone sounds and stops when the reading falls below. **Pass:**
-   the tone starts at the threshold and stops within a band below it (1%
-   of the threshold); no chatter when the reading sits on the threshold.
-10. **Sign**: pressing it switches the value between **±** and **+**, and
+10. With the supply below the threshold the meter is quiet; above it,
+    the continuity tone sounds and stops when the reading falls below.
+    **Pass:** the tone starts at the threshold and stops within a band
+    below it (1% of the threshold); no chatter when the reading sits on
+    the threshold.
+11. **The alarm always stops.** Set the threshold low (millivolts: the
+    RANGE key, then **Thres**, then UP/DOWN to 12 mV) and raise the
+    supply above it: the tone sounds. Bring it down again: the tone
+    stops. Repeat with **±** — the alarm stops in both cases. **Pass:**
+    the tone stops each time, at about 10 mV.
+12. **Sign**: pressing it switches the value between **±** and **+**, and
     the button on the measure screen follows (+5.0V). With **+**, a
     reading of −5.1 V does not sound the alarm; with **±** it does.
     **Pass:** both.
-11. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
+13. The threshold shows the value it has: 90 mV reads **0.09V**, not
+    **0.0V**. Up by 1 V from there it reads **1.0V** — the 90 mV is
+    dropped, not carried over. **Pass:** both readings.
+14. On a meter that has never been set up (a fresh settings record): the
+    threshold is **5.0V**, the step **1V**, the sign **+** and the alarm
+    off. **Pass:** all four.
+15. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
     disarmed after a power cycle, ON brings it back as it was. The
     threshold, the increment and the sign are remembered either way.
     **Pass:** both.
