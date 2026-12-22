@@ -595,34 +595,41 @@ under 600 ms, ohms under 1.5 s (`test_ranging`, at the chip's conversion rates w
 **T-BEEP-ALARM.** DC volts, a supply on the input (or a battery and a
 potentiometer). ~10 min.
 
-1. The second button on the measure screen reads **Buzz**, and its value
-   **Off**. **Pass:** both, in DC volts; in AC volts the button is RANGE
-   again.
+1. The fourth button on the measure screen reads **Buzz**, and its value
+   **Off**. **Pass:** both, in DC volts; in AC volts the button clears
+   the statistics, as before.
 2. Press **Buzz**: the whole right column becomes Buzz / Thres / Step /
    Sign / Back. **Pass:** the five rows, with the reading still on the
    screen.
-3. **Step**: pressing it opens a list beside the column (0.1V, 1V, 10V,
-   100V) with the current one highlighted. UP/DOWN move through it, and
-   the value changes as they go. **Pass:** the list, the highlight, and
-   the step.
+3. **Step**: pressing it opens a list beside the column (100V, 10V, 1V,
+   0.1V — largest first) with the current one highlighted. UP/DOWN move
+   through it, and the value changes as they go. The **RANGE key** closes
+   the list. **Pass:** the list, the highlight, the step, and the close.
 4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
    by the increment. **Pass:** the threshold moves by the step.
-5. **Buzz** (F1): the alarm goes on, and the value reads **On**. **Pass:**
+5. With **Thres** selected, the **RANGE key** switches the threshold
+   between V and mV: it reads **0.0mV** in millivolts, and the step
+   becomes 1mV, 10mV, 100mV, 1V. **Pass:** both.
+6. **Buzz** (F1): the alarm goes on, and the value reads **On**. **Pass:**
    both.
-6. **Back**: the measure screen is back, and the Buzz button now shows the
+7. **Back**: the measure screen is back, and the Buzz button now shows the
    threshold with its sign: **±5.0V**. **Pass:** both.
-7. With the supply below the threshold the meter is quiet; above it, the
+8. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
+   Histogram, Graph, Histogram, Clear) with the current one highlighted;
+   **SPEED** opens the speeds (High, Medium, Low, Very low, Ultra low).
+   **Pass:** both lists, and the RANGE key closing them.
+9. With the supply below the threshold the meter is quiet; above it, the
    continuity tone sounds and stops when the reading falls below. **Pass:**
    the tone starts at the threshold and stops within a band below it (1%
    of the threshold); no chatter when the reading sits on the threshold.
-8. **Sign**: pressing it switches the value between **±** and **+**, and
-   the button on the measure screen follows (+5.0V). With **+**, a
-   reading of −5.1 V does not sound the alarm; with **±** it does.
-   **Pass:** both.
-9. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
-   disarmed after a power cycle, ON brings it back as it was. The
-   threshold, the increment and the sign are remembered either way.
-   **Pass:** both.
+10. **Sign**: pressing it switches the value between **±** and **+**, and
+    the button on the measure screen follows (+5.0V). With **+**, a
+    reading of −5.1 V does not sound the alarm; with **±** it does.
+    **Pass:** both.
+11. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
+    disarmed after a power cycle, ON brings it back as it was. The
+    threshold, the increment and the sign are remembered either way.
+    **Pass:** both.
 
 The same sound as the continuity beep is wanted, so the beeper's pitch
 and volume rows apply to it.

@@ -143,8 +143,9 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BEEPER:    snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
     case MI_THRESHOLD: snprintf(out, cap, "%u " "\xCE\xA9", a->cont_threshold); break;
     case MI_DIODE_TH:  snprintf(out, cap, "%u.%u V", a->diode_th_dv / 10u, a->diode_th_dv % 10u); break;
-    case MI_BUZZ_TH:   snprintf(out, cap, "%u.%uV", a->buzz_th_dv / 10u, a->buzz_th_dv % 10u); break;
-    case MI_BUZZ_STEP: snprintf(out, cap, "%s", app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N]); break;
+    case MI_BUZZ_TH:   snprintf(out, cap, "%u.%uV", a->buzz_th_mv / 1000u, (a->buzz_th_mv % 1000u) / 100u); break;
+    case MI_BUZZ_STEP: snprintf(out, cap, "%s", a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
+                                                        : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N]); break;
     case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", a->buzz_either_sign ? "\xC2\xB1" : "+"); break;
     case MI_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "ON" : "OFF"); break;
     case MI_CJ_OFFSET: snprintf(out, cap, "%+.1f \xC2\xB0" "C", a->cj_offset_dc / 10.0); break;
@@ -313,10 +314,16 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
     case MI_BUZZ_TH:   /* the increment is the step here too (docs/logs/0011) */
-        a->buzz_th_dv = (uint16_t)clampi(a->buzz_th_dv + dir * app_buzz_step_dv[a->buzz_step % APP_BUZZ_STEP_N],
-                                         0, APP_BUZZ_TH_MAX_DV);
-        if (!a->buzz_th_dv) a->buzz_armed = false;   /* no threshold: nothing to sound */
+    {
+        int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)(a->buzz_mv
+                        ? app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N]
+                        : app_buzz_step_v_mv[a->buzz_step % APP_BUZZ_STEP_N]);
+        if (v < 0) v = 0;
+        if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
+        a->buzz_th_mv = (uint32_t)v;
+        if (!a->buzz_th_mv) a->buzz_armed = false;   /* no threshold: nothing to sound */
         break;
+    }
     case MI_BUZZ_STEP:
         a->buzz_step = (uint8_t)((a->buzz_step + APP_BUZZ_STEP_N + dir) % APP_BUZZ_STEP_N);
         break;

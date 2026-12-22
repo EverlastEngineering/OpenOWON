@@ -24,13 +24,13 @@ const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &the
 const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
 const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };               /* issue #38 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
-/* B64: Buzz, the DC volts threshold alarm. The increment the up and down keys
- * move the threshold by, in 0.1 V units, and the text the menu and the
- * setup screen show for it (docs/logs/0003). */
-const uint16_t app_buzz_step_dv[APP_BUZZ_STEP_N] = { 1, 10, 100, 1000 };
-/* The owner's wording for the setup screen: "Beep At: 0.0V Increment: 0.1V"
- * (docs/logs/0013). */
-const char *const app_buzz_step_text[APP_BUZZ_STEP_N] = { "0.1V", "1V", "10V", "100V" };
+/* B64: Buzz, the DC volts threshold alarm. The increment the up and down
+ * keys move the threshold by, in millivolts, and the text the submenu and
+ * the modal show for it (docs/logs/0021). */
+const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N]   = { 1, 10, 100, 1000 };
+const uint32_t app_buzz_step_v_mv[APP_BUZZ_STEP_N] = { 100, 1000, 10000, 100000 };
+const char *const app_buzz_step_text_mv[APP_BUZZ_STEP_N] = { "1mV", "10mV", "100mV", "1V" };
+const char *const app_buzz_step_text_v[APP_BUZZ_STEP_N]  = { "0.1V", "1V", "10V", "100V" };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
 #define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
@@ -136,6 +136,14 @@ bool app_fn_avail(const app_t *a, meas_fn_t fn)
 static void buzz_menu_key(app_t *a, app_key_t k);
 static void buzz_menu_close(app_t *a);
 static bool buzz_modal_key(app_t *a, app_key_t k);
+static void buzz_modal_show(app_t *a, buzz_modal_kind_t kind, app_key_t owner);
+static void buzz_modal_hide(app_t *a);
+static void buzz_modal_apply(app_t *a, uint8_t idx);
+static uint8_t buzz_modal_index(const app_t *a);
+static int buzz_modal_count(buzz_modal_kind_t k);
+static void buzz_view_set(app_t *a, uint8_t idx);
+static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit);
+static const char *buzz_step_text(const app_t *a);
 static void buzz_button(app_t *a);
 
 void app_select(app_t *a, meas_fn_t fn)
@@ -164,7 +172,8 @@ static void prefs_defaults(app_t *a)
     /* B64: no threshold yet (the button offers the setup screen), the
      * finest increment, magnitude polarity, armed after a power cycle but
      * not sounding until the owner arms it (docs/logs/0002, 0004, 0006). */
-    a->buzz_th_dv = 0;
+    a->buzz_th_mv = 0;
+    a->buzz_mv = false;
     a->buzz_step = 0;
     a->buzz_armed = false;
     a->buzz_either_sign = true;
@@ -199,9 +208,9 @@ static void prefs_defaults(app_t *a)
 static void f5_shortcut(app_t *a)
 {
     switch (a->f5_key) {
-    case F5_SPEED:  a->rate = app_speed_step(a->rate, 1, true); break;   /* ... HIGH, ULO, VLO, LOW ... */
+    case F5_SPEED:  buzz_modal_show(a, BUZZ_MODAL_SPEED, KEY_F5); break;
     case F5_BEEPER: a->beeper = !a->beeper; break;
-    case F5_THEME:  a->theme_idx = (a->theme_idx + 1) % APP_NTHEMES; break;
+    case F5_THEME:  buzz_modal_show(a, BUZZ_MODAL_THEME, KEY_F5); break;
     default:        return;
     }
     app_apply_prefs(a);
@@ -596,9 +605,16 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     if (a->menu_open && a->cal_page && cal_page_key(a, k)) return;   /* B32 */
     if (a->menu_open && menu_key(a, k)) return;
     if (a->buzz_menu) {                                 /* B64: the submenu owns the panel */
-        if (a->buzz_modal && buzz_modal_key(a, k)) return;
+        if (a->buzz_modal) {
+            if (k == KEY_LEFT) { buzz_modal_hide(a); return; }    /* OK */
+            if (buzz_modal_key(a, k)) return;
+        }
         buzz_menu_key(a, k);
         return;
+    }
+    if (a->buzz_modal) {                               /* a modal over the measure screen */
+        if (k == KEY_LEFT) { buzz_modal_hide(a); return; }        /* OK */
+        if (buzz_modal_key(a, k)) return;
     }
     if (a->screen == SCREEN_MEASURE && dual_key(a, k)) return;
     if (a->screen == SCREEN_GRAPH && graph_key(a, k)) return;
@@ -625,11 +641,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_DOWN: a->autorange = false; set_range(a, a->range[a->fn] - 1); break;
     case KEY_LEFT: /* the manual's auto/manual key */
                    a->autorange = !a->autorange; break;
-    case KEY_F2:   if (a->fn == MEAS_DCV && !a->dual && !a->power) {
-                       buzz_button(a);                    /* B64: the Buzz button */
-                       break;
-                   }
-                   a->autorange = !a->autorange; break;
+    case KEY_F2:   a->autorange = !a->autorange; break;   /* the RANGE button */
 
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
         if (!a->hold && !a->autohold) a->hold = true;
@@ -642,13 +654,15 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         app_window_restart(a);
         stats_reset(a);
         break;
-    case KEY_F3:     /* VIEW: NUM -> NUM+G -> NUM+H (B58) -> GRAPH -> HISTO (B38) -> NUM */
-        if (a->screen == SCREEN_MEASURE && a->mini < 2) a->mini++;
-        else if (a->screen == SCREEN_MEASURE) { a->mini = 0; a->screen = SCREEN_GRAPH; a->graph_hist = false; }
-        else if (!a->graph_hist) a->graph_hist = true;
-        else { a->screen = SCREEN_MEASURE; a->graph_hist = false; a->mini = 0; }
+    case KEY_F3:     /* VIEW: the modal with the view modes, and Clear (B64) */
+        if (a->screen == SCREEN_MEASURE || a->screen == SCREEN_GRAPH)
+            buzz_modal_show(a, BUZZ_MODAL_VIEW, KEY_F3);
         break;
-    case KEY_F4: stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
+    case KEY_F4: if (a->fn == MEAS_DCV && !a->dual && !a->power) {
+                       buzz_button(a);                    /* B64: the Buzz button */
+                       break;
+                   }
+                   stats_reset(a); graph_reset(a); if (a->power) app_power_clear(a); break;
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
 
@@ -734,64 +748,161 @@ static void buzz_menu_close(app_t *a)
     a->dirty = true;
 }
 
+/* The increment ladder in use, in millivolts (docs/logs/0021). */
+static uint32_t buzz_step_mv(const app_t *a)
+{
+    return a->buzz_mv ? app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N]
+                       : app_buzz_step_v_mv[a->buzz_step % APP_BUZZ_STEP_N];
+}
+
+/* The increment's text, in the unit in use. */
+static const char *buzz_step_text(const app_t *a)
+{
+    return a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
+                      : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N];
+}
+
+/* The threshold's text, in the unit in use: "5.0V" or "12.0mV". */
+static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit)
+{
+    if (mv_unit) snprintf(out, cap, "%u.0mV", mv);
+    else snprintf(out, cap, "%u.%uV", mv / 1000u, (mv % 1000u) / 100u);
+}
+
 /* The threshold moves by the increment (docs/logs/0003, 0011). */
 static void buzz_thresh_move(app_t *a, int dir)
 {
-    int v = (int)a->buzz_th_dv + dir * (int)app_buzz_step_dv[a->buzz_step % APP_BUZZ_STEP_N];
+    int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)buzz_step_mv(a);
     if (v < 0) v = 0;
-    if (v > APP_BUZZ_TH_MAX_DV) v = APP_BUZZ_TH_MAX_DV;
-    a->buzz_th_dv = (uint16_t)v;
-    a->dirty = true;
-}
-
-/* The increment moves through the four steps. */
-static void buzz_step_move(app_t *a, int dir)
-{
-    int i = (int)a->buzz_step + dir;
-    if (i < 0) i = APP_BUZZ_STEP_N - 1;
-    if (i >= APP_BUZZ_STEP_N) i = 0;
-    a->buzz_step = (uint8_t)i;
+    if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
+    a->buzz_th_mv = (uint32_t)v;
     a->dirty = true;
 }
 
 /* The value-selector modal (docs/logs/0017): the options of the row, the
  * current one highlighted. The value changes as the selection moves;
  * there is no Cancel, so it is always live. */
-static void buzz_modal_show(app_t *a, uint8_t row)
-{
-    a->buzz_modal = true;
-    a->buzz_modal_row = row;
-    a->buzz_modal_sel = a->buzz_step;
-    a->dirty = true;
-}
-
 static void buzz_modal_hide(app_t *a)
 {
     a->buzz_modal = false;
     a->dirty = true;
 }
 
-/* Move the selection in the modal, and the value with it. Returns false
- * when the key was not the modal's. */
-static bool buzz_modal_key(app_t *a, app_key_t k)
+/* The view modes, as the VIEW key cycles them (docs/logs/0019). */
+static uint8_t buzz_view_index(const app_t *a)
+{
+    if (a->screen == SCREEN_GRAPH) return a->graph_hist ? 4 : 3;
+    return a->mini;                       /* 0..2 */
+}
+
+static void buzz_view_set(app_t *a, uint8_t idx)
+{
+    if (idx >= 5) {                       /* Clear */
+        stats_reset(a);
+        graph_reset(a);
+        return;
+    }
+    if (idx < 3) { a->screen = SCREEN_MEASURE; a->mini = idx; a->graph_hist = false; }
+    else { a->screen = SCREEN_GRAPH; a->mini = 0; a->graph_hist = (idx == 4); }
+}
+
+/* How many options a modal lists. */
+static int buzz_modal_count(buzz_modal_kind_t k)
 {
     switch (k) {
-    case KEY_UP:                            /* up is more: the next increment */
-        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + 1) % APP_BUZZ_STEP_N);
-        a->buzz_step = a->buzz_modal_sel;
-        a->dirty = true;
+    case BUZZ_MODAL_STEP:  return APP_BUZZ_STEP_N;
+    case BUZZ_MODAL_VIEW:  return 6;               /* the five view modes, and Clear */
+    case BUZZ_MODAL_SPEED: return APP_NSPEED;
+    case BUZZ_MODAL_THEME: return APP_NTHEMES;
+    default:               return 0;
+    }
+}
+
+/* The view modes, in the order the VIEW key cycles them (docs/logs/0019). */
+static const char *const buzz_view_name[6] = {
+    "Numeric", "Numeric + Graph", "Numeric + Histogram", "Graph", "Histogram", "Clear"
+};
+/* The speeds, largest rate first: DOWN is down in the value and down in
+ * the list (docs/logs/0022). */
+static const uint8_t buzz_speed_desc[APP_NSPEED] = {
+    APP_SPEED_HIGH, APP_SPEED_MID, APP_SPEED_LOW, APP_SPEED_VLO, APP_SPEED_ULO
+};
+static const char *const buzz_speed_full[APP_NSPEED] = {
+    "High", "Medium", "Low", "Very low", "Ultra low"
+};
+
+/* The list index of the current value, in the modal's descending order. */
+static uint8_t buzz_modal_index(const app_t *a)
+{
+    switch (a->buzz_modal_kind) {
+    case BUZZ_MODAL_STEP:  return (uint8_t)(APP_BUZZ_STEP_N - 1 - a->buzz_step);
+    case BUZZ_MODAL_VIEW:  return buzz_view_index(a);
+    case BUZZ_MODAL_SPEED:
+        for (int i = 0; i < APP_NSPEED; i++) if (buzz_speed_desc[i] == a->rate) return (uint8_t)i;
+        return 0;
+    case BUZZ_MODAL_THEME: return a->theme_idx;
+    default:               return 0;
+    }
+}
+
+/* Apply the modal's selection: the value follows the list (docs/logs/0022). */
+static void buzz_modal_apply(app_t *a, uint8_t idx)
+{
+    switch (a->buzz_modal_kind) {
+    case BUZZ_MODAL_STEP:  a->buzz_step = (uint8_t)(APP_BUZZ_STEP_N - 1 - idx); break;
+    case BUZZ_MODAL_VIEW:  buzz_view_set(a, idx); break;
+    case BUZZ_MODAL_SPEED: a->rate = buzz_speed_desc[idx]; app_apply_prefs(a); break;
+    case BUZZ_MODAL_THEME: a->theme_idx = idx; app_apply_prefs(a); break;
+    default: break;
+    }
+    a->dirty = true;
+}
+
+/* Open a modal on a row. */
+static void buzz_modal_show(app_t *a, buzz_modal_kind_t kind, app_key_t owner)
+{
+    a->buzz_modal = true;
+    a->buzz_modal_kind = kind;
+    a->buzz_modal_key = owner;
+    a->buzz_modal_sel = buzz_modal_index(a);
+    a->dirty = true;
+}
+
+/* Move the selection in the modal, and the value with it. The list runs
+ * from the largest value to the smallest, so UP is up in the value and
+ * DOWN is down (docs/logs/0022). Returns false when the key was not the
+ * modal's: the modal closes and the key does its usual thing. */
+static bool buzz_modal_key(app_t *a, app_key_t k)
+{
+    int n = buzz_modal_count(a->buzz_modal_kind);
+    if (n <= 0) { buzz_modal_hide(a); return false; }
+    switch (k) {
+    case KEY_UP:
+        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + n - 1) % n);
+        buzz_modal_apply(a, a->buzz_modal_sel);
         return true;
     case KEY_DOWN:
-        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + APP_BUZZ_STEP_N - 1) % APP_BUZZ_STEP_N);
-        a->buzz_step = a->buzz_modal_sel;
-        a->dirty = true;
-        return true;
-    case KEY_F3:                    /* the Step key again: the next option */
-        buzz_step_move(a, +1);
-        a->buzz_modal_sel = a->buzz_step;
-        a->dirty = true;
+        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + 1) % n);
+        buzz_modal_apply(a, a->buzz_modal_sel);
         return true;
     default:
+        if (k == a->buzz_modal_key) {
+            /* The row's own key cycles to the next value: up the list for
+             * the numeric lists (a larger value), on in the cycle for the
+             * others (docs/logs/0022). The View list's Clear is an action,
+             * not a mode, so the cycle skips it. */
+            int d = (a->buzz_modal_kind == BUZZ_MODAL_STEP || a->buzz_modal_kind == BUZZ_MODAL_SPEED) ? -1 : 1;
+            int i = (int)a->buzz_modal_sel + d;
+            if (a->buzz_modal_kind == BUZZ_MODAL_VIEW) {      /* the modes only */
+                if (i >= 5) i = 0;
+                if (i < 0) i = 4;
+            } else {
+                i = (i + n) % n;
+            }
+            a->buzz_modal_sel = (uint8_t)i;
+            buzz_modal_apply(a, a->buzz_modal_sel);
+            return true;
+        }
         buzz_modal_hide(a);         /* any other key closes it, then acts */
         return false;
     }
@@ -803,25 +914,26 @@ static void buzz_menu_key(app_t *a, app_key_t k)
 {
     switch (k) {
     case KEY_UP:    if (a->buzz_row == BUZZ_ROW_THRESH) buzz_thresh_move(a, +1);
-                    else if (a->buzz_row == BUZZ_ROW_STEP) { buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, +1); a->buzz_modal_sel = a->buzz_step; }
+                    else if (a->buzz_row == BUZZ_ROW_STEP) buzz_modal_show(a, BUZZ_MODAL_STEP, KEY_F3);
                     return;
     case KEY_DOWN:  if (a->buzz_row == BUZZ_ROW_THRESH) buzz_thresh_move(a, -1);
-                    else if (a->buzz_row == BUZZ_ROW_STEP) { buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, -1); a->buzz_modal_sel = a->buzz_step; }
+                    else if (a->buzz_row == BUZZ_ROW_STEP) buzz_modal_show(a, BUZZ_MODAL_STEP, KEY_F3);
                     return;
     case KEY_F1:    /* Buzz: two states, so it toggles and opens no modal */
-                    if (a->buzz_th_dv) a->buzz_armed = !a->buzz_armed;
+                    if (a->buzz_th_mv) a->buzz_armed = !a->buzz_armed;
                     a->dirty = true;
                     return;
     case KEY_F2:    a->buzz_row = BUZZ_ROW_THRESH; a->dirty = true; return;
-    case KEY_F3:    a->buzz_row = BUZZ_ROW_STEP; buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, +1);
-                    a->buzz_modal_sel = a->buzz_step;
-                    a->dirty = true;
-                    return;
+    case KEY_F3:    a->buzz_row = BUZZ_ROW_STEP; buzz_modal_show(a, BUZZ_MODAL_STEP, KEY_F3); return;
     case KEY_F4:    /* Sign: two states, so it toggles and opens no modal */
                     a->buzz_either_sign = !a->buzz_either_sign;
                     a->dirty = true;
                     return;
     case KEY_F5:    buzz_menu_close(a); return;
+    case KEY_LEFT:  /* the Range key: the unit on Thres, otherwise Back */
+                    if (a->buzz_row == BUZZ_ROW_THRESH) { a->buzz_mv = !a->buzz_mv; a->dirty = true; return; }
+                    buzz_menu_close(a);
+                    return;
     case KEY_UTILITY: buzz_menu_close(a); a->menu_open = true; a->menu_armed = false;
                     a->hash_valid = false; return;
     case KEY_V:     app_select(a, MEAS_ACV); return;
@@ -847,10 +959,10 @@ static void buzz_button(app_t *a)
  * reading sitting on the threshold does not stutter. */
 static bool buzz_over(app_t *a)
 {
-    if (!a->buzz_armed || !a->buzz_th_dv || !a->have) { a->buzz_sounding = false; return false; }
+    if (!a->buzz_armed || !a->buzz_th_mv || !a->have) { a->buzz_sounding = false; return false; }
     double v = displayed(a);
     if (!a->buzz_either_sign && v < 0) { a->buzz_sounding = false; return false; }
-    double th = a->buzz_th_dv / 10.0;
+    double th = a->buzz_th_mv / 1000.0;
     double band = th * APP_BUZZ_BAND_PCT / 100.0;
     if (band < APP_BUZZ_BAND_MIN) band = APP_BUZZ_BAND_MIN;
     if (a->buzz_sounding) {
@@ -2102,14 +2214,38 @@ void app_build_view(app_t *a)
     if (a->buzz_menu) {                   /* B64: Buzz's submenu (docs/logs/0016) */
         snprintf(v->sub, sizeof v->sub, "Buzz: UP/DOWN changes it, BACK exits");
         v->buzz_sel = (int8_t)a->buzz_row;
-        if (a->buzz_modal) {              /* the value-selector modal (docs/logs/0017) */
+    }
+    if (a->buzz_modal) {                  /* the value-selector modal (docs/logs/0017) */
+        int n = buzz_modal_count(a->buzz_modal_kind);
+        v->buzz_modal_n = (uint8_t)n;
+        v->buzz_modal_sel = a->buzz_modal_sel;
+        v->buzz_modal = true;
+        switch (a->buzz_modal_kind) {
+        case BUZZ_MODAL_STEP:
             snprintf(v->buzz_modal_title, sizeof v->buzz_modal_title, "STEP");
-            for (int i = 0; i < APP_BUZZ_STEP_N; i++)
+            for (int i = 0; i < n; i++) {
+                int k = APP_BUZZ_STEP_N - 1 - i;         /* descending (docs/logs/0022) */
                 snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s",
-                         app_buzz_step_text[i]);
-            v->buzz_modal_n = APP_BUZZ_STEP_N;
-            v->buzz_modal_sel = a->buzz_modal_sel;
-            v->buzz_modal = true;
+                         a->buzz_mv ? app_buzz_step_text_mv[k] : app_buzz_step_text_v[k]);
+            }
+            break;
+        case BUZZ_MODAL_VIEW:
+            snprintf(v->buzz_modal_title, sizeof v->buzz_modal_title, "VIEW");
+            for (int i = 0; i < n; i++)
+                snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s", buzz_view_name[i]);
+            break;
+        case BUZZ_MODAL_SPEED:
+            snprintf(v->buzz_modal_title, sizeof v->buzz_modal_title, "SPEED");
+            for (int i = 0; i < n; i++)
+                snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s", buzz_speed_full[i]);
+            break;
+        case BUZZ_MODAL_THEME:
+            snprintf(v->buzz_modal_title, sizeof v->buzz_modal_title, "THEME");
+            for (int i = 0; i < n; i++)
+                snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s", app_themes[i]->name);
+            break;
+        default:
+            break;
         }
     }
     if (a->dual_menu) {                  /* the choice of secondary, as stock */
@@ -2155,29 +2291,30 @@ void app_build_view(app_t *a)
         /* B64: the Buzz submenu takes the whole column (docs/logs/0016), so
          * it labels the keys itself and nothing else touches them. */
         char th[16];
-        snprintf(th, sizeof th, "%u.%uV", a->buzz_th_dv / 10u, a->buzz_th_dv % 10u);
+        buzz_thresh_text(th, sizeof th, a->buzz_th_mv, a->buzz_mv);
         key(v, 0, "Buzz", a->buzz_armed ? "On" : "Off");
         key(v, 1, "Thres", th);
-        key(v, 2, "Step", app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N]);
+        key(v, 2, "Step", buzz_step_text(a));
         key(v, 3, "Sign", a->buzz_either_sign ? "\xC2\xB1" : "+");
         key(v, 4, "Back", 0);
         return;
     } else {
         key(v, 0, "REL", a->rel ? "ON" : "OFF");
+        key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
         if (a->fn == MEAS_DCV && !a->dual && !a->power) {
             /* B64: Buzz, showing the threshold when the alarm is armed
-             * (docs/logs/0015). */
-            key(v, 1, "Buzz", "Off");
+             * (docs/logs/0015). It sits where CLEAR used to be. */
+            char tb[16];
+            key(v, 3, "Buzz", "Off");
+            buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv, a->buzz_mv);
             if (a->buzz_armed)
-                snprintf(v->key_value[1], sizeof v->key_value[1], "%s%u.%uV",
-                         a->buzz_either_sign ? "\xC2\xB1" : "+",
-                         a->buzz_th_dv / 10u, a->buzz_th_dv % 10u);
+                snprintf(v->key_value[3], sizeof v->key_value[3], "%s%s",
+                         a->buzz_either_sign ? "\xC2\xB1" : "+", tb);
         } else
-            key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
+            key(v, 3, "CLEAR", "");                        /* where Buzz is not */
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
     key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
-    key(v, 3, "CLEAR", "");
     if (a->screen == SCREEN_GRAPH) { }
     else if (a->save_key) {                                    /* forum #331: F5 saves */
         snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
@@ -2361,7 +2498,7 @@ static void draw_screen(const app_t *a, fb_t *f)
      * starts below the big digits, which are drawn in strips and must not
      * be covered. */
     if (v->buzz_modal) {
-        const int mx = 236, mw = 150, head = 20, rowh = 18;
+        const int mx = 176, mw = 210, head = 20, rowh = 18;
         int mh = head + (int)v->buzz_modal_n * rowh + 4, my = 150;
         fb_rect(f, mx, my, mw, mh, th->bg);
         fb_frame(f, mx, my, mw, mh, th->panel);

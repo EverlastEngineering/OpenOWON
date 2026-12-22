@@ -594,6 +594,15 @@ static void menu_goto(menu_item_t it)
     while (app.menu_sel != (int)it) app_key(&app, KEY_DOWN);
 }
 
+/* B64: the VIEW and F5 keys open a value-selector modal; pressing the key
+ * again cycles to the next value, and the Range key closes the modal. */
+static void modal_cycle(app_key_t k)
+{
+    if (!app.buzz_modal) app_key(&app, k);       /* open it */
+    app_key(&app, k);                            /* the owner key: the next value */
+    app_key(&app, KEY_LEFT);                     /* OK: close it */
+}
+
 /* The theme is a menu item: there is no sixth softkey on our panel. */
 static void set_theme_dark(void)
 {
@@ -1329,7 +1338,7 @@ static void test_backlight_dims_and_first_key_only_wakes(void)
 static void test_graph_softkeys(void)
 {
     w->dcv = 1.0;
-    for (int i = 0; i < 3; i++) app_key(&app, KEY_F3);           /* NUM+G, NUM+H, GRAPH */
+    for (int i = 0; i < 3; i++) modal_cycle(KEY_F3);              /* NUM+G, NUM+H, GRAPH */
     TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
     app_key(&app, KEY_F1);                                        /* span, not REL */
     TEST_ASSERT_FALSE(app.rel);
@@ -1349,8 +1358,8 @@ static void test_graph_softkeys(void)
     TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[4]);
     TEST_ASSERT_EQUAL_STRING("1.0000", app.view.reading);         /* live reading still updates */
 
-    app_key(&app, KEY_F3);                                        /* histogram (B38) */
-    app_key(&app, KEY_F3);                                        /* back: F1 is REL again */
+    modal_cycle(KEY_F3);                                          /* histogram (B38) */
+    modal_cycle(KEY_F3);                                          /* back: F1 is REL again */
     app_key(&app, KEY_F1);
     TEST_ASSERT_TRUE(app.rel);
 }
@@ -1360,7 +1369,7 @@ static void test_new_preferences_persist_and_old_records_load(void)
     menu_goto(MI_DIM);   app_key(&app, KEY_RIGHT); app_key(&app, KEY_RIGHT);
     menu_goto(MI_BAUD);  app_key(&app, KEY_LEFT);
     app_key(&app, KEY_UTILITY);
-    for (int i = 0; i < 3; i++) app_key(&app, KEY_F3);
+    for (int i = 0; i < 3; i++) modal_cycle(KEY_F3);              /* to the graph screen */
     app_key(&app, KEY_F1); app_key(&app, KEY_F1);
     sim_board_run(&app, 4000);
     reboot();
@@ -1826,11 +1835,11 @@ static void test_histogram_view(void)
 {
     w->dcv = 2.5;
     w->noise_counts = 600;
-    for (int i = 0; i < 4; i++) app_key(&app, KEY_F3);
+    for (int i = 0; i < 4; i++) modal_cycle(KEY_F3);
     sim_board_run(&app, 20000);
     TEST_ASSERT_EQUAL_STRING("HISTO", app.view.key_value[2]);
     panel_is_current("histogram");
-    app_key(&app, KEY_F3);
+    modal_cycle(KEY_F3);                         /* back to the number */
     sim_board_run(&app, 300);
     TEST_ASSERT_EQUAL_STRING("NUM", app.view.key_value[2]);
     TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
@@ -2110,14 +2119,18 @@ static void test_hunt_overshoot_goes_back_up_one(void)
 
 /* ---- B64: Buzz, the DC volts threshold alarm ------------------------------ */
 
-/* The Buzz key in DC volts, and the submenu it opens (docs/logs/0015, 0016). */
+/* The measure screen's column, and the submenu it opens (docs/logs/0015,
+ * 0016, 0019). */
 static void test_buzz_button_and_submenu(void)
 {
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[1]);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("REL", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("RANGE", app.view.key_label[1]);   /* back where it was */
+    TEST_ASSERT_EQUAL_STRING("VIEW", app.view.key_label[2]);
+    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[3]);
 
-    app_key(&app, KEY_F2);                       /* the submenu */
+    app_key(&app, KEY_F4);                       /* the Buzz button */
     TEST_ASSERT_TRUE(app.buzz_menu);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[0]);
@@ -2135,63 +2148,67 @@ static void test_buzz_button_and_submenu(void)
     TEST_ASSERT_FALSE(app.buzz_menu);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("REL", app.view.key_label[0]);   /* the column is ours again */
+    TEST_ASSERT_EQUAL_STRING("RANGE", app.view.key_label[1]);
 }
 
 /* Armed, the key shows the threshold with the sign rule in front of it
  * (docs/logs/0015, 0018). */
 static void test_buzz_shows_the_threshold(void)
 {
-    app.buzz_th_dv = 105;                         /* 10.5 V */
+    app.buzz_th_mv = 10500;                       /* 10.5 V */
     app.buzz_armed = true;
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[1]);
-    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "10.5V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "10.5V", app.view.key_value[3]);
 
     app.buzz_either_sign = false;                 /* positive only */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("+10.5V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("+10.5V", app.view.key_value[3]);
 
     app.buzz_armed = false;
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[3]);
 }
 
 /* The submenu's rows: the threshold by the increment, the increment through
- * its modal, the sign as a toggle (docs/logs/0016, 0017). */
+ * its modal, the sign as a toggle (docs/logs/0016, 0017, 0022). */
 static void test_buzz_submenu_edits(void)
 {
-    app_key(&app, KEY_F2);                        /* the submenu */
+    app_key(&app, KEY_F4);                        /* the submenu */
     TEST_ASSERT_TRUE(app.buzz_menu);
 
     app_key(&app, KEY_UP);                        /* the threshold, by 0.1 V */
-    TEST_ASSERT_EQUAL_UINT16(1, app.buzz_th_dv);
+    TEST_ASSERT_EQUAL_UINT32(100, app.buzz_th_mv);
     for (int i = 0; i < 49; i++) app_key(&app, KEY_UP);
-    TEST_ASSERT_EQUAL_UINT16(50, app.buzz_th_dv);   /* 5.0 V */
+    TEST_ASSERT_EQUAL_UINT32(5000, app.buzz_th_mv);   /* 5.0 V */
     app_key(&app, KEY_DOWN);
-    TEST_ASSERT_EQUAL_UINT16(49, app.buzz_th_dv);
+    TEST_ASSERT_EQUAL_UINT32(4900, app.buzz_th_mv);
 
-    /* The Step row opens the modal, which lists the four increments. */
+    /* The Step row opens the modal, whose list runs from the largest
+     * increment down (docs/logs/0022). */
     app_key(&app, KEY_F3);
     TEST_ASSERT_TRUE(app.buzz_modal);
-    TEST_ASSERT_EQUAL_INT(BUZZ_ROW_STEP, app.buzz_row);
+    TEST_ASSERT_EQUAL_INT(BUZZ_MODAL_STEP, app.buzz_modal_kind);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("STEP", app.view.buzz_modal_title);
     TEST_ASSERT_EQUAL_UINT8(4, app.view.buzz_modal_n);
-    TEST_ASSERT_EQUAL_STRING("0.1V", app.view.buzz_modal_item[0]);
-    TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[3]);
-    TEST_ASSERT_EQUAL_UINT8(1, app.view.buzz_modal_sel);   /* cycled to 1V by the press */
+    TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("0.1V", app.view.buzz_modal_item[3]);
+    TEST_ASSERT_EQUAL_UINT8(3, app.view.buzz_modal_sel);   /* 0.1 V is the last */
 
-    app_key(&app, KEY_UP);                        /* the modal moves the selection */
+    app_key(&app, KEY_UP);                        /* up the list: a bigger step */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_UINT8(2, app.view.buzz_modal_sel);
-    TEST_ASSERT_EQUAL_UINT8(2, app.buzz_step);
-    app_key(&app, KEY_DOWN);
-    TEST_ASSERT_EQUAL_UINT8(1, app.buzz_step);
+    TEST_ASSERT_EQUAL_UINT8(1, app.buzz_step);  /* 1 V */
+    app_key(&app, KEY_DOWN);                      /* down the list: a smaller step */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_UINT8(3, app.view.buzz_modal_sel);
+    TEST_ASSERT_EQUAL_UINT8(0, app.buzz_step);  /* 0.1 V again */
 
-    /* The threshold now moves by 1 V. */
+    /* The threshold moves by the increment, which is 0.1 V again. */
     app_key(&app, KEY_F2);                        /* the threshold row */
     app_key(&app, KEY_UP);
-    TEST_ASSERT_EQUAL_UINT16(59, app.buzz_th_dv);   /* 5.9 V */
+    TEST_ASSERT_EQUAL_UINT32(5000, app.buzz_th_mv);   /* 4.9 + 0.1 V */
 
     /* The Sign row toggles and opens no modal. */
     app_key(&app, KEY_F4);
@@ -2200,19 +2217,102 @@ static void test_buzz_submenu_edits(void)
     app_key(&app, KEY_F4);
     TEST_ASSERT_TRUE(app.buzz_either_sign);
 
-    /* Any other key closes the modal, and then does its usual thing. */
+    /* The Range key closes the modal (OK), and then acts. */
     app_key(&app, KEY_F3);
     TEST_ASSERT_TRUE(app.buzz_modal);
-    app_key(&app, KEY_F1);                        /* closes it, then toggles Buzz */
+    app_key(&app, KEY_LEFT);
     TEST_ASSERT_FALSE(app.buzz_modal);
-    TEST_ASSERT_TRUE(app.buzz_armed);
+}
+
+/* The Range key in the submenu: the unit on Thres, Back elsewhere
+ * (docs/logs/0020, 0021). */
+static void test_buzz_range_key(void)
+{
+    app_key(&app, KEY_F4);                        /* the submenu */
+    TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.buzz_row);
+    app_key(&app, KEY_LEFT);                      /* the unit */
+    TEST_ASSERT_TRUE(app.buzz_mv);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("0.0mV", app.view.key_value[1]);
+    app_key(&app, KEY_LEFT);                      /* and back */
+    TEST_ASSERT_FALSE(app.buzz_mv);
+
+    /* On another row it is Back: the Step row, with its modal closed. */
+    app_key(&app, KEY_F3);                        /* the Step row: the modal */
+    app_key(&app, KEY_LEFT);                      /* OK: the modal closes */
+    app_key(&app, KEY_LEFT);                      /* and now it is Back */
+    TEST_ASSERT_FALSE(app.buzz_menu);
+}
+
+/* The threshold in millivolts, and the unit (docs/logs/0021). */
+static void test_buzz_millivolts(void)
+{
+    app.buzz_mv = true;
+    app.buzz_th_mv = 12;                          /* 12.0 mV */
+    app_key(&app, KEY_F4);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("12.0mV", app.view.key_value[1]);
+
+    /* The ladder follows the unit: 1 mV, 10 mV, 100 mV, 1 V. */
+    app_key(&app, KEY_F3);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[1]);
+    TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[2]);
+    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[3]);
+}
+
+/* The VIEW and SPEED keys open modals too (docs/logs/0023). */
+static void test_buzz_view_and_speed_modals(void)
+{
+    app_key(&app, KEY_F3);                        /* VIEW */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    TEST_ASSERT_EQUAL_INT(BUZZ_MODAL_VIEW, app.buzz_modal_kind);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("VIEW", app.view.buzz_modal_title);
+    TEST_ASSERT_EQUAL_UINT8(6, app.view.buzz_modal_n);
+    TEST_ASSERT_EQUAL_STRING("Numeric", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("Numeric + Graph", app.view.buzz_modal_item[1]);
+    TEST_ASSERT_EQUAL_STRING("Clear", app.view.buzz_modal_item[5]);
+
+    app_key(&app, KEY_DOWN);                      /* the next view mode */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(1, app.mini);           /* Numeric + Graph */
+
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+
+    app_key(&app, KEY_DOWN);                      /* Clear */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    app_key(&app, KEY_DOWN);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
+    app_key(&app, KEY_LEFT);                      /* OK closes it */
+    TEST_ASSERT_FALSE(app.buzz_modal);
+
+    /* SPEED: the F5 shortcut's modal, with the speeds largest first. */
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    TEST_ASSERT_EQUAL_INT(BUZZ_MODAL_SPEED, app.buzz_modal_kind);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.buzz_modal_title);
+    TEST_ASSERT_EQUAL_STRING("High", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("Ultra low", app.view.buzz_modal_item[4]);
+    app_key(&app, KEY_DOWN);                      /* down the list: a slower speed */
+    TEST_ASSERT_EQUAL_UINT8(APP_SPEED_VLO, app.rate);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE(app.buzz_modal);
 }
 
 /* The alarm: it sounds while the reading is at or above the threshold, and
  * stops a band below it (docs/logs/0005, 0010). */
 static void test_buzz_alarm(void)
 {
-    app.buzz_th_dv = 50;                          /* 5.0 V */
+    app.buzz_th_mv = 5000;                        /* 5.0 V */
     app.buzz_armed = true;
     app.buzz_either_sign = true;
     w->dcv = 4.9;
@@ -2253,7 +2353,7 @@ static void test_buzz_alarm(void)
  * alarm is for plain DC volts only (docs/logs/0012). */
 static void test_buzz_alarm_follows_the_rules(void)
 {
-    app.buzz_th_dv = 50;
+    app.buzz_th_mv = 5000;
     app.buzz_armed = true;
     w->dcv = 5.1;
     sim_board_run(&app, 800);
@@ -2288,15 +2388,15 @@ static void test_buzz_settings_persist(void)
     TEST_ASSERT_FALSE(menu_item_visible(&app, MI_BUZZ_STEP));
     TEST_ASSERT_FALSE(menu_item_visible(&app, MI_BUZZ_SIGN));
 
-    /* Set them by name, as the Link page does. */
-    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("buzz_threshold"), 50));
+    /* Set them by name, as the Link page does (the threshold in mV). */
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("buzz_threshold"), 5000));
     TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("buzz_step"), 1));
     TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("buzz_sign"), 0));
 
     app.dirty = true;
     sim_board_run(&app, 4000);
     reboot();
-    TEST_ASSERT_EQUAL_UINT16(50, app.buzz_th_dv);
+    TEST_ASSERT_EQUAL_UINT32(5000, app.buzz_th_mv);
     TEST_ASSERT_EQUAL_UINT8(1, app.buzz_step);
     TEST_ASSERT_FALSE(app.buzz_either_sign);
     TEST_ASSERT_TRUE(app.buzz_powerup);
@@ -2307,11 +2407,11 @@ static void test_buzz_old_record_loads(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_EQUAL_size_t(62, n);
+    TEST_ASSERT_EQUAL_size_t(65, n);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
     settings_apply(&fresh, rec, 56, SETTINGS_VERSION);            /* a pre-B64 record */
-    TEST_ASSERT_EQUAL_UINT16(0, fresh.buzz_th_dv);
+    TEST_ASSERT_EQUAL_UINT32(0, fresh.buzz_th_mv);
     TEST_ASSERT_EQUAL_UINT8(0, fresh.buzz_step);
     TEST_ASSERT_TRUE(fresh.buzz_either_sign);
     TEST_ASSERT_FALSE(fresh.buzz_armed);
@@ -2320,7 +2420,7 @@ static void test_buzz_old_record_loads(void)
 /* The armed flag follows the BUZZ AT POWER UP row (docs/logs/0009). */
 static void test_buzz_powerup_row(void)
 {
-    app.buzz_th_dv = 50;
+    app.buzz_th_mv = 5000;
     app.buzz_armed = true;
     app.buzz_powerup = true;
     app.dirty = true;
@@ -2348,18 +2448,18 @@ static void test_buzz_scpi(void)
     const sr_def_t *d = setreg_find("buzz_threshold");
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_INT(0, setreg_get(&app, d));
-    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 50));
-    TEST_ASSERT_EQUAL_UINT16(50, app.buzz_th_dv);
-    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, APP_BUZZ_TH_MAX_DV + 1));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 5000));
+    TEST_ASSERT_EQUAL_UINT32(5000, app.buzz_th_mv);
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, (int)APP_BUZZ_TH_MAX_MV + 1));
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_step"));
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_sign"));
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_powerup"));
 
     /* The dedicated commands: the threshold in volts, and the armed state. */
-    TEST_ASSERT_EQUAL_STRING("5.0", ask("VOLT:BUZZ:THRE?", 5));
+    TEST_ASSERT_EQUAL_STRING("5.0000", ask("VOLT:BUZZ:THRE?", 5));
     ask("VOLT:BUZZ:THRE 2.5", 5);
-    TEST_ASSERT_EQUAL_UINT16(25, app.buzz_th_dv);
-    TEST_ASSERT_EQUAL_STRING("2.5", ask("VOLT:BUZZ:THRE?", 5));
+    TEST_ASSERT_EQUAL_UINT32(2500, app.buzz_th_mv);
+    TEST_ASSERT_EQUAL_STRING("2.5000", ask("VOLT:BUZZ:THRE?", 5));
     ask("VOLT:BUZZ:THRE 2000", 5);
     TEST_ASSERT_EQUAL_STRING("-224,\"Illegal parameter value\"", ask("SYST:ERR?", 5));
 
@@ -2377,7 +2477,7 @@ static void test_buzz_scpi(void)
     TEST_ASSERT_FALSE(app.buzz_armed);
 
     /* Clearing the threshold disarms the alarm. */
-    app.buzz_th_dv = 50;
+    app.buzz_th_mv = 5000;
     app.buzz_armed = true;
     TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("buzz_threshold"), 0));
     TEST_ASSERT_FALSE(app.buzz_armed);
@@ -2594,7 +2694,7 @@ static void test_diag_range_query(void)
 static void test_mini_views_under_the_reading(void)
 {
     w->dcv = 1.0;
-    app_key(&app, KEY_F3);
+    modal_cycle(KEY_F3);
     sim_board_run(&app, 50);
     TEST_ASSERT_EQUAL_STRING("NUM+G", app.view.key_value[2]);
     TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
@@ -2604,11 +2704,11 @@ static void test_mini_views_under_the_reading(void)
     TEST_ASSERT_TRUE(app.trace.n >= 2);
     TEST_ASSERT_EQUAL_STRING("2.0000", app.view.reading);       /* the big reading is still there */
     panel_is_current("mini trend");
-    app_key(&app, KEY_F3);
+    modal_cycle(KEY_F3);
     sim_board_run(&app, 50);
     TEST_ASSERT_EQUAL_STRING("NUM+H", app.view.key_value[2]);
     panel_is_current("mini histogram");
-    app_key(&app, KEY_F3);
+    modal_cycle(KEY_F3);
     TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
     TEST_ASSERT_EQUAL_UINT8(0, app.mini);
 }
@@ -3097,12 +3197,12 @@ static void test_f5_default_cycles_speed(void)
     TEST_ASSERT_EQUAL_INT(F5_SPEED, app.f5_key);
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(1, app.rate);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(2, app.rate);
+    modal_cycle(KEY_F5); TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    modal_cycle(KEY_F5); TEST_ASSERT_EQUAL_UINT8(2, app.rate);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
     TEST_ASSERT_EQUAL_STRING("HIGH", app.view.key_value[4]);
-    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);   /* wraps to the slowest (issue #70) */
+    modal_cycle(KEY_F5); TEST_ASSERT_EQUAL_UINT8(APP_SPEED_ULO, app.rate);   /* wraps to the slowest (issue #70) */
     TEST_ASSERT_TRUE(app.dirty);                                      /* saved like a menu change */
 }
 
@@ -3111,7 +3211,7 @@ static void test_f5_shortcut_in_frequency(void)
 {
     app_select(&app, MEAS_FREQ);
     bool per = app.period;
-    app_key(&app, KEY_F5);
+    modal_cycle(KEY_F5);
     TEST_ASSERT_TRUE(app.period == per);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     app_build_view(&app);
@@ -3122,7 +3222,7 @@ static void test_f5_shortcut_in_frequency(void)
     TEST_ASSERT_EQUAL_INT(MEAS_FREQ, app.fn);
     app.f5_key = F5_OFF;
     per = app.period;
-    app_key(&app, KEY_F5);
+    modal_cycle(KEY_F5);
     TEST_ASSERT_TRUE(app.period == per);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     app_build_view(&app);
@@ -3158,7 +3258,7 @@ static void test_f5_shortcut_in_temperature(void)
 {
     app_select(&app, MEAS_TEMP);
     int r = app.range[MEAS_TEMP];
-    app_key(&app, KEY_F5);
+    modal_cycle(KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);                             /* SPEED */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);                   /* sensor untouched */
     app_build_view(&app);
@@ -3189,7 +3289,7 @@ static void test_f5_beeper_and_theme(void)
     app.f5_key = F5_THEME;
     app_select(&app, MEAS_CAP);
     int th = app.theme_idx;
-    app_key(&app, KEY_F5);
+    modal_cycle(KEY_F5);
     TEST_ASSERT_EQUAL_INT((th + 1) % APP_NTHEMES, app.theme_idx);
     TEST_ASSERT_EQUAL_PTR(app_themes[app.theme_idx], app.theme);
     app_build_view(&app);
@@ -3208,7 +3308,7 @@ static const char *srow(int i)
 static void test_saved_f5_is_the_shortcut_until_save_key(void)
 {
     app_select(&app, MEAS_DCV);
-    app_key(&app, KEY_F5);
+    modal_cycle(KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
     app.save_key = true;
@@ -5588,7 +5688,7 @@ static void test_f5_and_menu_step_through_five_speeds(void)
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
     for (int i = 0; i < 5; i++) {
-        app_key(&app, KEY_F5);
+        modal_cycle(KEY_F5);
         app_build_view(&app);
         TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
         TEST_ASSERT_EQUAL_STRING(cycle[i], app.view.key_value[4]);
@@ -6211,6 +6311,9 @@ int main(void)
     RUN_TEST(test_buzz_button_and_submenu);
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
+    RUN_TEST(test_buzz_range_key);
+    RUN_TEST(test_buzz_millivolts);
+    RUN_TEST(test_buzz_view_and_speed_modals);
     RUN_TEST(test_buzz_alarm);
     RUN_TEST(test_buzz_alarm_follows_the_rules);
     RUN_TEST(test_buzz_settings_persist);

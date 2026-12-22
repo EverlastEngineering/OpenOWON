@@ -54,10 +54,15 @@ run 300
 # and VLO since issue #70: LOW, MID, HIGH, ULO, VLO, LOW.
 run 300
 expect key5 LOW
+key F5                 # the modal opens; the key again cycles the speed
+run 300
+expect key5 LOW
 key F5
 run 300
 expect key5 MID
 key F5
+run 300
+expect key5 HIGH
 key F5
 run 300
 expect key5 ULO
@@ -71,6 +76,8 @@ expect reading 1.5000
 key F5
 run 300
 expect key5 LOW
+key LEFT               # OK: close the modal
+run 300
 
 # CLICK VOLUME (0.2.0, forum #325): its own level, down to OFF.
 menu CLICK VOLUME
@@ -116,6 +123,8 @@ send CONF:VOLT:DC
 run 100
 set dcv 2.5
 set noise 600
+key F3                 # the modal opens; the key again cycles the view
+run 300
 key F3
 key F3
 key F3
@@ -123,14 +132,18 @@ key F3
 run 60000
 expect key3 HISTO
 shot build/sim-36-histogram.bmp
-key F3
+key F3                 # back to the number
 run 300
 expect key3 NUM
+key LEFT               # OK: close the modal
+run 300
 
 # Mini views under the big reading (B58): VIEW once for the trend, twice
 # for its histogram. A slowly turned input for the trend.
 set noise 300
 set dcv 1.0
+key F3                 # the modal opens; the key again cycles the view
+run 300
 key F3
 run 4000
 set dcv 2.0
@@ -150,6 +163,8 @@ key F3
 key F3
 run 300
 expect key3 NUM
+key LEFT               # OK: close the modal
+run 300
 set noise 0
 
 # B21: power and energy. A 12 V supply into a load drawing 450 mA, measured
@@ -226,6 +241,8 @@ expect reading -4.32109
 expect status HI-RES
 shot build/sim-42-hires-bar.bmp
 set noise 30
+key F3                 # the modal opens; the key again cycles the view
+run 300
 key F3
 run 8000
 expect key3 NUM+G
@@ -241,6 +258,8 @@ key F3
 key F3
 run 300
 expect key3 NUM
+key LEFT               # OK: close the modal
+run 300
 set noise 0
 menu HI-RES
 key RIGHT
@@ -310,28 +329,33 @@ set acv 0
 key OHM
 run 300
 
-# B64: Buzz, the DC volts threshold alarm. The second button on the measure
+# B64: Buzz, the DC volts threshold alarm. The fourth button on the measure
 # screen is Buzz in DC volts: it opens a submenu that takes the whole right
 # column, where the threshold, the increment and the sign are edited. The
-# Step row opens a value-selector modal.
+# Step row opens a value-selector modal, and so do VIEW and SPEED.
 key V
 run 300
 set dcv 2.4
 run 1500
 expect reading 2.4000
-expect key2 Off
-key F2
+expect key4 Off
+key F4
 run 300
 expect key1 Off
 expect key2 0.0V
 expect key3 0.1V
 expect key4 ±
 shot build/sim-50-buzz-menu.bmp
-key F3
+key F3                 # the Step row: the modal opens on the increment
+run 300
+expect key3 0.1V
+key F3                 # and the key cycles it
 run 300
 expect key3 1V
 shot build/sim-51-buzz-modal.bmp
-key F2
+key LEFT                # OK: close the modal
+run 300
+key F2                 # the threshold row
 run 300
 key UP
 key UP
@@ -340,12 +364,12 @@ key UP
 key UP
 run 300
 expect key2 5.0V
-key F1
+key F1                 # the alarm on
 run 300
 expect key1 On
-key F5
+key F5                 # Back
 run 300
-expect key2 ±5.0V
+expect key4 ±5.0V
 set dcv 4.9
 run 1500
 expect reading 4.9000
@@ -353,6 +377,16 @@ set dcv 5.1
 run 1500
 expect reading 5.1000
 shot build/sim-52-buzz-armed.bmp
+key F3                 # VIEW: the modal
+run 300
+shot build/sim-53-view-modal.bmp
+key LEFT
+run 300
+key F5                 # SPEED: the modal
+run 300
+shot build/sim-54-speed-modal.bmp
+key LEFT
+run 300
 key OHM
 run 300
 

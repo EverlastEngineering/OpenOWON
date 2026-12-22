@@ -26,7 +26,7 @@ static const sr_def_t defs[] = {
     { "f5_key",          MI_F5_KEY,       SR_ENUM,   0, F5_N - 1, 1 },
     { "cont_threshold",  MI_THRESHOLD,    SR_INT,    1, 1000, 1 },
     { "diode_threshold", MI_DIODE_TH,     SR_INT,    APP_DIODE_TH_MIN, APP_DIODE_TH_MAX, 1 },
-    { "buzz_threshold", MI_BUZZ_TH,      SR_INT,    0, APP_BUZZ_TH_MAX_DV, 1 },   /* B64: 0.1 V */
+    { "buzz_threshold", MI_BUZZ_TH,      SR_INT,    0, (int)APP_BUZZ_TH_MAX_MV, 1 },   /* B64: millivolts */
     { "buzz_step",      MI_BUZZ_STEP,    SR_ENUM,   0, APP_BUZZ_STEP_N - 1, 1 },
     { "buzz_sign",  MI_BUZZ_SIGN,     SR_ENUM,   0, 1, 1 },
     { "buzz_powerup",   MI_BUZZ_PWR,     SR_BOOL,   0, 1, 1 },
@@ -87,7 +87,7 @@ int setreg_get(const app_t *a, const sr_def_t *d)
     case MI_SERIAL_SHOW:  return a->serial_show;
     case MI_THRESHOLD:    return a->cont_threshold;
     case MI_DIODE_TH:     return a->diode_th_dv;
-    case MI_BUZZ_TH:      return a->buzz_th_dv;
+    case MI_BUZZ_TH:      return (int)a->buzz_th_mv;
     case MI_BUZZ_STEP:    return a->buzz_step;
     case MI_BUZZ_SIGN:     return a->buzz_either_sign;
     case MI_BUZZ_PWR:     return a->buzz_powerup;
@@ -148,8 +148,8 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     case MI_SERIAL_SHOW:  a->serial_show = (uint8_t)v; break;
     case MI_THRESHOLD:    a->cont_threshold = (uint16_t)v; break;
     case MI_DIODE_TH:     a->diode_th_dv = (uint8_t)v; break;
-    case MI_BUZZ_TH:      a->buzz_th_dv = (uint16_t)v;
-                          if (!a->buzz_th_dv) a->buzz_armed = false;   /* no threshold: nothing to sound */
+    case MI_BUZZ_TH:      a->buzz_th_mv = (uint32_t)v;
+                          if (!a->buzz_th_mv) a->buzz_armed = false;   /* no threshold: nothing to sound */
                           break;
     case MI_BUZZ_STEP:    a->buzz_step = (uint8_t)v; break;
     case MI_BUZZ_SIGN:     a->buzz_either_sign = (v != 0); break;
@@ -203,7 +203,7 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
     case MI_TEMP_UNIT:    snprintf(o, cap, "%s", tunit[i]); break;
     case MI_DBM_REF:      snprintf(o, cap, "%u \xCE\xA9", meas_dbm_rref[i]); break;
     case MI_BEEP_STYLE:   snprintf(o, cap, "%s", snd_style_name[i]); break;
-    case MI_BUZZ_STEP:    snprintf(o, cap, "%s", app_buzz_step_text[i]); break;
+    case MI_BUZZ_STEP:    snprintf(o, cap, "%s", i == 0 ? "0.1V" : i == 1 ? "1V" : i == 2 ? "10V" : "100V"); break;
     case MI_BUZZ_SIGN:     snprintf(o, cap, "%s", i ? "\xC2\xB1" : "+"); break;
     case MI_BEEP_PATTERN: snprintf(o, cap, "%s", snd_pat_name[i]); break;
     case MI_BAUD:         snprintf(o, cap, "%lu", (unsigned long)menu_baud[i]); break;

@@ -28,3 +28,8 @@ taken. The plan the decisions belong to is in
 | 16 | The Buzz submenu replaces the column | [0016](0016-the-buzz-submenu-replaces-the-column.md) |
 | 17 | The value-selector modal | [0017](0017-the-value-selector-modal.md) |
 | 18 | The Sign row reads SIGN, with a glyph | [0018](0018-the-sign-row-reads-sign-with-a-glyph.md) |
+| 19 | The column, and Clear in the View modal | [0019](0019-clear-moves-into-the-view-modal.md) |
+| 20 | The Range key is OK, and Back | [0020](0020-the-range-key-is-ok.md) |
+| 21 | The threshold is in millivolts | [0021](0021-the-threshold-is-in-millivolts.md) |
+| 22 | A modal lists its values descending | [0022](0022-a-modal-lists-its-values-in-descending-order.md) |
+| 23 | VIEW and the shortcut open modals | [0023](0023-view-and-speed-open-modals.md) |

@@ -74,11 +74,15 @@ run 1000
 key MATH
 run 6000
 shot build/sim-11-stats.bmp
+key F3                 # the VIEW modal opens; the key again cycles the view
+run 300
 key F3
 key F3
 key F3
 run 400
 shot build/sim-12-graph.bmp
+key LEFT               # OK: close the modal
+run 300
 
 # Graph softkeys: span 4 minutes, fixed scale (the 5 V range), paused.
 key F1
@@ -87,10 +91,16 @@ run 12000
 expect key1 4 min
 expect key2 RANGE
 shot build/sim-13-graph-range.bmp
+key F3                 # the modal opens again: the key cycles the view
+run 300
 key F3
 key F3
 run 400
 expect key3 NUM
+key LEFT               # OK: close the modal
+run 300
+key LEFT               # OK: close the modal
+run 300
 key MATH                   # STATS -> dBm -> dB -> off (issue #28)
 key MATH
 key MATH
@@ -136,7 +146,7 @@ set dcv 2.0
 run 6000
 key F1
 run 400
-expect sub STOP 79/10668
+expect sub STOP 81/10668
 shot build/sim-15-record.bmp
 key F5
 run 400

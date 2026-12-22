@@ -52,19 +52,18 @@ Key names are the front-panel labels from OWON's manual.
   current, **leave the V jack empty**: a voltage on it above ~2 V adds to
   the reading.
 - **UP / DOWN** choose a range by hand, which switches autoranging off.
-- **The RANGE key** (the physical key under the display) turns autoranging
-  back on. In DC volts the on-screen F2 is the **Buzz** button instead
-  (below).
+- **F2** (the RANGE button on the screen) turns autoranging back on, and
+  so does the **RANGE key** under the display.
 
 ### Softkeys
 
 | Key | Does |
 | --- | --- |
 | F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
-| F2 | auto ↔ manual range. In DC volts: **Buzz** (below) |
-| F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
-| F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F2 | auto ↔ manual range |
+| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram — and **Clear**, which clears the statistics and the graph. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it |
+| F4 | **Buzz** in DC volts (below); elsewhere, clear the statistics and the graph |
+| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. Pressing it opens a list of the speeds — High, Medium, Low, Very low, Ultra low — beside the keys, with UP/DOWN moving through it and the **RANGE key** closing it. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -175,7 +174,7 @@ For pinouts: set a voltage, and the meter sounds while the reading is at
 or above it. Put the probe on a rail and you hear it without looking at
 the screen.
 
-In DC volts the second button on the measure screen is **Buzz**. It shows
+In DC volts the fourth button on the measure screen is **Buzz**. It shows
 **Off** while the alarm is off, and the threshold itself once it is armed:
 **±10.5V** (a reading of either sign counts) or **+10.5V** (only a
 positive one). Press it and the whole right-hand column becomes the Buzz
@@ -185,13 +184,32 @@ submenu:
 | --- | --- | --- |
 | F1 | **Buzz** | the alarm on and off. Two states, so it just toggles |
 | F2 | **Thres** | the threshold. Press it, then UP/DOWN changes it by the increment |
-| F3 | **Step** | the increment the arrows move the threshold by: 0.1V, 1V, 10V or 100V. Pressing it opens a list of them, with the current one highlighted, and UP/DOWN move through the list |
+| F3 | **Step** | the increment the arrows move the threshold by. Pressing it opens a list of them beside the keys, with the current one highlighted |
 | F4 | **Sign** | which sign counts: **±** (either) or **+** (positive only). Two states, so it just toggles |
 | F5 | **Back** | back to the measure screen |
 
-The submenu takes the column, so REL, VIEW, CLEAR and the F5 shortcut
+The submenu takes the column, so REL, RANGE, VIEW and the F5 shortcut
 wait until you leave it. The threshold is edited live: there is no OK and
 no Cancel, and **Back** is both.
+
+**The RANGE key** under the display is the **OK** of a list: it closes
+one. In the Buzz submenu it is **Back** — except with **Thres** selected,
+where it switches the threshold between **mV** and **V**.
+
+**mV or V.** The threshold is shown in volts by default, to 0.1 V
+("5.0V"), and the increments are then 0.1 V, 1 V, 10 V and 100 V. With
+**Thres** selected, the RANGE key switches it to millivolts: the
+threshold reads to 1 mV ("12.0mV") and the increments become 1 mV, 10 mV,
+100 mV and 1 V. The threshold itself does not change; only the way it is
+shown and the size of the step do.
+
+**Lists beside the keys.** Wherever a control has a list of choices —
+the increment, the view, the speed — pressing it opens the list beside
+the key column, with the current choice highlighted in reverse video.
+UP and DOWN move through it and the value follows; pressing the key again
+moves to the next choice; the **RANGE key** closes the list. The list
+always runs from the largest value to the smallest, so DOWN is down in
+the value as well as down the list.
 
 The sound is the continuity beep, sustained for as long as the reading is
 at or above the threshold. It stops a band below it (1% of the threshold,
