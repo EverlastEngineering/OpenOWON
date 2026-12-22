@@ -42,12 +42,12 @@
  *   52     serial number shown (0 full, 1 last 4, 2 hidden; issue #19)
  *   53     HI-RES, one digit more in DC volts (0 off, 1 on; issue #24)
  *   54..55 dB reference, 0.01 dBm (int16 LE, -20000..20000; issue #28)
- *   56..57 DC volts beep threshold, 0.1 V steps (u16 LE, 0..10000; B64)
- *   58 DC volts beep step: the increment (0 = 0.1 V, 1 = 1 V, 2 = 10 V,
+ *   56..57 Buzz threshold, 0.1 V steps (u16 LE, 0..10000; B64)
+ *   58 Buzz step: the increment (0 = 0.1 V, 1 = 1 V, 2 = 10 V,
  *      3 = 100 V; B64)
- *   59 DC volts beep polarity (0 = positive only, 1 = magnitude; B64)
+ *   59 Buzz sign (0 = positive only, 1 = either sign; B64)
  *   60 the armed state survives a power cycle (0 = off, 1 = on; B64)
- *   61 the DC volts beep alarm is armed (0 = off, 1 = on; B64)
+ *   61 the Buzz alarm is armed (0 = off, 1 = on; B64)
  * Byte 37 (glide) is signed since 2026-11-12 (-50..50); older records held
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
@@ -115,12 +115,12 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    b[56] = (uint8_t)a->beep_th_dv;                     /* B64 */
-    b[57] = (uint8_t)(a->beep_th_dv >> 8);
-    b[58] = a->beep_step;
-    b[59] = a->beep_any_polarity;
-    b[60] = a->beep_powerup;
-    b[61] = a->beep_armed;
+    b[56] = (uint8_t)a->buzz_th_dv;                     /* B64 */
+    b[57] = (uint8_t)(a->buzz_th_dv >> 8);
+    b[58] = a->buzz_step;
+    b[59] = a->buzz_either_sign;
+    b[60] = a->buzz_powerup;
+    b[61] = a->buzz_armed;
     return 62;
 }
 
@@ -193,12 +193,12 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     }
     if (len >= 62) {                                   /* B64 */
         uint16_t th = (uint16_t)(b[56] | b[57] << 8);
-        if (th <= APP_BEEP_TH_MAX_DV) a->beep_th_dv = th;
-        if (b[58] < APP_BEEP_STEP_N) a->beep_step = b[58];
-        if (b[59] <= 1) a->beep_any_polarity = b[59];
-        if (b[60] <= 1) a->beep_powerup = b[60];
-        if (b[61] <= 1) a->beep_armed = b[61];
-        if (!a->beep_powerup) a->beep_armed = false;   /* the row is off: disarmed */
-        if (!a->beep_th_dv) a->beep_armed = false;     /* no threshold: nothing to sound */
+        if (th <= APP_BUZZ_TH_MAX_DV) a->buzz_th_dv = th;
+        if (b[58] < APP_BUZZ_STEP_N) a->buzz_step = b[58];
+        if (b[59] <= 1) a->buzz_either_sign = b[59];
+        if (b[60] <= 1) a->buzz_powerup = b[60];
+        if (b[61] <= 1) a->buzz_armed = b[61];
+        if (!a->buzz_powerup) a->buzz_armed = false;   /* the row is off: disarmed */
+        if (!a->buzz_th_dv) a->buzz_armed = false;     /* no threshold: nothing to sound */
     }
 }

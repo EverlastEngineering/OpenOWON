@@ -31,9 +31,9 @@ calibration is used as is and never modified.
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
   input, PT1000 sensors, an extra DC volts digit (HI-RES), a
-  duty-cycle alarm for the 10 A input, and a threshold beep that sounds
-  while a DC volts reading is at or above a voltage you set: for
-  pinouts.
+  duty-cycle alarm for the 10 A input, and "Buzz": a threshold alarm
+  that sounds while a DC volts reading is at or above a voltage you set,
+  for pinouts.
 - **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
   volume, an F5 shortcut key, and a backlight that dims without whining.

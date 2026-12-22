@@ -114,3 +114,15 @@ live in the Utility menu.
 - [ ] **On the meter**: the threshold sounds, the setup screen's arrows
       and flash work on the real panel, and the Utility rows edit the
       values. (Bench work; not yet done.)
+
+## Superseded in part
+
+The UI was reworked on 2026-12-22, after the owner had used it on the
+meter: the feature is called **Buzz**, the button shows the threshold
+instead of ON, the setup screen is replaced by a submenu that takes over
+the whole right column, and list-valued rows get a value-selector modal.
+See [the Buzz UI plan](2026-12-22-b64-buzz-ui.md) and the decisions
+[0014](../logs/0014-the-feature-is-called-buzz.md) to
+[0018](../logs/0018-the-sign-row-reads-sign-with-a-glyph.md). The alarm
+itself — the threshold, the band, the polarity, the continuity tone — is
+unchanged.

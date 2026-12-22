@@ -24,21 +24,13 @@ const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &the
 const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
 const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };               /* issue #38 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
-/* B64: the setup screen's columns, in pixels from the left edge: the
- * threshold value, the "Increment:" caption and the increment value. The
- * values sit in fixed columns so a blinking one does not move the other
- * (docs/logs/0002). */
-#define BEEP_X_THV   92        /* "Beep At:" is 74 wide, then a gap */
-#define BEEP_X_INC  173        /* after the widest threshold, "1000.0V" */
-#define BEEP_X_INCV 275        /* after "Increment:", 96 wide */
-
-/* B64: the DC volts threshold beep. The increment the up and down keys
+/* B64: Buzz, the DC volts threshold alarm. The increment the up and down keys
  * move the threshold by, in 0.1 V units, and the text the menu and the
  * setup screen show for it (docs/logs/0003). */
-const uint16_t app_beep_step_dv[APP_BEEP_STEP_N] = { 1, 10, 100, 1000 };
+const uint16_t app_buzz_step_dv[APP_BUZZ_STEP_N] = { 1, 10, 100, 1000 };
 /* The owner's wording for the setup screen: "Beep At: 0.0V Increment: 0.1V"
  * (docs/logs/0013). */
-const char *const app_beep_step_text[APP_BEEP_STEP_N] = { "0.1V", "1V", "10V", "100V" };
+const char *const app_buzz_step_text[APP_BUZZ_STEP_N] = { "0.1V", "1V", "10V", "100V" };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
 #define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
@@ -138,14 +130,13 @@ bool app_fn_avail(const app_t *a, meas_fn_t fn)
     return !a->p->fn_avail || a->p->fn_avail(fn);
 }
 
-/* The DC volts threshold beep (B64): the setup screen and the alarm.
- * The helpers are defined below, after displayed(); app_select() and the
- * key handling need them here. */
-static void beep_setup_move(app_t *a, int dir);
-static void beep_setup_close(app_t *a);
-static void beep_setup_save(app_t *a);
-static void beep_setup_key(app_t *a, app_key_t k);
-static void beep_button(app_t *a);
+/* Buzz (B64): the submenu, the value-selector modal and the alarm. The
+ * helpers are defined below, after displayed(); app_select() and the key
+ * handling need them here. */
+static void buzz_menu_key(app_t *a, app_key_t k);
+static void buzz_menu_close(app_t *a);
+static bool buzz_modal_key(app_t *a, app_key_t k);
+static void buzz_button(app_t *a);
 
 void app_select(app_t *a, meas_fn_t fn)
 {
@@ -158,7 +149,7 @@ void app_select(app_t *a, meas_fn_t fn)
         a->rel = false;
         a->ah_holding = false;                  /* a held reading belongs to one function */
         if (a->math == MATH_DBM && fn != MEAS_DCV && fn != MEAS_ACV) a->math = MATH_OFF;
-        if (a->beep_setup) beep_setup_close(a);   /* B64: the setup screen is DC volts only */
+        if (a->buzz_menu) buzz_menu_close(a);   /* B64: the submenu is DC volts only */
         stats_reset(a);
         graph_reset(a);
     }
@@ -173,11 +164,11 @@ static void prefs_defaults(app_t *a)
     /* B64: no threshold yet (the button offers the setup screen), the
      * finest increment, magnitude polarity, armed after a power cycle but
      * not sounding until the owner arms it (docs/logs/0002, 0004, 0006). */
-    a->beep_th_dv = 0;
-    a->beep_step = 0;
-    a->beep_armed = false;
-    a->beep_any_polarity = true;
-    a->beep_powerup = true;
+    a->buzz_th_dv = 0;
+    a->buzz_step = 0;
+    a->buzz_armed = false;
+    a->buzz_either_sign = true;
+    a->buzz_powerup = true;
     a->beeper = true;
     sound_init(&a->snd);                /* pitch 3 kHz, full volume, classic */
     a->rref_idx = 11;                   /* 600 ohm */
@@ -604,7 +595,11 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     if (a->menu_open && a->wifi_page && wifi_page_key(a, k)) return;   /* B42 */
     if (a->menu_open && a->cal_page && cal_page_key(a, k)) return;   /* B32 */
     if (a->menu_open && menu_key(a, k)) return;
-    if (a->beep_setup) { beep_setup_key(a, k); return; }   /* B64: the setup screen owns the panel */
+    if (a->buzz_menu) {                                 /* B64: the submenu owns the panel */
+        if (a->buzz_modal && buzz_modal_key(a, k)) return;
+        buzz_menu_key(a, k);
+        return;
+    }
     if (a->screen == SCREEN_MEASURE && dual_key(a, k)) return;
     if (a->screen == SCREEN_GRAPH && graph_key(a, k)) return;
     if (a->screen == SCREEN_RECORD && record_key(a, k)) return;
@@ -631,7 +626,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_LEFT: /* the manual's auto/manual key */
                    a->autorange = !a->autorange; break;
     case KEY_F2:   if (a->fn == MEAS_DCV && !a->dual && !a->power) {
-                       beep_button(a);                    /* B64: the BEEP button */
+                       buzz_button(a);                    /* B64: the Buzz button */
                        break;
                    }
                    a->autorange = !a->autorange; break;
@@ -720,71 +715,114 @@ static double no_minus_zero(double x)   /* a figure to 0.01: never "-0.00" */
     return fabs(x) < 0.005 ? 0.0 : x;
 }
 
-/* ---- the DC volts threshold beep (B64) ------------------------------------ */
+/* ---- Buzz (B64): the submenu, the modal and the alarm -------------------- */
 
-/* The setup screen edits a copy of the two values; SAVE stores them. The
- * blink marks the field being edited (docs/logs/0002). */
-static void beep_setup_show(app_t *a)
+/* The submenu takes over the whole softkey column while it is up
+ * (docs/logs/0016). */
+static void buzz_menu_open(app_t *a)
 {
-    a->beep_setup = true;
-    a->beep_setup_field = 0;                   /* the threshold first */
-    a->beep_setup_th_dv = a->beep_th_dv;
-    a->beep_setup_step = a->beep_step;
-    a->beep_blink = true;
-    a->beep_blink_at = a->p->millis();
+    a->buzz_menu = true;
+    a->buzz_row = BUZZ_ROW_THRESH;
+    a->buzz_modal = false;
     a->dirty = true;
 }
 
-static void beep_setup_close(app_t *a)
+static void buzz_menu_close(app_t *a)
 {
-    a->beep_setup = false;
+    a->buzz_menu = false;
+    a->buzz_modal = false;
     a->dirty = true;
 }
 
-/* The threshold moves by the increment; the increment itself moves through
- * the four steps (docs/logs/0003, 0011). */
-static void beep_setup_move(app_t *a, int dir)
+/* The threshold moves by the increment (docs/logs/0003, 0011). */
+static void buzz_thresh_move(app_t *a, int dir)
 {
-    if (a->beep_setup_field) {
-        int i = (int)a->beep_setup_step + dir;
-        if (i < 0) i = APP_BEEP_STEP_N - 1;
-        if (i >= APP_BEEP_STEP_N) i = 0;
-        a->beep_setup_step = (uint8_t)i;
-    } else {
-        int v = (int)a->beep_setup_th_dv + dir * (int)app_beep_step_dv[a->beep_setup_step];
-        if (v < 0) v = 0;
-        if (v > APP_BEEP_TH_MAX_DV) v = APP_BEEP_TH_MAX_DV;
-        a->beep_setup_th_dv = (uint16_t)v;
-    }
+    int v = (int)a->buzz_th_dv + dir * (int)app_buzz_step_dv[a->buzz_step % APP_BUZZ_STEP_N];
+    if (v < 0) v = 0;
+    if (v > APP_BUZZ_TH_MAX_DV) v = APP_BUZZ_TH_MAX_DV;
+    a->buzz_th_dv = (uint16_t)v;
     a->dirty = true;
 }
 
-/* SAVE: store the values and arm the alarm (docs/logs/0002). */
-static void beep_setup_save(app_t *a)
+/* The increment moves through the four steps. */
+static void buzz_step_move(app_t *a, int dir)
 {
-    a->beep_th_dv = a->beep_setup_th_dv;
-    a->beep_step = a->beep_setup_step;
-    a->beep_armed = a->beep_th_dv != 0;
-    beep_setup_close(a);
+    int i = (int)a->buzz_step + dir;
+    if (i < 0) i = APP_BUZZ_STEP_N - 1;
+    if (i >= APP_BUZZ_STEP_N) i = 0;
+    a->buzz_step = (uint8_t)i;
+    a->dirty = true;
 }
 
-/* The setup screen owns the panel while it is up: the arrows set the value
- * being edited, the physical Range key switches to the other value, the
- * BEEP button saves, and a function key leaves (the setup screen is a DC
- * volts screen, so leaving it another way would be confusing).
- * (docs/logs/0002) */
-static void beep_setup_key(app_t *a, app_key_t k)
+/* The value-selector modal (docs/logs/0017): the options of the row, the
+ * current one highlighted. The value changes as the selection moves;
+ * there is no Cancel, so it is always live. */
+static void buzz_modal_show(app_t *a, uint8_t row)
+{
+    a->buzz_modal = true;
+    a->buzz_modal_row = row;
+    a->buzz_modal_sel = a->buzz_step;
+    a->dirty = true;
+}
+
+static void buzz_modal_hide(app_t *a)
+{
+    a->buzz_modal = false;
+    a->dirty = true;
+}
+
+/* Move the selection in the modal, and the value with it. Returns false
+ * when the key was not the modal's. */
+static bool buzz_modal_key(app_t *a, app_key_t k)
 {
     switch (k) {
-    case KEY_UP:    beep_setup_move(a, +1); return;
-    case KEY_DOWN:  beep_setup_move(a, -1); return;
-    case KEY_LEFT:  a->beep_setup_field = (uint8_t)!a->beep_setup_field;
-                    a->beep_blink = true;
-                    a->beep_blink_at = a->p->millis();
+    case KEY_UP:                            /* up is more: the next increment */
+        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + 1) % APP_BUZZ_STEP_N);
+        a->buzz_step = a->buzz_modal_sel;
+        a->dirty = true;
+        return true;
+    case KEY_DOWN:
+        a->buzz_modal_sel = (uint8_t)((a->buzz_modal_sel + APP_BUZZ_STEP_N - 1) % APP_BUZZ_STEP_N);
+        a->buzz_step = a->buzz_modal_sel;
+        a->dirty = true;
+        return true;
+    case KEY_F3:                    /* the Step key again: the next option */
+        buzz_step_move(a, +1);
+        a->buzz_modal_sel = a->buzz_step;
+        a->dirty = true;
+        return true;
+    default:
+        buzz_modal_hide(a);         /* any other key closes it, then acts */
+        return false;
+    }
+}
+
+/* The submenu's keys: F1 Buzz (on/off), F2 Thres, F3 Step (the modal),
+ * F4 Sign, F5 Back. UP and DOWN change the selected row's value. */
+static void buzz_menu_key(app_t *a, app_key_t k)
+{
+    switch (k) {
+    case KEY_UP:    if (a->buzz_row == BUZZ_ROW_THRESH) buzz_thresh_move(a, +1);
+                    else if (a->buzz_row == BUZZ_ROW_STEP) { buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, +1); a->buzz_modal_sel = a->buzz_step; }
+                    return;
+    case KEY_DOWN:  if (a->buzz_row == BUZZ_ROW_THRESH) buzz_thresh_move(a, -1);
+                    else if (a->buzz_row == BUZZ_ROW_STEP) { buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, -1); a->buzz_modal_sel = a->buzz_step; }
+                    return;
+    case KEY_F1:    /* Buzz: two states, so it toggles and opens no modal */
+                    if (a->buzz_th_dv) a->buzz_armed = !a->buzz_armed;
                     a->dirty = true;
                     return;
-    case KEY_F2:    beep_setup_save(a); return;         /* the BEEP button reads SAVE */
-    case KEY_UTILITY: beep_setup_close(a); a->menu_open = true; a->menu_armed = false;
+    case KEY_F2:    a->buzz_row = BUZZ_ROW_THRESH; a->dirty = true; return;
+    case KEY_F3:    a->buzz_row = BUZZ_ROW_STEP; buzz_modal_show(a, BUZZ_ROW_STEP); buzz_step_move(a, +1);
+                    a->buzz_modal_sel = a->buzz_step;
+                    a->dirty = true;
+                    return;
+    case KEY_F4:    /* Sign: two states, so it toggles and opens no modal */
+                    a->buzz_either_sign = !a->buzz_either_sign;
+                    a->dirty = true;
+                    return;
+    case KEY_F5:    buzz_menu_close(a); return;
+    case KEY_UTILITY: buzz_menu_close(a); a->menu_open = true; a->menu_armed = false;
                     a->hash_valid = false; return;
     case KEY_V:     app_select(a, MEAS_ACV); return;
     case KEY_I:     app_select(a, MEAS_ACI); return;
@@ -792,39 +830,35 @@ static void beep_setup_key(app_t *a, app_key_t k)
     case KEY_CAP:   app_select(a, MEAS_CAP); return;
     case KEY_FREQ:  app_select(a, MEAS_FREQ); return;
     case KEY_TEMP:  app_select(a, MEAS_TEMP); return;
-    default:        return;                            /* the rest does nothing here */
+    default:        return;
     }
 }
 
-/* The BEEP button in DC volts: a toggle once a threshold is stored, the
- * setup screen when none is (docs/logs/0001, 0002). */
-static void beep_button(app_t *a)
+/* The Buzz key on the measure screen: it opens the submenu. */
+static void buzz_button(app_t *a)
 {
-    if (a->beep_setup) { beep_setup_save(a); return; }
-    if (!a->beep_th_dv) { beep_setup_show(a); return; }
-    a->beep_armed = !a->beep_armed;
-    a->dirty = true;
+    buzz_menu_open(a);
 }
 
 /* The alarm: the value on screen against the threshold, with a band of
  * hysteresis so it does not chatter on the boundary (docs/logs/0007, 0010).
  * The value is the filtered one, so this follows the digits. The latch
- * (beep_sounding) holds the tone until the reading is a band below, so a
+ * (buzz_sounding) holds the tone until the reading is a band below, so a
  * reading sitting on the threshold does not stutter. */
-static bool beep_over(app_t *a)
+static bool buzz_over(app_t *a)
 {
-    if (!a->beep_armed || !a->beep_th_dv || !a->have) { a->beep_sounding = false; return false; }
+    if (!a->buzz_armed || !a->buzz_th_dv || !a->have) { a->buzz_sounding = false; return false; }
     double v = displayed(a);
-    if (!a->beep_any_polarity && v < 0) { a->beep_sounding = false; return false; }
-    double th = a->beep_th_dv / 10.0;
-    double band = th * APP_BEEP_BAND_PCT / 100.0;
-    if (band < APP_BEEP_BAND_MIN) band = APP_BEEP_BAND_MIN;
-    if (a->beep_sounding) {
-        if (fabs(v) < th - band) a->beep_sounding = false;
+    if (!a->buzz_either_sign && v < 0) { a->buzz_sounding = false; return false; }
+    double th = a->buzz_th_dv / 10.0;
+    double band = th * APP_BUZZ_BAND_PCT / 100.0;
+    if (band < APP_BUZZ_BAND_MIN) band = APP_BUZZ_BAND_MIN;
+    if (a->buzz_sounding) {
+        if (fabs(v) < th - band) a->buzz_sounding = false;
     } else if (fabs(v) >= th) {
-        a->beep_sounding = true;
+        a->buzz_sounding = true;
     }
-    return a->beep_sounding;
+    return a->buzz_sounding;
 }
 
 void app_math_set(app_t *a, app_math_t m, bool db)
@@ -1228,10 +1262,10 @@ static void cont_beeper(app_t *a, const acq_sample_t *s)
 
 /* B64: the threshold alarm, judged where the reading on screen is set
  * (docs/logs/0007). Called after every display tick. */
-static void beep_alarm(app_t *a)
+static void buzz_alarm(app_t *a)
 {
     if (a->fn == MEAS_CONT) return;           /* continuity owns the gate there */
-    bool want = a->beeper && a->fn == MEAS_DCV && !a->dual && !a->power && beep_over(a);
+    bool want = a->beeper && a->fn == MEAS_DCV && !a->dual && !a->power && buzz_over(a);
     if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
     a->beeping = want;
 }
@@ -1570,12 +1604,7 @@ void app_step(app_t *a)
         a->last_update = now;
         update(a);
     }
-    beep_alarm(a);                             /* B64: the alarm follows the digits */
-    if (a->beep_setup && now - a->beep_blink_at >= APP_BEEP_BLINK_MS) {
-        a->beep_blink = !a->beep_blink;  /* the value being edited blinks */
-        a->beep_blink_at = now;
-        a->dirty = true;
-    }
+    buzz_alarm(a);                             /* B64: the alarm follows the digits */
     sound_out(a, p->millis());
     persist(a, now);
     /* Recording every 15 ms makes every sample a change; a frame costs
@@ -1882,6 +1911,7 @@ void app_build_view(app_t *a)
 {
     app_view_t *v = &a->view;
     memset(v, 0, sizeof *v);
+    v->buzz_sel = -1;                         /* no row selected (B64) */
     v->battery = (int8_t)gauge_pct(a);
     ui_set_battery(v->battery);           /* in the view, so a change redraws */
     power_notice(a, v->notice, sizeof v->notice);
@@ -1933,7 +1963,7 @@ void app_build_view(app_t *a)
      * HOLD, auto-hold and continuity from the value shown. */
     double fs = readout_fullscale(a->fn, r);
     if (a->bargraph && a->have && fs > 0 && a->fn != MEAS_FREQ && a->fn != MEAS_TEMP
-        && !a->beep_setup) {
+        && !a->buzz_menu) {
         v->bar = true;
         v->bar_mode = a->bargraph == APP_BAR_ON ? UI_BAR_SIGNED
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
@@ -2069,15 +2099,18 @@ void app_build_view(app_t *a)
         snprintf(v->sub, sizeof v->sub, "REL %s", b1);
     }
 
-    if (a->beep_setup) {                  /* B64: the setup screen's instruction */
-        snprintf(v->sub, sizeof v->sub, "Use range keys to configure beep.");
-        snprintf(v->beep_th, sizeof v->beep_th, "%u.%uV",
-                 a->beep_setup_th_dv / 10u, a->beep_setup_th_dv % 10u);
-        snprintf(v->beep_inc, sizeof v->beep_inc, "%s",
-                 app_beep_step_text[a->beep_setup_step % APP_BEEP_STEP_N]);
-        v->beep_field = a->beep_setup_field;
-        v->beep_blink = a->beep_blink;
-        v->beep_setup = true;
+    if (a->buzz_menu) {                   /* B64: Buzz's submenu (docs/logs/0016) */
+        snprintf(v->sub, sizeof v->sub, "Buzz: UP/DOWN changes it, BACK exits");
+        v->buzz_sel = (int8_t)a->buzz_row;
+        if (a->buzz_modal) {              /* the value-selector modal (docs/logs/0017) */
+            snprintf(v->buzz_modal_title, sizeof v->buzz_modal_title, "STEP");
+            for (int i = 0; i < APP_BUZZ_STEP_N; i++)
+                snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s",
+                         app_buzz_step_text[i]);
+            v->buzz_modal_n = APP_BUZZ_STEP_N;
+            v->buzz_modal_sel = a->buzz_modal_sel;
+            v->buzz_modal = true;
+        }
     }
     if (a->dual_menu) {                  /* the choice of secondary, as stock */
         snprintf(v->sub, sizeof v->sub, "Second reading: pick one");
@@ -2118,11 +2151,28 @@ void app_build_view(app_t *a)
         key(v, 0, "SPAN", b1);
         key(v, 1, "SCALE", a->graph_fixed ? "RANGE" : "AUTO");
         key(v, 4, "PAUSE", a->graph_paused ? "ON" : "OFF");
+    } else if (a->buzz_menu) {
+        /* B64: the Buzz submenu takes the whole column (docs/logs/0016), so
+         * it labels the keys itself and nothing else touches them. */
+        char th[16];
+        snprintf(th, sizeof th, "%u.%uV", a->buzz_th_dv / 10u, a->buzz_th_dv % 10u);
+        key(v, 0, "Buzz", a->buzz_armed ? "On" : "Off");
+        key(v, 1, "Thres", th);
+        key(v, 2, "Step", app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N]);
+        key(v, 3, "Sign", a->buzz_either_sign ? "\xC2\xB1" : "+");
+        key(v, 4, "Back", 0);
+        return;
     } else {
         key(v, 0, "REL", a->rel ? "ON" : "OFF");
-        if (a->fn == MEAS_DCV && !a->dual && !a->power)
-            key(v, 1, "BEEP", a->beep_setup ? "SAVE" : (a->beep_th_dv ? (a->beep_armed ? "ON" : "OFF") : "SET"));
-        else
+        if (a->fn == MEAS_DCV && !a->dual && !a->power) {
+            /* B64: Buzz, showing the threshold when the alarm is armed
+             * (docs/logs/0015). */
+            key(v, 1, "Buzz", "Off");
+            if (a->buzz_armed)
+                snprintf(v->key_value[1], sizeof v->key_value[1], "%s%u.%uV",
+                         a->buzz_either_sign ? "\xC2\xB1" : "+",
+                         a->buzz_th_dv / 10u, a->buzz_th_dv % 10u);
+        } else
             key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
@@ -2288,18 +2338,7 @@ static void draw_screen(const app_t *a, fb_t *f)
                       d, 6, 1, a->fixed_digits, th->dim);
     }
     if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
-    if (v->beep_setup) {
-        /* B64: the setup screen. The instruction, then the two values, the
-         * one being edited blinking (docs/logs/0002). The values sit in
-         * fixed columns, so a blinking value does not move the other. */
-        fb_text(f, 12, BAR_H + 172, v->sub, 2, th->dim);
-        fb_text(f, 12, BAR_H + 198, "Beep At:", 2, th->fg);
-        if (v->beep_field != 0 || v->beep_blink)
-            fb_text(f, 12 + BEEP_X_THV, BAR_H + 198, v->beep_th, 2, th->fg);
-        fb_text(f, 12 + BEEP_X_INC, BAR_H + 198, "Increment:", 2, th->fg);
-        if (v->beep_field != 1 || v->beep_blink)
-            fb_text(f, 12 + BEEP_X_INCV, BAR_H + 198, v->beep_inc, 2, th->fg);
-    } else {
+    if (!v->buzz_modal) {                /* the modal covers these while it is up */
         if (v->sub[0]) {                  /* small when it would run under the rail */
             int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
             fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
@@ -2307,6 +2346,35 @@ static void draw_screen(const app_t *a, fb_t *f)
         if (v->sub2[0]) {                 /* B21: energy, charge, time */
             int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
             fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
+        }
+    }
+    /* B64: the selected row of the Buzz submenu, framed in the rail
+     * (the rail itself has no notion of a selection). */
+    if (v->buzz_sel >= 0 && v->buzz_sel < UI_NKEYS) {
+        const int x = SCR_W - RAIL_W, slot = SCR_H / UI_NKEYS;
+        int bx = x + 2, by = v->buzz_sel * slot + 2, bw = RAIL_W - 4, bh = slot - 4;
+        fb_frame(f, bx - 2, by - 2, bw + 4, bh + 4, th->accent);
+        fb_frame(f, bx - 1, by - 1, bw + 2, bh + 2, th->accent);
+    }
+    /* B64: the value-selector modal, beside the key column (docs/logs/0017).
+     * It is opaque, so it covers the unit's line and the bar graph; it
+     * starts below the big digits, which are drawn in strips and must not
+     * be covered. */
+    if (v->buzz_modal) {
+        const int mx = 236, mw = 150, head = 20, rowh = 18;
+        int mh = head + (int)v->buzz_modal_n * rowh + 4, my = 150;
+        fb_rect(f, mx, my, mw, mh, th->bg);
+        fb_frame(f, mx, my, mw, mh, th->panel);
+        fb_rect(f, mx + 1, my + 1, mw - 2, head, th->bar);
+        fb_text(f, mx + 8, my + 3, v->buzz_modal_title, 2, th->chrome_fg);
+        fb_rect(f, mx + 1, my + head, mw - 2, 1, th->grid);
+        for (int i = 0; i < (int)v->buzz_modal_n; i++) {
+            int iy = my + head + 2 + i * rowh;
+            if (i == (int)v->buzz_modal_sel) {
+                fb_rect(f, mx + 3, iy, mw - 6, rowh - 2, th->accent);
+                fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->bg);
+            } else
+                fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->fg);
         }
     }
 }

@@ -290,7 +290,7 @@ in ~10 s. Both parts are unmeasured electrolytics: accuracy is still open.
 | T-STORE | **part 1 passed 2026-11-14** (first build with flash storage on); power cuts skipped: the XDM1241 runs on its battery |
 | T-POWER (B48) | **POWER OFF passed 2026-12-08** (installed through the Link at 2.81-2.92 V on the cell): Utility → POWER OFF, RIGHT twice switched the meter off, so PA12 is the power line on our board. The automatic warning also checked by the owner the same day: the notice comes up and a key press keeps the meter on. AUTO OFF switched the meter off at the end of the 30 s, also checked by the owner. LOW BATT OFF's switch-off not seen yet (the same request). The original card: Utility → POWER OFF, RIGHT twice: does the meter switch off (stock's PA12 pull-up)? Then power on and check the settings kept. If it says POWER-OFF DID NOT TAKE, PA12 isn't the line on our board: with the meter off, check continuity from GD32 pin 33 (PA12) to U6's pins. If it works: AUTO OFF 5 min, wait (notice at 4:30, off at 5:00); LOW BATT OFF needs a flat cell, the owner's was at 3.13 V on 2026-12-08 |
 | T-REC | **passed 2026-11-14**: the session survived the power key; whether that key cuts power at once is not yet known |
-| T-BEEP-ALARM (B64) | **not run**: the threshold beep is new in the simulator (2026-12-21); the card above is what the bench needs |
+| T-BEEP-ALARM (B64) | **not run**: Buzz is new in the simulator (2026-12-21), the card above is what the bench needs. The owner has run the first build on the meter (2026-12-22) |
 
 Physical testing is paused; resume at [Order of play](#order-of-play).
 
@@ -590,44 +590,44 @@ second. **Outcome:** the per-OSR timing B11 needs; compare with stock's S
 time from the step to a settled, correctly ranged reading. **Pass:** DC
 under 600 ms, ohms under 1.5 s (`test_ranging`, at the chip's conversion rates with the fast hunt, predicts 362 ms for DC and 2.2 s for ohms).
 
-## The threshold beep (B64)
+## Buzz, the threshold alarm (B64)
 
 **T-BEEP-ALARM.** DC volts, a supply on the input (or a battery and a
 potentiometer). ~10 min.
 
-1. Press **F2** in DC volts: the button reads **SET** and the screen
-   shows *Use range keys to configure beep.* / *Beep At: 0.0V Increment:
-   0.1V*. **Pass:** the two lines are there and the value being edited
-   flashes (500 ms on, 500 ms off).
-2. **UP** five times: the threshold reads 0.5V. **Pass:** the value
-   changes and the *Beep At:* figure follows.
-3. **The RANGE key**: the increment is now the value being edited, and
-   it flashes. **UP** once: 1V. **The RANGE key** again, **UP** once:
-   the threshold goes up by 1.0 V. **Pass:** the two values take turns
-   flashing and the threshold moves by the increment.
-4. **F2** (**SAVE**): the screen returns to the reading and the button
-   reads **ON**. **Pass:** both.
-5. With the supply below the threshold, the meter is quiet; above it,
-   the continuity tone sounds and stops when the reading falls below.
-   **Pass:** the tone starts at the threshold and stops within a band
-   below it (1% of the threshold); no chatter when the reading sits on
-   the threshold.
-6. **F2** again: the button reads **OFF** and the tone stops.
+1. The second button on the measure screen reads **Buzz**, and its value
+   **Off**. **Pass:** both, in DC volts; in AC volts the button is RANGE
+   again.
+2. Press **Buzz**: the whole right column becomes Buzz / Thres / Step /
+   Sign / Back. **Pass:** the five rows, with the reading still on the
+   screen.
+3. **Step**: pressing it opens a list beside the column (0.1V, 1V, 10V,
+   100V) with the current one highlighted. UP/DOWN move through it, and
+   the value changes as they go. **Pass:** the list, the highlight, and
+   the step.
+4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
+   by the increment. **Pass:** the threshold moves by the step.
+5. **Buzz** (F1): the alarm goes on, and the value reads **On**. **Pass:**
+   both.
+6. **Back**: the measure screen is back, and the Buzz button now shows the
+   threshold with its sign: **±5.0V**. **Pass:** both.
+7. With the supply below the threshold the meter is quiet; above it, the
+   continuity tone sounds and stops when the reading falls below. **Pass:**
+   the tone starts at the threshold and stops within a band below it (1%
+   of the threshold); no chatter when the reading sits on the threshold.
+8. **Sign**: pressing it switches the value between **±** and **+**, and
+   the button on the measure screen follows (+5.0V). With **+**, a
+   reading of −5.1 V does not sound the alarm; with **±** it does.
    **Pass:** both.
-7. Utility → **BEEP THRESHOLD**: the value set above is there, and
-   changing it changes the threshold the alarm uses. **BEEP STEP**,
-   **BEEP POLARITY** (MAGNITUDE / POSITIVE) and **BEEP AT POWER UP**
-   likewise. **Pass:** the four rows work.
-8. With the threshold at 5.0 V, a reading of −5.1 V sounds it by default
-   (magnitude). With **BEEP POLARITY** at POSITIVE it does not, and
-   +5.1 V does. **Pass:** both.
-9. Switch the meter off and on: the threshold, the increment and the
-   polarity are there, and the alarm comes back armed (the default) or
-   not (with **BEEP AT POWER UP** off). **Pass:** both.
+9. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
+   disarmed after a power cycle, ON brings it back as it was. The
+   threshold, the increment and the sign are remembered either way.
+   **Pass:** both.
 
 The same sound as the continuity beep is wanted, so the beeper's pitch
 and volume rows apply to it.
 
+## Recording and settings
 ## Recording and settings
 
 **T-REC.** Record 2 minutes at 200 ms, switch off with the power key
