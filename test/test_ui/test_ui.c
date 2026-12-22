@@ -1,8 +1,10 @@
 #include <unity.h>
 #include "ui.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "qrcodegen.h"
+#include "label_font.h"
 
 static rgb565_t buf[SCR_W * SCR_H];
 static fb_t f;
@@ -261,6 +263,43 @@ static void test_menu_keeps_selection_visible(void)
     TEST_ASSERT_TRUE(screen_menu_rows() >= 8);
 }
 
+/* Labels drawn in vertical strips (the reading's strips and digit cells,
+ * issue #78) come out exactly as drawn whole: every glyph of every font, at
+ * every strip position, so each glyph falls wholly outside, one pixel in
+ * and across both edges. The A's show that a skipped glyph still advances. */
+static void test_label_strips_match_whole(void)
+{
+    enum { W = 150, H = 60 };
+    static rgb565_t whole[W * H], strip[W * H];
+    static const lf_font_t *const fonts[] = { &lf_small, &lf_large, &lf_label, &lf_unit };
+    static const int widths[] = { 1, 5, 46 };
+    for (int scale = 1; scale <= 4; scale++)
+        for (int k = 0; k < fonts[scale - 1]->n; k++) {
+            unsigned cp = fonts[scale - 1]->g[k].cp;
+            char s[8], at[80];
+            if (cp < 0x80) snprintf(s, sizeof s, "A%cA", (char)cp);
+            else snprintf(s, sizeof s, "A%c%cA", (char)(0xC0 | cp >> 6), (char)(0x80 | (cp & 63)));
+            fb_t w;
+            fb_init(&w, whole, W, H);
+            for (int i = 0; i < W * H; i++) whole[i] = (rgb565_t)(i * 2654435761u >> 16);   /* blended over */
+            fb_text(&w, 10, 15, s, scale, 0xFFFF);
+            for (unsigned n = 0; n < sizeof widths / sizeof widths[0]; n++)
+                for (int x0 = 0, sw = widths[n]; x0 + sw <= W; x0++) {
+                    fb_t b;
+                    fb_init_band(&b, strip, sw, H, x0, 0);
+                    for (int r = 0; r < H; r++)
+                        for (int i = 0; i < sw; i++)
+                            strip[r * sw + i] = (rgb565_t)((r * W + x0 + i) * 2654435761u >> 16);
+                    fb_text(&b, 10, 15, s, scale, 0xFFFF);
+                    for (int r = 0; r < H; r++)
+                        if (memcmp(&whole[r * W + x0], &strip[r * sw], (size_t)sw * sizeof strip[0])) {
+                            snprintf(at, sizeof at, "U+%04X scale %d, strip %d+%d, row %d", cp, scale, x0, sw, r);
+                            TEST_FAIL_MESSAGE(at);
+                        }
+                }
+        }
+}
+
 static void test_stock_font_metrics(void)
 {
     /* '.' must be much narrower than '0' - proves proportional spacing works */
@@ -461,6 +500,7 @@ int main(void)
     RUN_TEST(test_screens_actually_paint);
     RUN_TEST(test_plot_fixed_scale_clips_to_the_box);
     RUN_TEST(test_menu_keeps_selection_visible);
+    RUN_TEST(test_label_strips_match_whole);
     RUN_TEST(test_stock_font_metrics);
     RUN_TEST(test_stock_font_paints_within_bounds);
     RUN_TEST(test_stock_tab_digits_equal_width);
