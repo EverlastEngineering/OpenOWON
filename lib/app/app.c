@@ -24,6 +24,21 @@ const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &the
 const char *const app_serial_show[APP_NSERIAL] = { "FULL", "LAST 4", "HIDDEN" };   /* issue #19 */
 const char *const app_bar_name[APP_NBAR] = { "OFF", "ON", "CENTRE" };               /* issue #38 */
 const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
+/* B64: the setup screen's columns, in pixels from the left edge: the
+ * threshold value, the "Increment:" caption and the increment value. The
+ * values sit in fixed columns so a blinking one does not move the other
+ * (docs/logs/0002). */
+#define BEEP_X_THV   92        /* "Beep At:" is 74 wide, then a gap */
+#define BEEP_X_INC  173        /* after the widest threshold, "1000.0V" */
+#define BEEP_X_INCV 275        /* after "Increment:", 96 wide */
+
+/* B64: the DC volts threshold beep. The increment the up and down keys
+ * move the threshold by, in 0.1 V units, and the text the menu and the
+ * setup screen show for it (docs/logs/0003). */
+const uint16_t app_beep_step_dv[APP_BEEP_STEP_N] = { 1, 10, 100, 1000 };
+/* The owner's wording for the setup screen: "Beep At: 0.0V Increment: 0.1V"
+ * (docs/logs/0013). */
+const char *const app_beep_step_text[APP_BEEP_STEP_N] = { "0.1V", "1V", "10V", "100V" };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
 #define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
@@ -123,6 +138,15 @@ bool app_fn_avail(const app_t *a, meas_fn_t fn)
     return !a->p->fn_avail || a->p->fn_avail(fn);
 }
 
+/* The DC volts threshold beep (B64): the setup screen and the alarm.
+ * The helpers are defined below, after displayed(); app_select() and the
+ * key handling need them here. */
+static void beep_setup_move(app_t *a, int dir);
+static void beep_setup_close(app_t *a);
+static void beep_setup_save(app_t *a);
+static void beep_setup_key(app_t *a, app_key_t k);
+static void beep_button(app_t *a);
+
 void app_select(app_t *a, meas_fn_t fn)
 {
     if (!app_fn_avail(a, fn)) return;           /* not on this board: stay put */
@@ -134,6 +158,7 @@ void app_select(app_t *a, meas_fn_t fn)
         a->rel = false;
         a->ah_holding = false;                  /* a held reading belongs to one function */
         if (a->math == MATH_DBM && fn != MEAS_DCV && fn != MEAS_ACV) a->math = MATH_OFF;
+        if (a->beep_setup) beep_setup_close(a);   /* B64: the setup screen is DC volts only */
         stats_reset(a);
         graph_reset(a);
     }
@@ -145,6 +170,14 @@ static void prefs_defaults(app_t *a)
 {
     a->cont_threshold = 50;
     a->diode_th_dv = APP_DIODE_TH_DEF;
+    /* B64: no threshold yet (the button offers the setup screen), the
+     * finest increment, magnitude polarity, armed after a power cycle but
+     * not sounding until the owner arms it (docs/logs/0002, 0004, 0006). */
+    a->beep_th_dv = 0;
+    a->beep_step = 0;
+    a->beep_armed = false;
+    a->beep_any_polarity = true;
+    a->beep_powerup = true;
     a->beeper = true;
     sound_init(&a->snd);                /* pitch 3 kHz, full volume, classic */
     a->rref_idx = 11;                   /* 600 ohm */
@@ -571,6 +604,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     if (a->menu_open && a->wifi_page && wifi_page_key(a, k)) return;   /* B42 */
     if (a->menu_open && a->cal_page && cal_page_key(a, k)) return;   /* B32 */
     if (a->menu_open && menu_key(a, k)) return;
+    if (a->beep_setup) { beep_setup_key(a, k); return; }   /* B64: the setup screen owns the panel */
     if (a->screen == SCREEN_MEASURE && dual_key(a, k)) return;
     if (a->screen == SCREEN_GRAPH && graph_key(a, k)) return;
     if (a->screen == SCREEN_RECORD && record_key(a, k)) return;
@@ -594,8 +628,13 @@ APP_COLD void app_key(app_t *a, app_key_t k)
 
     case KEY_UP:   a->autorange = false; set_range(a, a->range[a->fn] + 1); break;
     case KEY_DOWN: a->autorange = false; set_range(a, a->range[a->fn] - 1); break;
-    case KEY_LEFT: /* provisional: the manual's auto/manual key */
-    case KEY_F2:   a->autorange = !a->autorange; break;
+    case KEY_LEFT: /* the manual's auto/manual key */
+                   a->autorange = !a->autorange; break;
+    case KEY_F2:   if (a->fn == MEAS_DCV && !a->dual && !a->power) {
+                       beep_button(a);                    /* B64: the BEEP button */
+                       break;
+                   }
+                   a->autorange = !a->autorange; break;
 
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
         if (!a->hold && !a->autohold) a->hold = true;
@@ -679,6 +718,113 @@ static double db_of(const app_t *a, double volts)
 static double no_minus_zero(double x)   /* a figure to 0.01: never "-0.00" */
 {
     return fabs(x) < 0.005 ? 0.0 : x;
+}
+
+/* ---- the DC volts threshold beep (B64) ------------------------------------ */
+
+/* The setup screen edits a copy of the two values; SAVE stores them. The
+ * blink marks the field being edited (docs/logs/0002). */
+static void beep_setup_show(app_t *a)
+{
+    a->beep_setup = true;
+    a->beep_setup_field = 0;                   /* the threshold first */
+    a->beep_setup_th_dv = a->beep_th_dv;
+    a->beep_setup_step = a->beep_step;
+    a->beep_blink = true;
+    a->beep_blink_at = a->p->millis();
+    a->dirty = true;
+}
+
+static void beep_setup_close(app_t *a)
+{
+    a->beep_setup = false;
+    a->dirty = true;
+}
+
+/* The threshold moves by the increment; the increment itself moves through
+ * the four steps (docs/logs/0003, 0011). */
+static void beep_setup_move(app_t *a, int dir)
+{
+    if (a->beep_setup_field) {
+        int i = (int)a->beep_setup_step + dir;
+        if (i < 0) i = APP_BEEP_STEP_N - 1;
+        if (i >= APP_BEEP_STEP_N) i = 0;
+        a->beep_setup_step = (uint8_t)i;
+    } else {
+        int v = (int)a->beep_setup_th_dv + dir * (int)app_beep_step_dv[a->beep_setup_step];
+        if (v < 0) v = 0;
+        if (v > APP_BEEP_TH_MAX_DV) v = APP_BEEP_TH_MAX_DV;
+        a->beep_setup_th_dv = (uint16_t)v;
+    }
+    a->dirty = true;
+}
+
+/* SAVE: store the values and arm the alarm (docs/logs/0002). */
+static void beep_setup_save(app_t *a)
+{
+    a->beep_th_dv = a->beep_setup_th_dv;
+    a->beep_step = a->beep_setup_step;
+    a->beep_armed = a->beep_th_dv != 0;
+    beep_setup_close(a);
+}
+
+/* The setup screen owns the panel while it is up: the arrows set the value
+ * being edited, the physical Range key switches to the other value, the
+ * BEEP button saves, and a function key leaves (the setup screen is a DC
+ * volts screen, so leaving it another way would be confusing).
+ * (docs/logs/0002) */
+static void beep_setup_key(app_t *a, app_key_t k)
+{
+    switch (k) {
+    case KEY_UP:    beep_setup_move(a, +1); return;
+    case KEY_DOWN:  beep_setup_move(a, -1); return;
+    case KEY_LEFT:  a->beep_setup_field = (uint8_t)!a->beep_setup_field;
+                    a->beep_blink = true;
+                    a->beep_blink_at = a->p->millis();
+                    a->dirty = true;
+                    return;
+    case KEY_F2:    beep_setup_save(a); return;         /* the BEEP button reads SAVE */
+    case KEY_UTILITY: beep_setup_close(a); a->menu_open = true; a->menu_armed = false;
+                    a->hash_valid = false; return;
+    case KEY_V:     app_select(a, MEAS_ACV); return;
+    case KEY_I:     app_select(a, MEAS_ACI); return;
+    case KEY_OHM:   app_select(a, MEAS_OHM2); return;
+    case KEY_CAP:   app_select(a, MEAS_CAP); return;
+    case KEY_FREQ:  app_select(a, MEAS_FREQ); return;
+    case KEY_TEMP:  app_select(a, MEAS_TEMP); return;
+    default:        return;                            /* the rest does nothing here */
+    }
+}
+
+/* The BEEP button in DC volts: a toggle once a threshold is stored, the
+ * setup screen when none is (docs/logs/0001, 0002). */
+static void beep_button(app_t *a)
+{
+    if (a->beep_setup) { beep_setup_save(a); return; }
+    if (!a->beep_th_dv) { beep_setup_show(a); return; }
+    a->beep_armed = !a->beep_armed;
+    a->dirty = true;
+}
+
+/* The alarm: the value on screen against the threshold, with a band of
+ * hysteresis so it does not chatter on the boundary (docs/logs/0007, 0010).
+ * The value is the filtered one, so this follows the digits. The latch
+ * (beep_sounding) holds the tone until the reading is a band below, so a
+ * reading sitting on the threshold does not stutter. */
+static bool beep_over(app_t *a)
+{
+    if (!a->beep_armed || !a->beep_th_dv || !a->have) { a->beep_sounding = false; return false; }
+    double v = displayed(a);
+    if (!a->beep_any_polarity && v < 0) { a->beep_sounding = false; return false; }
+    double th = a->beep_th_dv / 10.0;
+    double band = th * APP_BEEP_BAND_PCT / 100.0;
+    if (band < APP_BEEP_BAND_MIN) band = APP_BEEP_BAND_MIN;
+    if (a->beep_sounding) {
+        if (fabs(v) < th - band) a->beep_sounding = false;
+    } else if (fabs(v) >= th) {
+        a->beep_sounding = true;
+    }
+    return a->beep_sounding;
 }
 
 void app_math_set(app_t *a, app_math_t m, bool db)
@@ -1061,11 +1207,31 @@ static void settling_sample(app_t *a, const acq_sample_t *s)
 /* The continuity beeper follows each sample, not the display rate; also
  * called on samples read between bands of a frame, so a touch or a lift is
  * heard within a conversion or two even while the screen is drawn
- * (issue #2). */
+ * (issue #2).
+ *
+ * The DC volts threshold alarm (B64) rides the same gate: one function is
+ * measured at a time, so the two never want the tone at once
+ * (docs/logs/0005). It is judged on the value on screen, so it follows the
+ * digits (docs/logs/0007) - and it is judged where that value is set, at
+ * the display tick, so the tone and the digits always agree.
+ *
+ * The gate has one owner, `a->beeping`, and one flag per source: the
+ * continuity tone follows the sample, the alarm follows the reading. */
 static void sound_out(app_t *a, uint32_t now);
 static void cont_beeper(app_t *a, const acq_sample_t *s)
 {
-    bool want = a->beeper && a->fn == MEAS_CONT && s->value < a->cont_threshold;
+    if (a->fn != MEAS_CONT) return;           /* the alarm owns the gate elsewhere */
+    bool want = a->beeper && s->value < a->cont_threshold;
+    if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
+    a->beeping = want;
+}
+
+/* B64: the threshold alarm, judged where the reading on screen is set
+ * (docs/logs/0007). Called after every display tick. */
+static void beep_alarm(app_t *a)
+{
+    if (a->fn == MEAS_CONT) return;           /* continuity owns the gate there */
+    bool want = a->beeper && a->fn == MEAS_DCV && !a->dual && !a->power && beep_over(a);
     if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
     a->beeping = want;
 }
@@ -1403,6 +1569,12 @@ void app_step(app_t *a)
         a->show_now = false;
         a->last_update = now;
         update(a);
+    }
+    beep_alarm(a);                             /* B64: the alarm follows the digits */
+    if (a->beep_setup && now - a->beep_blink_at >= APP_BEEP_BLINK_MS) {
+        a->beep_blink = !a->beep_blink;  /* the value being edited blinks */
+        a->beep_blink_at = now;
+        a->dirty = true;
     }
     sound_out(a, p->millis());
     persist(a, now);
@@ -1760,7 +1932,8 @@ void app_build_view(app_t *a)
      * conversion on that range (the digits may be a window's mean); in
      * HOLD, auto-hold and continuity from the value shown. */
     double fs = readout_fullscale(a->fn, r);
-    if (a->bargraph && a->have && fs > 0 && a->fn != MEAS_FREQ && a->fn != MEAS_TEMP) {
+    if (a->bargraph && a->have && fs > 0 && a->fn != MEAS_FREQ && a->fn != MEAS_TEMP
+        && !a->beep_setup) {
         v->bar = true;
         v->bar_mode = a->bargraph == APP_BAR_ON ? UI_BAR_SIGNED
                     : a->fn == MEAS_DCV || a->fn == MEAS_DCI || a->rel ? UI_BAR_CENTRE : UI_BAR_LEFT;
@@ -1896,6 +2069,16 @@ void app_build_view(app_t *a)
         snprintf(v->sub, sizeof v->sub, "REL %s", b1);
     }
 
+    if (a->beep_setup) {                  /* B64: the setup screen's instruction */
+        snprintf(v->sub, sizeof v->sub, "Use range keys to configure beep.");
+        snprintf(v->beep_th, sizeof v->beep_th, "%u.%uV",
+                 a->beep_setup_th_dv / 10u, a->beep_setup_th_dv % 10u);
+        snprintf(v->beep_inc, sizeof v->beep_inc, "%s",
+                 app_beep_step_text[a->beep_setup_step % APP_BEEP_STEP_N]);
+        v->beep_field = a->beep_setup_field;
+        v->beep_blink = a->beep_blink;
+        v->beep_setup = true;
+    }
     if (a->dual_menu) {                  /* the choice of secondary, as stock */
         snprintf(v->sub, sizeof v->sub, "Second reading: pick one");
         if (a->fn == MEAS_ACV || a->fn == MEAS_ACI) key(v, 0, "DUAL", "FREQ");
@@ -1937,7 +2120,10 @@ void app_build_view(app_t *a)
         key(v, 4, "PAUSE", a->graph_paused ? "ON" : "OFF");
     } else {
         key(v, 0, "REL", a->rel ? "ON" : "OFF");
-        key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
+        if (a->fn == MEAS_DCV && !a->dual && !a->power)
+            key(v, 1, "BEEP", a->beep_setup ? "SAVE" : (a->beep_th_dv ? (a->beep_armed ? "ON" : "OFF") : "SET"));
+        else
+            key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
     key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
@@ -2102,13 +2288,26 @@ static void draw_screen(const app_t *a, fb_t *f)
                       d, 6, 1, a->fixed_digits, th->dim);
     }
     if (v->bar) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
-    if (v->sub[0]) {                      /* small when it would run under the rail */
-        int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-        fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
-    }
-    if (v->sub2[0]) {                     /* B21: energy, charge, time */
-        int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-        fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
+    if (v->beep_setup) {
+        /* B64: the setup screen. The instruction, then the two values, the
+         * one being edited blinking (docs/logs/0002). The values sit in
+         * fixed columns, so a blinking value does not move the other. */
+        fb_text(f, 12, BAR_H + 172, v->sub, 2, th->dim);
+        fb_text(f, 12, BAR_H + 198, "Beep At:", 2, th->fg);
+        if (v->beep_field != 0 || v->beep_blink)
+            fb_text(f, 12 + BEEP_X_THV, BAR_H + 198, v->beep_th, 2, th->fg);
+        fb_text(f, 12 + BEEP_X_INC, BAR_H + 198, "Increment:", 2, th->fg);
+        if (v->beep_field != 1 || v->beep_blink)
+            fb_text(f, 12 + BEEP_X_INCV, BAR_H + 198, v->beep_inc, 2, th->fg);
+    } else {
+        if (v->sub[0]) {                  /* small when it would run under the rail */
+            int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+            fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
+        }
+        if (v->sub2[0]) {                 /* B21: energy, charge, time */
+            int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+            fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
+        }
     }
 }
 

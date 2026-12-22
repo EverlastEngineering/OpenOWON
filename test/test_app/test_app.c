@@ -762,7 +762,7 @@ static void test_panel_stays_current_through_every_screen(void)
     app_key(&app, KEY_MATH);         panel_is_current("dB");
     app_key(&app, KEY_MATH);         panel_is_current("math off");
     app_key(&app, KEY_DOWN);         panel_is_current("manual range");
-    app_key(&app, KEY_F2);           panel_is_current("auto again");
+    app_key(&app, KEY_LEFT);         panel_is_current("auto again");   /* the Range key (B64) */
     app_key(&app, KEY_F3);           panel_is_current("number + mini trend (B58)");
     app_key(&app, KEY_F3);           panel_is_current("number + mini histogram (B58)");
     app_key(&app, KEY_F3);           panel_is_current("graph");
@@ -2108,6 +2108,285 @@ static void test_hunt_overshoot_goes_back_up_one(void)
     TEST_ASSERT_DOUBLE_WITHIN(20.0, 10000.0, app.value);
 }
 
+/* ---- B64: the DC volts threshold beep -------------------------------------- */
+
+/* The BEEP button in DC volts: SET when no threshold is stored, then the
+ * setup screen, and after that an OFF / ON toggle (docs/logs/0001). */
+static void test_beep_button_states(void)
+{
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("BEEP", app.view.key_label[1]);
+    TEST_ASSERT_EQUAL_STRING("SET", app.view.key_value[1]);
+
+    app_key(&app, KEY_F2);                       /* no threshold: the setup screen */
+    TEST_ASSERT_TRUE(app.beep_setup);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("Use range keys to configure beep.", app.view.sub);
+
+    app_key(&app, KEY_F2);                       /* SAVE: 0.0 V is not a threshold */
+    TEST_ASSERT_FALSE(app.beep_setup);
+    TEST_ASSERT_EQUAL_UINT16(0, app.beep_th_dv);
+    TEST_ASSERT_FALSE(app.beep_armed);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SET", app.view.key_value[1]);
+
+    /* A threshold stored: the button is a plain OFF / ON toggle. */
+    app.beep_th_dv = 50;                          /* 5.0 V */
+    app.beep_armed = true;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("ON", app.view.key_value[1]);
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_FALSE(app.beep_armed);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[1]);
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_TRUE(app.beep_armed);
+
+    /* In another function the button is RANGE again. */
+    app_key(&app, KEY_I);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("RANGE", app.view.key_label[1]);
+}
+
+/* The setup screen: the arrows set the threshold, the Range key switches to
+ * the increment, and the value being edited flashes (docs/logs/0002). */
+static void test_beep_setup_screen(void)
+{
+    app_key(&app, KEY_F2);                       /* the setup screen */
+    TEST_ASSERT_TRUE(app.beep_setup);
+
+    app_key(&app, KEY_UP);                       /* 0.0 V -> 0.1 V */
+    TEST_ASSERT_EQUAL_UINT16(1, app.beep_setup_th_dv);
+    for (int i = 0; i < 49; i++) app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT16(50, app.beep_setup_th_dv);   /* 5.0 V */
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_UINT16(49, app.beep_setup_th_dv);
+
+    /* The Range key switches to the increment, which then steps through the
+     * four values (docs/logs/0003). */
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(1, app.beep_setup_field);
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT8(1, app.beep_setup_step);
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT8(2, app.beep_setup_step);
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_UINT8(1, app.beep_setup_step);
+
+    /* The threshold now moves by the increment. */
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(0, app.beep_setup_field);
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT16(59, app.beep_setup_th_dv);   /* 5.0 + 1.0 V */
+
+    /* The flash: the value being edited blinks (500 ms on, 500 ms off). */
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(app.view.beep_blink);
+    sim_board_run(&app, APP_BEEP_BLINK_MS + 10);
+    app_build_view(&app);
+    TEST_ASSERT_FALSE(app.view.beep_blink);
+    sim_board_run(&app, APP_BEEP_BLINK_MS + 10);
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(app.view.beep_blink);
+
+    /* SAVE stores the values and arms the alarm. */
+    app_key(&app, KEY_F2);
+    TEST_ASSERT_FALSE(app.beep_setup);
+    TEST_ASSERT_EQUAL_UINT16(59, app.beep_th_dv);
+    TEST_ASSERT_EQUAL_UINT8(1, app.beep_step);
+    TEST_ASSERT_TRUE(app.beep_armed);
+}
+
+/* The alarm: it sounds while the reading is at or above the threshold, and
+ * stops a band below it (docs/logs/0005, 0010). */
+static void test_beep_alarm(void)
+{
+    app.beep_th_dv = 50;                          /* 5.0 V */
+    app.beep_armed = true;
+    app.beep_any_polarity = true;
+    w->dcv = 4.9;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+
+    w->dcv = 5.1;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+
+    w->dcv = 4.98;                                /* inside the band (1% of 5 V) */
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());        /* still on: the hysteresis band */
+
+    w->dcv = 4.9;                                 /* below the band */
+    sim_board_run(&app, 800);
+    TEST_ASSERT_FALSE(sim_board_beeping());       /* silent */
+
+    w->dcv = 5.1;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+
+    /* Magnitude by default: -5.1 V sounds as well (docs/logs/0004). */
+    w->dcv = -5.1;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+
+    /* Positive only: a negative reading does not. */
+    app.beep_any_polarity = false;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+    w->dcv = 5.1;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+}
+
+/* The master beeper switch silences the alarm too (docs/logs/0005), and the
+ * alarm is for plain DC volts only (docs/logs/0012). */
+static void test_beep_alarm_follows_the_rules(void)
+{
+    app.beep_th_dv = 50;
+    app.beep_armed = true;
+    w->dcv = 5.1;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+
+    app.beeper = false;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+    app.beeper = true;
+
+    /* The dual display: the alarm stays silent (docs/logs/0012). */
+    app.dual = true;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_FALSE(sim_board_beeping());
+    app.dual = false;
+    sim_board_run(&app, 800);
+    TEST_ASSERT_TRUE(sim_board_beeping());
+}
+
+/* The Utility menu rows edit the same values, and they survive a reboot
+ * (docs/logs/0008). */
+static void test_beep_settings_persist(void)
+{
+    char v[24];
+    menu_goto(MI_BEEP_TH);
+    menu_value(&app, MI_BEEP_TH, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("0.0V", v);
+    for (int i = 0; i < 50; i++) app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BEEP_TH, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("5.0V", v);
+
+    menu_goto(MI_BEEP_STEP);
+    menu_value(&app, MI_BEEP_STEP, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("0.1V", v);
+    app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BEEP_STEP, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("1V", v);
+
+    menu_goto(MI_BEEP_POL);
+    menu_value(&app, MI_BEEP_POL, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("MAGNITUDE", v);
+    app_key(&app, KEY_RIGHT);
+    menu_value(&app, MI_BEEP_POL, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("POSITIVE", v);
+
+    menu_goto(MI_BEEP_PWR);
+    menu_value(&app, MI_BEEP_PWR, v, sizeof v);
+    TEST_ASSERT_EQUAL_STRING("ON", v);
+
+    app_key(&app, KEY_UTILITY);
+    app.dirty = true;
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_UINT16(50, app.beep_th_dv);
+    TEST_ASSERT_EQUAL_UINT8(1, app.beep_step);
+    TEST_ASSERT_FALSE(app.beep_any_polarity);
+    TEST_ASSERT_TRUE(app.beep_powerup);
+}
+
+/* An older record has no beep fields: the defaults stand (docs/logs/0008). */
+static void test_beep_old_record_loads(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_size_t(62, n);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, 56, SETTINGS_VERSION);            /* a pre-B64 record */
+    TEST_ASSERT_EQUAL_UINT16(0, fresh.beep_th_dv);
+    TEST_ASSERT_EQUAL_UINT8(0, fresh.beep_step);
+    TEST_ASSERT_TRUE(fresh.beep_any_polarity);
+    TEST_ASSERT_FALSE(fresh.beep_armed);
+}
+
+/* The armed flag follows the BEEP AT POWER UP row (docs/logs/0009). */
+static void test_beep_powerup_row(void)
+{
+    app.beep_th_dv = 50;
+    app.beep_armed = true;
+    app.beep_powerup = true;
+    app.dirty = true;
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_TRUE(app.beep_armed);              /* it was armed: it comes back armed */
+
+    app.beep_armed = false;
+    app.dirty = true;
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_FALSE(app.beep_armed);             /* it was not: it stays disarmed */
+
+    app.beep_armed = true;
+    app.beep_powerup = false;
+    app.dirty = true;
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_FALSE(app.beep_armed);             /* the row says: always disarmed */
+}
+
+/* The remote names (SYST:SETT) and the SCPI commands (docs/logs/0008). */
+static void test_beep_scpi(void)
+{
+    const sr_def_t *d = setreg_find("beep_threshold");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(0, setreg_get(&app, d));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 50));
+    TEST_ASSERT_EQUAL_UINT16(50, app.beep_th_dv);
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, APP_BEEP_TH_MAX_DV + 1));
+    TEST_ASSERT_NOT_NULL(setreg_find("beep_step"));
+    TEST_ASSERT_NOT_NULL(setreg_find("beep_polarity"));
+    TEST_ASSERT_NOT_NULL(setreg_find("beep_powerup"));
+
+    /* The dedicated commands: the threshold in volts, and the armed state. */
+    TEST_ASSERT_EQUAL_STRING("5.0", ask("VOLT:BEEP:THRE?", 5));
+    ask("VOLT:BEEP:THRE 2.5", 5);
+    TEST_ASSERT_EQUAL_UINT16(25, app.beep_th_dv);
+    TEST_ASSERT_EQUAL_STRING("2.5", ask("VOLT:BEEP:THRE?", 5));
+    ask("VOLT:BEEP:THRE 2000", 5);
+    TEST_ASSERT_EQUAL_STRING("-224,\"Illegal parameter value\"", ask("SYST:ERR?", 5));
+
+    TEST_ASSERT_EQUAL_STRING("OFF", ask("VOLT:BEEP?", 5));
+    ask("VOLT:BEEP ON", 5);
+    TEST_ASSERT_TRUE(app.beep_armed);
+    TEST_ASSERT_EQUAL_STRING("ON", ask("VOLT:BEEP?", 5));
+    ask("VOLT:BEEP OFF", 5);
+    TEST_ASSERT_FALSE(app.beep_armed);
+
+    /* A threshold of zero leaves nothing to sound, so it cannot be armed. */
+    ask("VOLT:BEEP:THRE 0", 5);
+    ask("VOLT:BEEP ON", 5);
+    TEST_ASSERT_EQUAL_STRING("-221,\"Settings conflict\"", ask("SYST:ERR?", 5));
+    TEST_ASSERT_FALSE(app.beep_armed);
+
+    /* Clearing the threshold disarms the alarm, from the panel too. */
+    app.beep_th_dv = 50;
+    app.beep_armed = true;
+    menu_goto(MI_BEEP_TH);
+    for (int i = 0; i < 50; i++) app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT16(0, app.beep_th_dv);
+    TEST_ASSERT_FALSE(app.beep_armed);
+    app_key(&app, KEY_UTILITY);
+}
+
 /* ---- issue #32: the anti-hunting guard ------------------------------------ */
 
 /* Run until the next primary sample has been taken. */
@@ -2205,7 +2484,7 @@ static void test_autorange_guard_lets_go(void)
     app_key(&app, KEY_UP);                                 /* manual range */
     sim_board_run(&app, 300);
     TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
-    app_key(&app, KEY_F2);                                 /* auto again */
+    app_key(&app, KEY_LEFT);                               /* auto again (the Range key: B64) */
     w->dcv = 0.3;
     sim_board_run(&app, 3000);
 
@@ -5933,6 +6212,14 @@ int main(void)
     RUN_TEST(test_backlight_dims_and_first_key_only_wakes);
     RUN_TEST(test_graph_softkeys);
     RUN_TEST(test_new_preferences_persist_and_old_records_load);
+    RUN_TEST(test_beep_button_states);
+    RUN_TEST(test_beep_setup_screen);
+    RUN_TEST(test_beep_alarm);
+    RUN_TEST(test_beep_alarm_follows_the_rules);
+    RUN_TEST(test_beep_settings_persist);
+    RUN_TEST(test_beep_old_record_loads);
+    RUN_TEST(test_beep_powerup_row);
+    RUN_TEST(test_beep_scpi);
     RUN_TEST(test_current_ranges_stay_on_one_jack);
     RUN_TEST(test_dual_display);
     RUN_TEST(test_dual_display_rules);

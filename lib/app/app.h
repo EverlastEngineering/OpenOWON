@@ -38,6 +38,16 @@
 #define APP_RTD_LEAD_STEP     50     /* menu step, milliohms */
 #define APP_CJ_OFFSET_MAX     50     /* +-5.0 C, in 0.1 C (B29) */
 #define APP_UCAL_N            16     /* readings averaged for a user-calibration step (B31) */
+/* B64: the DC volts threshold beep. The threshold is in 0.1 V steps
+ * (0 = none set yet, so the button offers the setup screen); the increment
+ * is the step the up and down keys move it by. */
+#define APP_BEEP_STEP_N        4     /* 0.1 V, 1 V, 10 V, 100 V */
+#define APP_BEEP_TH_MAX_DV  10000    /* 1000.0 V: the meter's top DCV range */
+#define APP_BEEP_BLINK_MS    500u    /* the setup screen's flashing value */
+#define APP_BEEP_BAND_PCT      1     /* the alarm's hysteresis band, % of the threshold */
+#define APP_BEEP_BAND_MIN   0.05    /* V: the smallest band */
+extern const uint16_t app_beep_step_dv[APP_BEEP_STEP_N];   /* in 0.1 V units */
+extern const char *const app_beep_step_text[APP_BEEP_STEP_N];
 #define APP_DB_REF_MAX_CENTI 20000   /* dB REFERENCE: -200.00 .. +200.00 dBm, as CALC:DB:REF (issue #28) */
 typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } ucal_job_state_t;
 /* AC above the usable band (B20): under 1% error to ~4 kHz, -3 dB at
@@ -119,6 +129,12 @@ typedef struct {
     char func[16];
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
     char sub2[128];           /* a second line (power: energy, charge, time) */
+    /* B64: the setup screen's two values (the one being edited blinks). */
+    char beep_th[12];         /* "5.0V" */
+    char beep_inc[12];        /* "0.1V" */
+    uint8_t beep_field;       /* the value that blinks: 0 threshold, 1 increment */
+    bool beep_blink;          /* the blink phase */
+    bool beep_setup;          /* the setup screen is up */
     char key_label[UI_NKEYS][12];
     char key_value[UI_NKEYS][12];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
@@ -226,6 +242,20 @@ typedef struct app {
 
     uint16_t  cont_threshold;         /* ohms, default 50 (stock prefs +0x14) */
     uint8_t   diode_th_dv;            /* diode beep threshold, 0.1 V steps (B18), default 7 */
+    /* B64: the DC volts threshold beep: the meter sounds like continuity
+     * while the reading is at or above the threshold. */
+    uint16_t  beep_th_dv;              /* threshold in 0.1 V steps; 0 = not set yet */
+    uint8_t   beep_step;               /* the increment: 0.1, 1, 10 or 100 V */
+    bool      beep_armed;              /* the threshold beep is on */
+    bool      beep_any_polarity;       /* either sign trips it (default); else +V only */
+    bool      beep_powerup;            /* the armed state survives a power cycle */
+    bool      beep_sounding;           /* the alarm is on: the hysteresis latch */
+    bool      beep_setup;              /* the setup screen is up */
+    uint8_t   beep_setup_field;        /* 0 = the threshold, 1 = the increment */
+    uint16_t  beep_setup_th_dv;        /* the threshold being set up */
+    uint8_t   beep_setup_step;         /* the increment being set up */
+    bool      beep_blink;              /* the setup screen's blinking phase */
+    uint32_t  beep_blink_at;           /* when it last flipped */
     bool      beeper;
     bool      beeping;                /* continuity wants the tone */
     sound_t   snd;                    /* beeper: pitch, volume, style (B57) */

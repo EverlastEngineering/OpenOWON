@@ -18,3 +18,8 @@ taken. The plan the decisions belong to is in
 | 6 | The armed state survives a power cycle only if asked | [0006](0006-armed-state-survives-a-power-cycle-only-if-asked.md) |
 | 7 | The alarm follows the value on screen | [0007](0007-the-alarm-follows-the-value-on-screen.md) |
 | 8 | Where the new settings live in the record | [0008](0008-where-the-new-settings-live-in-the-record.md) |
+| 9 | The armed flag is stored; the power-up row decides | [0009](0009-the-armed-flag-is-stored.md) |
+| 10 | The alarm's band is a percent of the threshold | [0010](0010-the-alarm-band-is-a-percent-of-the-threshold.md) |
+| 11 | The increment is the step everywhere | [0011](0011-the-increment-is-the-step-everywhere.md) |
+| 12 | The alarm is for plain DC volts only | [0012](0012-the-alarm-is-plain-dc-volts-only.md) |
+| 13 | The setup screen uses the owner's wording | [0013](0013-the-setup-screen-uses-the-owner-s-wording) |

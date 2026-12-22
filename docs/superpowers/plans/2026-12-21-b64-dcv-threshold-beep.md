@@ -47,56 +47,56 @@ live in the Utility menu.
 
 ### 2. The tables and the defaults (`lib/app/app.c`)
 
-- [ ] `app_beep_step_dv[]` = { 1, 10, 100, 1000 } and
+- [x] `app_beep_step_dv[]` = { 1, 10, 100, 1000 } and
       `app_beep_step_text[]` = { "0.1 V", "1 V", "10 V", "100 V" }.
-- [ ] `prefs_defaults()`: threshold 0 (not set), increment 0.1 V,
+- [x] `prefs_defaults()`: threshold 0 (not set), increment 0.1 V,
       magnitude polarity, armed at power-up on, not armed.
 
 ### 3. The keys (`app_key()`)
 
-- [ ] F2 in DC volts: toggle, or open the setup screen when no threshold
+- [x] F2 in DC volts: toggle, or open the setup screen when no threshold
       is stored.
-- [ ] F2 in the setup screen: SAVE — store the values, arm, close.
-- [ ] Up and down in the setup screen: the threshold, by the increment.
-- [ ] The physical Range key in the setup screen: switch the edit to the
+- [x] F2 in the setup screen: SAVE — store the values, arm, close.
+- [x] Up and down in the setup screen: the threshold, by the increment.
+- [x] The physical Range key in the setup screen: switch the edit to the
       increment.
-- [ ] Leaving the setup screen when the function changes.
+- [x] Leaving the setup screen when the function changes.
 
 ### 4. The setup screen (`app_build_view()`)
 
-- [ ] The two instruction lines under the reading.
-- [ ] The value being edited flashes, 500 ms on and off.
-- [ ] The BEEP button reads SET / OFF / ON / SAVE.
-- [ ] The flash timer, in `app_step()`, and the re-render it forces.
+- [x] The two instruction lines under the reading.
+- [x] The value being edited flashes, 500 ms on and off.
+- [x] The BEEP button reads SET / OFF / ON / SAVE.
+- [x] The flash timer, in `app_step()`, and the re-render it forces.
 
 ### 5. The alarm (`cont_beeper()`)
 
-- [ ] The DC volts case, on the same gate as continuity.
-- [ ] The filtered reading, with the increment as the hysteresis band.
-- [ ] The polarity rule, and the master BEEPER switch.
+- [x] The DC volts case, on the same gate as continuity.
+- [x] The filtered reading, with the increment as the hysteresis band.
+- [x] The polarity rule, and the master BEEPER switch.
 
 ### 6. The Utility menu (`lib/app/menu.c`)
 
-- [ ] BEEP THRESHOLD, BEEP STEP, BEEP POLARITY, BEEP AT POWER UP.
-- [ ] Their values and their steps.
+- [x] BEEP THRESHOLD, BEEP STEP, BEEP POLARITY, BEEP AT POWER UP.
+- [x] Their values and their steps.
 
 ### 7. The settings record (`lib/app/settings.c`)
 
-- [ ] Bytes 56..61, appended; the length raised to 62.
-- [ ] Read back with validation; an old record still loads.
+- [x] Bytes 56..61, appended; the length raised to 62.
+- [x] Read back with validation; an old record still loads.
 
 ### 8. Remote control
 
-- [ ] `SYST:SETT` names for the four new settings (`setreg.c`).
-- [ ] `VOLTage:BEEP` commands (`app_scpi.c`).
-- [ ] The Link page's settings list (`esp32/web/js/app.js`).
+- [x] `SYST:SETT` names for the four new settings (`setreg.c`).
+- [x] `VOLTage:BEEP` commands (`app_scpi.c`).
+- [x] The Link page's settings list (`esp32/web/js/app.js`).
 
 ### 9. Tests (`test/test_app/test_app.c`)
 
-- [ ] The button's four states.
-- [ ] The setup screen: the arrows, the Range key, SAVE.
-- [ ] The alarm: above, below, the polarity, the master switch.
-- [ ] Persistence across a reboot, and an old record.
+- [x] The button's four states.
+- [x] The setup screen: the arrows, the Range key, SAVE.
+- [x] The alarm: above, below, the polarity, the master switch.
+- [x] Persistence across a reboot, and an old record.
 
 ### 10. Documents
 
@@ -110,7 +110,7 @@ live in the Utility menu.
 
 - [ ] `make check` passes.
 - [ ] The `xdm1241-ui` image is under 184,320 bytes.
-- [ ] The simulator step draws the setup screen.
+- [x] The simulator step draws the setup screen.
 - [ ] **On the meter**: the threshold sounds, the setup screen's arrows
       and flash work on the real panel, and the Utility rows edit the
       values. (Bench work; not yet done.)

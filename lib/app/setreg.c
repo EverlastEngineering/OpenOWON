@@ -26,6 +26,10 @@ static const sr_def_t defs[] = {
     { "f5_key",          MI_F5_KEY,       SR_ENUM,   0, F5_N - 1, 1 },
     { "cont_threshold",  MI_THRESHOLD,    SR_INT,    1, 1000, 1 },
     { "diode_threshold", MI_DIODE_TH,     SR_INT,    APP_DIODE_TH_MIN, APP_DIODE_TH_MAX, 1 },
+    { "beep_threshold", MI_BEEP_TH,      SR_INT,    0, APP_BEEP_TH_MAX_DV, 1 },   /* B64: 0.1 V */
+    { "beep_step",      MI_BEEP_STEP,    SR_ENUM,   0, APP_BEEP_STEP_N - 1, 1 },
+    { "beep_polarity",  MI_BEEP_POL,     SR_ENUM,   0, 1, 1 },
+    { "beep_powerup",   MI_BEEP_PWR,     SR_BOOL,   0, 1, 1 },
     { "temp_unit",       MI_TEMP_UNIT,    SR_ENUM,   0, 2, 1 },
     { "cj_offset",       MI_CJ_OFFSET,    SR_INT,    -APP_CJ_OFFSET_MAX, APP_CJ_OFFSET_MAX, 1 },
     { "rtd_leads",       MI_RTD_LEADS,    SR_INT,    0, APP_RTD_LEAD_MAX_MOHM, APP_RTD_LEAD_STEP },
@@ -83,6 +87,10 @@ int setreg_get(const app_t *a, const sr_def_t *d)
     case MI_SERIAL_SHOW:  return a->serial_show;
     case MI_THRESHOLD:    return a->cont_threshold;
     case MI_DIODE_TH:     return a->diode_th_dv;
+    case MI_BEEP_TH:      return a->beep_th_dv;
+    case MI_BEEP_STEP:    return a->beep_step;
+    case MI_BEEP_POL:     return a->beep_any_polarity;
+    case MI_BEEP_PWR:     return a->beep_powerup;
     case MI_TEMP_UNIT:    return (int)a->temp_unit;
     case MI_CJ_OFFSET:    return a->cj_offset_dc;
     case MI_RTD_LEADS:    return a->rtd_lead_mohm;
@@ -140,6 +148,12 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     case MI_SERIAL_SHOW:  a->serial_show = (uint8_t)v; break;
     case MI_THRESHOLD:    a->cont_threshold = (uint16_t)v; break;
     case MI_DIODE_TH:     a->diode_th_dv = (uint8_t)v; break;
+    case MI_BEEP_TH:      a->beep_th_dv = (uint16_t)v;
+                          if (!a->beep_th_dv) a->beep_armed = false;   /* no threshold: nothing to sound */
+                          break;
+    case MI_BEEP_STEP:    a->beep_step = (uint8_t)v; break;
+    case MI_BEEP_POL:     a->beep_any_polarity = (v != 0); break;
+    case MI_BEEP_PWR:     a->beep_powerup = (v != 0); break;
     case MI_TEMP_UNIT:    a->temp_unit = (meas_tunit_t)v; break;
     case MI_CJ_OFFSET:    a->cj_offset_dc = (int8_t)v; break;
     case MI_RTD_LEADS:    a->rtd_lead_mohm = (uint16_t)v; break;
@@ -189,6 +203,8 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
     case MI_TEMP_UNIT:    snprintf(o, cap, "%s", tunit[i]); break;
     case MI_DBM_REF:      snprintf(o, cap, "%u \xCE\xA9", meas_dbm_rref[i]); break;
     case MI_BEEP_STYLE:   snprintf(o, cap, "%s", snd_style_name[i]); break;
+    case MI_BEEP_STEP:    snprintf(o, cap, "%s", app_beep_step_text[i]); break;
+    case MI_BEEP_POL:     snprintf(o, cap, "%s", i ? "POSITIVE" : "MAGNITUDE"); break;
     case MI_BEEP_PATTERN: snprintf(o, cap, "%s", snd_pat_name[i]); break;
     case MI_BAUD:         snprintf(o, cap, "%lu", (unsigned long)menu_baud[i]); break;
     default:              o[0] = 0; break;

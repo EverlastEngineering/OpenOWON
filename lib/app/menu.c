@@ -30,6 +30,10 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_CLICK_VOL] = "CLICK VOLUME",
     [MI_THRESHOLD] = "CONT THRESHOLD",
     [MI_DIODE_TH]  = "DIODE THRESHOLD",
+    [MI_BEEP_TH]   = "BEEP THRESHOLD",   /* B64: the DC volts threshold */
+    [MI_BEEP_STEP] = "BEEP STEP",        /* B64: the increment */
+    [MI_BEEP_POL]  = "BEEP POLARITY",    /* B64: magnitude, or positive only */
+    [MI_BEEP_PWR]  = "BEEP AT POWER UP", /* B64: the armed state survives */
     [MI_BARGRAPH]  = "BAR GRAPH",
     [MI_DIGITS]    = "DIGITS",
     [MI_HIRES]     = "HI-RES",
@@ -139,6 +143,10 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BEEPER:    snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
     case MI_THRESHOLD: snprintf(out, cap, "%u " "\xCE\xA9", a->cont_threshold); break;
     case MI_DIODE_TH:  snprintf(out, cap, "%u.%u V", a->diode_th_dv / 10u, a->diode_th_dv % 10u); break;
+    case MI_BEEP_TH:   snprintf(out, cap, "%u.%uV", a->beep_th_dv / 10u, a->beep_th_dv % 10u); break;
+    case MI_BEEP_STEP: snprintf(out, cap, "%s", app_beep_step_text[a->beep_step % APP_BEEP_STEP_N]); break;
+    case MI_BEEP_POL:  snprintf(out, cap, "%s", a->beep_any_polarity ? "MAGNITUDE" : "POSITIVE"); break;
+    case MI_BEEP_PWR:  snprintf(out, cap, "%s", a->beep_powerup ? "ON" : "OFF"); break;
     case MI_CJ_OFFSET: snprintf(out, cap, "%+.1f \xC2\xB0" "C", a->cj_offset_dc / 10.0); break;
     case MI_RTD_LEADS: snprintf(out, cap, "%u.%02u \xCE\xA9", a->rtd_lead_mohm / 1000u,
                                 (a->rtd_lead_mohm % 1000u) / 10u); break;
@@ -304,6 +312,16 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_DIODE_TH:
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
+    case MI_BEEP_TH:   /* the increment is the step here too (docs/logs/0011) */
+        a->beep_th_dv = (uint16_t)clampi(a->beep_th_dv + dir * app_beep_step_dv[a->beep_step % APP_BEEP_STEP_N],
+                                         0, APP_BEEP_TH_MAX_DV);
+        if (!a->beep_th_dv) a->beep_armed = false;   /* no threshold: nothing to sound */
+        break;
+    case MI_BEEP_STEP:
+        a->beep_step = (uint8_t)((a->beep_step + APP_BEEP_STEP_N + dir) % APP_BEEP_STEP_N);
+        break;
+    case MI_BEEP_POL:  a->beep_any_polarity = !a->beep_any_polarity; break;
+    case MI_BEEP_PWR:  a->beep_powerup = !a->beep_powerup; break;
     case MI_SPEED:     a->rate = app_speed_step(a->rate, dir, false); break;   /* ULO .. HIGH (issue #70) */
     case MI_SERIAL_SHOW: a->serial_show = (uint8_t)((a->serial_show + APP_NSERIAL + dir) % APP_NSERIAL); break;
     case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;

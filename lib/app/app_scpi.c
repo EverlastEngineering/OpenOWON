@@ -820,6 +820,37 @@ static void h_cont_thr(scpi_t *s, const scpi_call_t *c)
     a->cont_threshold = (uint16_t)lround(v);
 }
 
+/* ---- the DC volts threshold beep (B64) ------------------------------------ */
+
+/* Ours: the threshold alarm's armed state and its threshold. The other
+ * settings (the increment, the polarity, the power-up row) are Utility
+ * rows and are reached by name over SYST:SETT (setreg.c). */
+
+static void h_beep_state(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_reply(s, a->beep_armed ? "ON" : "OFF"); return; }
+    bool on;
+    if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
+    if (on && !a->beep_th_dv) { scpi_error(s, SCPI_E_SETTINGS); return; }   /* no threshold: nothing to sound */
+    a->beep_armed = on;
+    a->dirty = true;
+}
+
+static void h_beep_thr(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_replyf(s, "%.1f", a->beep_th_dv / 10.0); return; }
+    double v;
+    if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < 0 || v > APP_BEEP_TH_MAX_DV / 10.0) {
+        scpi_error(s, SCPI_E_PARAM);
+        return;
+    }
+    a->beep_th_dv = (uint16_t)lround(v * 10.0);
+    if (!a->beep_th_dv) a->beep_armed = false;    /* no threshold: nothing to sound */
+    a->dirty = true;
+}
+
 /* ---- recording: our LOG subsystem (stock's record commands are not recovered) -- */
 
 static void h_log_start(scpi_t *s, const scpi_call_t *c)
@@ -1247,6 +1278,7 @@ static const scpi_cmd_t cmds[] = {
     { "TEMPerature:RTD:TYPe", h_temp_type }, { "TEMPerature:RTD:UNIT", h_temp_unit },
     { "TEMPerature:RTD:LEAD", h_rtd_lead },
     { "CONTinuity:THREshold", h_cont_thr },
+    { "VOLTage:BEEP[:STATe]", h_beep_state }, { "VOLTage:BEEP:THREshold", h_beep_thr },
     { "TEMPerature:TCouple:EMF", h_tc_emf }, { "TEMPerature:TCouple:CJUNction", h_tc_cj },
     { "LOG:STARt", h_log_start }, { "LOG:STOP", h_log_stop }, { "LOG:STATe", h_log_state },
     { "LOG:FULL", h_log_full },

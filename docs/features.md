@@ -52,14 +52,16 @@ Key names are the front-panel labels from OWON's manual.
   current, **leave the V jack empty**: a voltage on it above ~2 V adds to
   the reading.
 - **UP / DOWN** choose a range by hand, which switches autoranging off.
-- **F2** turns autoranging back on.
+- **The RANGE key** (the physical key under the display) turns autoranging
+  back on. In DC volts the on-screen F2 is the **BEEP** button instead
+  (below).
 
 ### Softkeys
 
 | Key | Does |
 | --- | --- |
 | F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
-| F2 | auto ↔ manual range |
+| F2 | auto ↔ manual range. In DC volts: **BEEP** (below) |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
 | F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
@@ -166,6 +168,46 @@ SPEED still sets how fast the front end converts. Only the bar's strip is
 redrawn between readings. HOLD and auto-hold freeze the bar with the
 digits. Continuity's bar keeps the display's pace, so its beeper stays as
 quick as it is.
+
+### The threshold beep (DC volts)
+
+For pinouts: set a voltage, and the meter sounds while the reading is at
+or above it. Put the probe on a rail and you hear it without looking at
+the screen.
+
+In DC volts the second button on the measure screen is **BEEP**:
+- **SET** — no threshold stored yet. Press it to open the setup screen.
+- **OFF** — a threshold is stored, the alarm is not armed.
+- **ON** — armed: the meter sounds while the reading is at or above the
+  threshold.
+- **SAVE** — the setup screen is open.
+
+**The setup screen** — the first time, when there is no threshold yet:
+
+```
+Use range keys to configure beep.
+Beep At: 0.0V Increment: 0.1V
+```
+
+- **UP / DOWN** change the value being edited, by the increment.
+- **The RANGE key** switches the edit to the increment, and back. The
+  increments are 0.1V, 1V, 10V and 100V.
+- The value being edited **flashes**.
+- **SAVE** (the BEEP button) stores the values and arms the alarm.
+
+After the first setup the button is an OFF / ON toggle. To change the
+values later, use the Utility menu (**BEEP THRESHOLD**, **BEEP STEP** and
+the two rows below them) or SCPI.
+
+The sound is the continuity beep, sustained for as long as the reading is
+at or above the threshold. It stops a band below it (1% of the threshold,
+at least 0.05 V), so a reading sitting on the threshold does not chatter.
+By default the **magnitude** counts: at 5.0 V, both −5.0 V and +5.0 V
+sound it; the **BEEP POLARITY** row makes it positive only.
+
+The alarm follows the reading as displayed, REL included, and it is for
+plain DC volts only: in the dual display and in power mode it stays
+silent, and the button is RANGE there again.
 
 ### HI-RES: one more digit in DC volts
 
@@ -459,6 +501,10 @@ line between: display, measuring, sound, system.
 | F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current, dBm and dB keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
+| Beep threshold | 0.0 – 1000.0 V in 0.1 V steps (default 0.0V, meaning not set): the DC volts reading at or above which the meter sounds. 0 turns the alarm off |
+| Beep step | 0.1V / 1V / 10V / 100V (default 0.1V): the step the threshold moves by, both here and on the setup screen. Pick a bigger one to reach a value in fewer presses |
+| Beep polarity | MAGNITUDE / POSITIVE (default MAGNITUDE): MAGNITUDE sounds at either sign of the reading (a −5 V rail sounds a 5 V threshold); POSITIVE only at +5 V or above |
+| Beep at power up | ON / OFF (default ON): whether the alarm comes back armed after the meter is switched off and on. OFF always comes back disarmed, and you press BEEP once to arm it. The threshold, the increment and the polarity are remembered either way |
 | Temperature unit | °C, °F, K |
 | CJ offset | −5.0 – +5.0 °C in 0.1 °C steps (default 0): added to the cold-junction (terminal) temperature the meter measures for thermocouples. Set it if the CJ reading under a type-K measurement differs from a thermometer at the input terminals |
 | PT100 leads | 0.00 – 5.00 Ω in 0.05 Ω steps: your test leads' resistance, subtracted from PT100 readings (a 2-wire PT100 reads about 2.6 °C high per ohm of lead). Or set it exactly over SCPI: select PT100, short the probe's two wires together at the sensor end, send `TEMP:RTD:LEAD NULL`. The line under a PT100 reading shows the raw resistance and the correction in use |
@@ -490,7 +536,8 @@ At power-on, the meter comes back as you left it:
 - function, and the range of every function;
 - auto/manual ranging;
 - speed;
-- every Utility menu setting;
+- every Utility menu setting, the threshold beep's threshold, increment
+  and polarity among them;
 - graph span;
 - recording mode and interval.
 
