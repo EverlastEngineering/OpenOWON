@@ -45,7 +45,9 @@ Key names are the front-panel labels from OWON's manual.
   down at once). If it hunts anyway, the wait doubles each time. In AC, a
   reading under 1% of a range doesn't send it straight to the bottom
   range: from 750 V, 0.6 V goes to 50 V, then 5 V. `DIAG:RANGE?` lists the
-  last eight range changes, for a bug report.
+  last eight range changes, for a bug report. Not in ohms: there an
+  overload means lifted leads, and ohms waits for readings that agree
+  instead, so probing one part after another stays fast.
 - **Current has two inputs,** the mA jack (500 µA – 500 mA) and the A jack
   (5 A, 10 A). Ranging stays on the selected one, and too much current for
   the mA input shows overload. Move the lead and press F5. In DC and AC
