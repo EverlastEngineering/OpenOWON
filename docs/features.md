@@ -201,8 +201,10 @@ keeps its usual job, and the alarm stays silent.
 
 **The RANGE key** under the display is the **OK** of a list: it closes
 one. In the Buzz submenu it switches the threshold between **mV** and
-**V**, on every row of the submenu. It never closes the submenu: the
-**Back** softkey does that.
+**V**, on every row of the submenu — **including while a list is up**.
+With the increment list open, one press changes the unit and the list
+changes with it, so you can see the new increments in front of you. It
+never closes the submenu: the **Back** softkey does that.
 
 **mV or V.** The threshold is shown in volts by default, and the
 increments are then 0.1 V, 1 V, 10 V and 100 V. The RANGE key switches it
@@ -219,9 +221,15 @@ is dropped first: 90 mV with a 1 V step goes up to 1.0 V, not 1.09 V.
 the increment, the view, the speed — pressing it opens the list beside
 the key column, with the current choice highlighted in reverse video.
 UP and DOWN move through it and the value follows; pressing the key again
-moves to the next choice; the **RANGE key** closes the list. The list
-always runs from the largest value to the smallest, so DOWN is down in
-the value as well as down the list.
+moves to the next choice; the **RANGE key** closes the list — except in
+the Buzz submenu, where it changes the unit instead (see above). The
+list always runs from the largest value to the smallest, so DOWN is down
+in the value as well as down the list.
+
+**A list and the hint together.** In the Buzz submenu the hint (below)
+and the list are shown at the same time: the list steps to the right of
+the hint, so both are readable at once. The hint says what the keys will
+do with the selected row, the list is the values it can take.
 
 **The keys say what they will do.** While the submenu is up, the space
 under the reading carries a hint, one line for each key that acts on the

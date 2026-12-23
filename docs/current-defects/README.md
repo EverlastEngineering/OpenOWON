@@ -74,7 +74,6 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 4 | [The Range key closes the Step modal without changing anything](0004-the-range-key-closes-the-step-modal.md) | critical | open |
 | 5 | [BUZZ AT POWER UP should read RECALL](0005-buzz-at-power-up-should-read-recall.md) | major | open |
 
 Defect **1** — Clear was moved off F4 and the Buzz button took its place
@@ -94,3 +93,11 @@ graph or the histogram, but stayed live and kept taking the keys — was
 [0032](../logs/0032-the-view-modal-stays-up-and-visible-on-every-view.md)):
 the modal stays up, it is drawn on every screen it can be on, and the
 rule is the same for every view. Its file is gone too.
+
+Defect **4** — the RANGE key closed the STEP modal without changing the
+unit, so it took two presses to do the one thing it is there for — was
+**fixed on 2026-12-23** (decision
+[0033](../logs/0033-in-the-buzz-submenu-the-range-key-is-the-unit.md)):
+in the Buzz submenu the RANGE key is the unit with the modal up, the
+modal stays up and its ladder changes with the unit, and the hint and
+the modal are shown together. Its file is gone too.

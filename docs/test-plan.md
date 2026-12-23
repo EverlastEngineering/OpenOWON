@@ -604,8 +604,11 @@ potentiometer). ~10 min.
    screen.
 3. **Step**: pressing it opens a list beside the column (100V, 10V, 1V,
    0.1V — largest first) with the current one highlighted. UP/DOWN move
-   through it, and the value changes as they go. The **RANGE key** closes
-   the list. **Pass:** the list, the highlight, the step, and the close.
+   through it, and the value changes as they go. The **RANGE key**
+   changes the **unit** here, not the close: the list stays up and its
+   entries change to (1V, 100mV, 10mV, 1mV). **Pass:** the list, the
+   highlight, the step, the unit changing in one press, and the list
+   still up to show it.
 4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
    by the increment. **Pass:** the threshold moves by the step.
 5. The **RANGE key** switches the threshold between V and mV — on every
@@ -651,6 +654,12 @@ potentiometer). ~10 min.
    again. **Pass:** the list over both screens, the highlight moving
    with it, the RANGE key closing it, and the graph's own keys
    working after it is closed.
+
+9d. With the **Step** list up, the hint (three lines under the reading)
+   and the list are shown **at the same time**: the hint on the left,
+   the list to the right of it, neither covering the other. **Pass:**
+   both readable at once, the hint's three lines whole, and the list's
+   five-ish rows whole.
 10. With the supply below the threshold the meter is quiet; above it,
     the continuity tone sounds and stops when the reading falls below.
     **Pass:** the tone starts at the threshold and stops within a band

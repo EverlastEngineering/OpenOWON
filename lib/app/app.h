@@ -57,6 +57,12 @@
 #define APP_BUZZ_MODAL_W    210     /* its width */
 #define APP_BUZZ_MODAL_HEAD  20     /* the header bar, with the setting's name */
 #define APP_BUZZ_MODAL_ROW   18     /* a row of the list */
+/* With the hint on - it is in the Buzz submenu - the modal moves right,
+ * clear of the hint's text, and takes the room left (decision 0033). The
+ * hint's widest line ("lower threshold", 131 px at scale 2) ends at
+ * x = 207, so the modal starts at 212 and ends at the rail. */
+#define APP_BUZZ_MODAL_X_HINT 212
+#define APP_BUZZ_MODAL_W_HINT (SCR_W - RAIL_W - APP_BUZZ_MODAL_X_HINT)
 /* The increment ladder, in millivolts: the millivolt decade and the volt
  * decade (docs/logs/0021). */
 extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */

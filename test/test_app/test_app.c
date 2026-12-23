@@ -2492,11 +2492,14 @@ static void test_buzz_submenu_edits(void)
     app_key(&app, KEY_F4);
     TEST_ASSERT_FALSE(app.buzz_either_sign);
 
-    /* The Range key closes the modal (OK), and then acts. */
+    /* In the submenu the Range key is the unit, even with the modal up
+     * (decision 0033): the modal stays and its list changes with the
+     * unit. */
     app_key(&app, KEY_F3);
     TEST_ASSERT_TRUE(app.buzz_modal);
     app_key(&app, KEY_LEFT);
-    TEST_ASSERT_FALSE(app.buzz_modal);
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the Range key closed the submenu's modal");
+    TEST_ASSERT_TRUE(app.buzz_mv);
 }
 
 /* The Range key in the submenu: the unit on Thres, Back elsewhere
@@ -2513,11 +2516,14 @@ static void test_buzz_range_key(void)
     TEST_ASSERT_FALSE(app.buzz_mv);
 
     /* It is the unit on every row of the submenu, never Back
-     * (docs/logs/0027). */
+     * (docs/logs/0027). On the Step row it is the unit with the modal
+     * up as well (decision 0033): one press, one effect, and the modal
+     * stays up to show the change. */
     app_key(&app, KEY_F3);                        /* the Step row: the modal */
-    app_key(&app, KEY_LEFT);                      /* OK: the modal closes */
-    app_key(&app, KEY_LEFT);                      /* and now it is the unit */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_LEFT);                      /* the unit: the modal stays */
     TEST_ASSERT_TRUE(app.buzz_mv);
+    TEST_ASSERT_TRUE(app.buzz_modal);
     TEST_ASSERT_TRUE(app.buzz_menu);             /* the submenu is still up */
 
     /* Back is the Back key. */
@@ -2694,6 +2700,81 @@ static void test_buzz_millivolts(void)
     TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[1]);
     TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[2]);
     TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[3]);
+}
+
+/* Defect 0004: in the Buzz submenu the RANGE key is the unit, even with
+ * the STEP modal up: one press, one effect, and the list in front of the
+ * user changes with the unit (decision 0033). */
+static void test_buzz_step_modal_range_changes_the_unit(void)
+{
+    buzz_open();
+    app_key(&app, KEY_F3);                        /* the Step row: the modal */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    TEST_ASSERT_FALSE(app.buzz_mv);
+
+    app_key(&app, KEY_LEFT);                      /* the unit, once */
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_mv, "the Range key did not change the unit");
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the Range key closed the modal");
+    TEST_ASSERT_TRUE(app.buzz_menu);             /* the submenu is still up */
+
+    /* The list in the modal follows the unit (docs/logs/0021). */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_UINT8(4, app.view.buzz_modal_n);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[1]);
+    TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[2]);
+    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[3]);
+
+    /* And back to volts. */
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE(app.buzz_mv);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[2]);
+}
+
+/* The hint and the modal are shown together (decision 0033): the hint says
+ * what the arrows and the RANGE key will do with the selected row, the
+ * modal is the list of the values. */
+static void test_buzz_step_modal_and_hint_are_together(void)
+{
+    buzz_open();
+    app_key(&app, KEY_F3);                        /* the Step row: the modal */
+    app_build_view(&app);
+    TEST_ASSERT_TRUE_MESSAGE(app.view.hint_on, "the hint was not on with the modal up");
+    TEST_ASSERT_TRUE(app.view.buzz_modal);
+    TEST_ASSERT_EQUAL_STRING("raise step", app.view.hint[0]);
+    TEST_ASSERT_EQUAL_STRING("mV / V", app.view.hint[1]);
+    TEST_ASSERT_EQUAL_STRING("lower step", app.view.hint[2]);
+
+    /* With the hint on, the modal moves right of the hint's text, so the
+     * two do not cover each other. */
+    TEST_ASSERT_EQUAL_INT(APP_BUZZ_MODAL_X_HINT, APP_BUZZ_MODAL_X_HINT);
+    TEST_ASSERT_TRUE(APP_BUZZ_MODAL_X_HINT > 207);   /* past the hint's text */
+    TEST_ASSERT_EQUAL_INT(SCR_W - RAIL_W, APP_BUZZ_MODAL_X_HINT + APP_BUZZ_MODAL_W_HINT);
+}
+
+/* The RANGE key still closes the modals that are not the submenu's own:
+ * the VIEW, SPEED and THEME modals over the measure screen (decision
+ * 0033 supersedes docs/logs/0020 for the submenu only). */
+static void test_buzz_range_key_still_closes_the_measure_modals(void)
+{
+    app_key(&app, KEY_F3);                        /* VIEW */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the VIEW modal");
+
+    app_key(&app, KEY_F5);                        /* SPEED */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the SPEED modal");
+
+    app.f5_key = F5_THEME;                        /* THEME */
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the THEME modal");
 }
 
 /* The VIEW and SPEED keys open modals too (docs/logs/0023). */
@@ -6773,6 +6854,9 @@ int main(void)
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
     RUN_TEST(test_buzz_range_key);
+    RUN_TEST(test_buzz_step_modal_range_changes_the_unit);
+    RUN_TEST(test_buzz_step_modal_and_hint_are_together);
+    RUN_TEST(test_buzz_range_key_still_closes_the_measure_modals);
     RUN_TEST(test_buzz_millivolts);
     RUN_TEST(test_buzz_view_and_speed_modals);
     RUN_TEST(test_buzz_alarm);

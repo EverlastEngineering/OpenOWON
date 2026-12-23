@@ -620,7 +620,12 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     if (a->menu_open && menu_key(a, k)) return;
     if (a->buzz_menu) {                                 /* B64: the submenu owns the panel */
         if (a->buzz_modal) {
-            if (k == KEY_LEFT) { buzz_modal_hide(a); return; }    /* OK */
+            /* The RANGE key is the submenu's unit, even with a modal up
+             * (decision 0033): the modal's own row says what the RANGE
+             * key will do, so it must do it, and the list changes with
+             * the unit in front of the user. Any other key is the
+             * modal's: it closes it and then does its usual job. */
+            if (k == KEY_LEFT) { buzz_menu_key(a, k); return; }
             if (buzz_modal_key(a, k)) return;
         }
         buzz_menu_key(a, k);
@@ -2463,7 +2468,11 @@ static bool graph_scale(const app_t *a, float out[2])
 static void draw_buzz_modal(fb_t *f, const theme_t *th, const app_view_t *v)
 {
     if (!v->buzz_modal) return;
-    const int mx = APP_BUZZ_MODAL_X, mw = APP_BUZZ_MODAL_W;
+    /* With the key hint on - the Buzz submenu - the modal sits to the
+     * right of the hint's text, so both are visible together
+     * (decision 0033). */
+    const int mx = v->hint_on ? APP_BUZZ_MODAL_X_HINT : APP_BUZZ_MODAL_X;
+    const int mw = v->hint_on ? APP_BUZZ_MODAL_W_HINT : APP_BUZZ_MODAL_W;
     const int head = APP_BUZZ_MODAL_HEAD, rowh = APP_BUZZ_MODAL_ROW;
     const int my = APP_BUZZ_MODAL_Y;
     int mh = head + (int)v->buzz_modal_n * rowh + 4;
@@ -2593,24 +2602,26 @@ static void draw_screen(const app_t *a, fb_t *f)
                       d, 6, 1, a->fixed_digits, th->dim);
     }
     if (v->bar && !v->hint_on) ui_bar(f, th, BARG_X, BARG_Y, BARG_W, BARG_H, v->bar_frac, (ui_bar_mode_t)v->bar_mode);
-    if (!v->buzz_modal) {                /* the modal covers these while it is up */
-        if (v->hint_on) {                 /* the key hint has the space (B64) */
-            for (int i = 0; i < 3; i++) {
-                int y = BAR_H + 126 + i * 24;   /* 160, 184, 208: above the footer */
-                /* The box is APP_BUZZ_HINT_BOX_W wide: "RANGE" is 49 px at
-                 * scale 1 and must fit inside it (docs/logs/0025). */
-                buzz_key_pic(f, th, 12, y, APP_BUZZ_HINT_BOX_W, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
-                fb_text(f, 12 + APP_BUZZ_HINT_BOX_W + 8, y + (20 - fb_text_h(2)) / 2, v->hint[i], 2, th->accent);
-            }
-        } else {
-            if (v->sub[0]) {              /* small when it would run under the rail */
-                int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-                fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
-            }
-            if (v->sub2[0]) {             /* B21: energy, charge, time */
-                int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
-                fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
-            }
+    /* The key hint and the modal are shown together (decision 0033): the
+     * hint says what the arrows and the RANGE key will do with the
+     * selected row, the modal is the list of the values. The modal moves
+     * right of the hint's text, so they do not cover each other. */
+    if (v->hint_on) {                     /* the key hint has the space (B64) */
+        for (int i = 0; i < 3; i++) {
+            int y = BAR_H + 126 + i * 24;   /* 160, 184, 208: above the footer */
+            /* The box is APP_BUZZ_HINT_BOX_W wide: "RANGE" is 49 px at
+             * scale 1 and must fit inside it (docs/logs/0025). */
+            buzz_key_pic(f, th, 12, y, APP_BUZZ_HINT_BOX_W, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
+            fb_text(f, 12 + APP_BUZZ_HINT_BOX_W + 8, y + (20 - fb_text_h(2)) / 2, v->hint[i], 2, th->accent);
+        }
+    } else if (!v->buzz_modal) {          /* the modal covers these while it is up */
+        if (v->sub[0]) {              /* small when it would run under the rail */
+            int ss = fb_text_w(v->sub, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+            fb_text(f, 12, BAR_H + 172 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub, ss, th->dim);
+        }
+        if (v->sub2[0]) {             /* B21: energy, charge, time */
+            int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
+            fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
         }
     }
     /* B64: the selected row of the Buzz submenu, framed in the rail
