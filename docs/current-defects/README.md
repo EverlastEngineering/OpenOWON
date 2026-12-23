@@ -18,11 +18,21 @@ The folder is a working list, not an archive. Its rules:
   `main`.** An empty folder (this README alone) means: every defect found
   was either fixed or turned into an upstream issue before the merge.
 
-The check above is mechanical, so it should be automated. A CI gate on
-merging to `main` — failing the build when any file other than this
-README is present in `docs/current-defects/` — is the obvious form of it,
-and it is a good candidate for a later change. Until it exists, the
-check is manual and belongs in the pull request's checklist.
+The check above is mechanical, so it is automated: **`scripts/check_defects_folder.py`**
+is the gate, and a **CI job** runs it on every pull request and every
+push to `main`.
+
+```sh
+python3 scripts/check_defects_folder.py            # the working tree
+python3 scripts/check_defects_folder.py --ref HEAD # a commit or branch
+```
+
+It passes when the folder holds only this README and fails, naming
+every file left, when it does not. `--allow N` lets N files through,
+for a deliberate exception that the pull request must name.
+
+The job runs on the pull request's own head, so a defect file still
+open in the branch is caught there, not only at the merge.
 
 ## The folder's shape
 
@@ -43,11 +53,11 @@ make -s -C tools sim && ./build/meter-sim docs/current-defects/repro/repro-view-
 The shots land in `build/` and are not committed. A defect's file says
 which script shows it and what to look at in the pictures.
 
-**The gate, when it is written,** is: no file in `docs/current-defects/`
-other than `README.md`, and no directory under it, at the merge. The
-`repro/` folder therefore goes when its last defect is fixed — or, if a
-defect is allowed to remain and becomes an upstream issue, the script
-goes with the defect file and the issue carries the description.
+**The gate** is: no file in `docs/current-defects/` other than
+`README.md`, and no directory under it, at the merge. The `repro/` folder
+therefore goes when its last defect is fixed — or, if a defect is
+allowed to remain and becomes an upstream issue, the script goes with
+the defect file and the issue carries the description.
 
 ## Naming
 

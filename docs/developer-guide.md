@@ -330,6 +330,14 @@ and a build on your own machine is for that machine only.
 Work lands on `main` through pull requests (CI runs `make check` on each).
 Releases are tagged from `main`.
 
+**The open-defects gate.** A pull request must also leave
+`docs/current-defects/` holding only its README: a defect found in the
+work in progress is filed there, and its file is deleted when the defect
+is fixed. A defect allowed to remain becomes an upstream issue at the
+merge, and the pull request says so. CI runs
+`scripts/check_defects_folder.py` on every pull request, and it fails
+the build when the folder still holds a defect file.
+
 **A release candidate** is a GitHub pre-release, for testers who choose
 it: set the version strings to `<version>-rcN` (step 1, no notes file
 needed), `make check`, commit to `main`, then `gh release create
