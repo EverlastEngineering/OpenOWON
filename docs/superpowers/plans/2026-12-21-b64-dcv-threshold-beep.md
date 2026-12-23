@@ -3,7 +3,7 @@
 **Date:** 2026-12-21
 **Status:** in progress
 **Branch:** `feature/beep-threshold`
-**Decisions:** [`docs/logs/`](../logs/README.md)
+**Decisions:** [`docs/logs/`](../../logs/README.md)
 
 ## What it is
 
@@ -122,7 +122,7 @@ meter: the feature is called **Buzz**, the button shows the threshold
 instead of ON, the setup screen is replaced by a submenu that takes over
 the whole right column, and list-valued rows get a value-selector modal.
 See [the Buzz UI plan](2026-12-22-b64-buzz-ui.md) and the decisions
-[0014](../logs/0014-the-feature-is-called-buzz.md) to
-[0018](../logs/0018-the-sign-row-reads-sign-with-a-glyph.md). The alarm
+[0014](../../logs/0014-the-feature-is-called-buzz.md) to
+[0018](../../logs/0018-the-sign-row-reads-sign-with-a-glyph.md). The alarm
 itself — the threshold, the band, the polarity, the continuity tone — is
 unchanged.

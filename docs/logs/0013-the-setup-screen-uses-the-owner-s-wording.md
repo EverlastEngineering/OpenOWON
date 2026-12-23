@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-21
 **Feature:** B64, a DC volts threshold beep
-**Refines:** the screen text in [0002](0002-the-set-screen-is-first-run-only)
+**Refines:** the screen text in [0002](0002-the-set-screen-is-first-run-only.md)
 
 ## Decision
 

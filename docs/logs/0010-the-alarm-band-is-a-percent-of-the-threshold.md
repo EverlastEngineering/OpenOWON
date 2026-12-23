@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-21
 **Feature:** B64, a DC volts threshold beep
-**Supersedes:** the band rule in [0007](0007-the-alarm-follows-the-value-on-screen)
+**Supersedes:** the band rule in [0007](0007-the-alarm-follows-the-value-on-screen.md)
 
 ## Decision
 

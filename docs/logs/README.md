@@ -22,7 +22,7 @@ taken. The plan the decisions belong to is in
 | 10 | The alarm's band is a percent of the threshold | [0010](0010-the-alarm-band-is-a-percent-of-the-threshold.md) |
 | 11 | The increment is the step everywhere | [0011](0011-the-increment-is-the-step-everywhere.md) |
 | 12 | The alarm is for plain DC volts only | [0012](0012-the-alarm-is-plain-dc-volts-only.md) |
-| 13 | The setup screen uses the owner's wording | [0013](0013-the-setup-screen-uses-the-owner-s-wording) |
+| 13 | The setup screen uses the owner's wording | [0013](0013-the-setup-screen-uses-the-owner-s-wording.md) |
 | 14 | The feature is called Buzz | [0014](0014-the-feature-is-called-buzz.md) |
 | 15 | The Buzz key shows the threshold | [0015](0015-the-buzz-key-shows-the-threshold.md) |
 | 16 | The Buzz submenu replaces the column | [0016](0016-the-buzz-submenu-replaces-the-column.md) |

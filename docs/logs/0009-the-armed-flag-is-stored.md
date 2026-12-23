@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-21
 **Feature:** B64, a DC volts threshold beep
-**Supersedes:** the "Consequences" paragraph of [0006](0006-armed-state-survives-a-power-cycle-only-if-asked)
+**Supersedes:** the "Consequences" paragraph of [0006](0006-armed-state-survives-a-power-cycle-only-if-asked.md)
 
 ## Decision
 
@@ -37,5 +37,5 @@ comes back disarmed.
 - The armed flag is cleared whenever the threshold is cleared, so an
   alarm without a threshold never comes back armed.
 
-The record grows to 62 bytes, as [0008](0008-where-the-new-settings-live-in-the-record)
+The record grows to 62 bytes, as [0008](0008-where-the-new-settings-live-in-the-record.md)
 already described.

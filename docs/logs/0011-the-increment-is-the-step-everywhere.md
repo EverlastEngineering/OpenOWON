@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-21
 **Feature:** B64, a DC volts threshold beep
-**Refines:** [0003](0003-threshold-units-and-increments)
+**Refines:** [0003](0003-threshold-units-and-increments.md)
 
 ## Decision
 
