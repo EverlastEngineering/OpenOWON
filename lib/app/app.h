@@ -92,7 +92,7 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.5-rc3"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.5-rc4"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;

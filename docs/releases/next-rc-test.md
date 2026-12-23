@@ -8,6 +8,16 @@ The RCs are public pre-releases on GitHub, for anyone who wants to test.
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC4: 0.2.5-rc4 (built 2026-12-22, public pre-release)
+
+RC3 plus #41 (R6: ohms autoranging as fast as before RC2; EEVblog #394)
+and #42 (docs: ohms results from #13, two meters in the install guide).
+`make check` passes (521 host tests). Not yet on the owner's meter.
+
+- Meter: `OpenOWON-0.2.5-rc4-xdm1241.bin` 175,120 B (**18 packs**, 9,200 B
+  free), SHA-256 `785a442d…3f23eaac`; `*IDN?` reports `OpenOWON-0.2.5-rc4`.
+- Link: `link-0.2.5-rc4` (no Link or page change).
+
 ## RC3: 0.2.5-rc3 (built 2026-12-21, public pre-release)
 
 RC2 plus #39 (R5: bar graph OFF / ON / CENTRE, ON full width for either
@@ -61,7 +71,7 @@ tests).
 | R2 | MATH dB like stock: off → STATS → dBm → dB → off in volts; dBm or dB in the big digits, the volts and the reference on the line under them; Utility → dB REFERENCE (1 dB, FINE 0.01 dB; -200 to +200 dBm, kept); SCPI, SAVE, recording, graph and the Link page show the same figure (Aldo22) | [#30](https://github.com/halucinatedhex/OpenOWON/pull/30) | [#28](https://github.com/halucinatedhex/OpenOWON/issues/28) | EEVblog #380, #382 | in RC1 |
 | R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | in RC2 |
 | R5 | Bar graph: BAR GRAPH OFF / ON / CENTRE. ON is full width for either sign (the reading's size from the left, a minus at the left end when negative); CENTRE is the bar as it was (zero in the middle for DC and REL). The bar follows every conversion while the digits keep SPEED's pace (at VLO/ULO each sample, not the window's mean); only its strip is redrawn between readings (Aldo22) | [#39](https://github.com/halucinatedhex/OpenOWON/pull/39) | [#38](https://github.com/halucinatedhex/OpenOWON/issues/38) | EEVblog #390 | in RC3 |
-| R6 | Ohms autoranging as fast as before 0.2.5-rc2: issue #32's anti-hunt guard no longer applies to ohms, where an overload means lifted leads (4 MΩ → 100 Ω 303 ms again, not 703; probing parts one after another no longer counts as hunting) (computerchemist) | [#41](https://github.com/halucinatedhex/OpenOWON/pull/41) | [#40](https://github.com/halucinatedhex/OpenOWON/issues/40) | EEVblog #394 | open PR |
+| R6 | Ohms autoranging as fast as before 0.2.5-rc2: issue #32's anti-hunt guard no longer applies to ohms, where an overload means lifted leads (4 MΩ → 100 Ω 303 ms again, not 703; probing parts one after another no longer counts as hunting) (computerchemist) | [#41](https://github.com/halucinatedhex/OpenOWON/pull/41) | [#40](https://github.com/halucinatedhex/OpenOWON/issues/40) | EEVblog #394 | in RC4 |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
 ## Tests (in order of play; ~30 min)
