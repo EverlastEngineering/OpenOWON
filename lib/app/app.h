@@ -134,8 +134,11 @@ typedef enum { MATH_OFF = 0, MATH_STATS, MATH_DBM } app_math_t;
 /* The F5 shortcut (forum #326): what F5 does where it has no job of its own
  * (volts, ohms, continuity, diode, capacitance; frequency, whose SHOW is on
  * the Freq key, and temperature, whose sensor is on the TEMP key: EEVblog
- * #345). Stored: append only. */
-typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
+ * #345). Stored: append only.
+ * F5_BUZZ is after F5_OFF, not before it: the value is stored in the
+ * settings record (byte 48), so the earlier ones keep their numbers
+ * (defect 0001). The menu cycles through the list in its own order. */
+typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_BUZZ, F5_N } app_f5_t;
 
 /* Everything that ends up on screen, as text. Tests assert on this; the
  * renderer draws only from this. */

@@ -210,6 +210,10 @@ static void f5_shortcut(app_t *a)
     case F5_SPEED:  buzz_modal_show(a, BUZZ_MODAL_SPEED, KEY_F5); break;
     case F5_BEEPER: a->beeper = !a->beeper; break;
     case F5_THEME:  buzz_modal_show(a, BUZZ_MODAL_THEME, KEY_F5); break;
+    /* Buzz (defect 0001): the submenu, but only in plain DC volts, where
+     * the alarm is evaluated (docs/logs/0012). */
+    case F5_BUZZ:   if (a->fn == MEAS_DCV && !a->dual && !a->power) buzz_button(a);
+                    break;
     default:        return;
     }
     app_apply_prefs(a);
@@ -660,15 +664,12 @@ APP_COLD void app_key(app_t *a, app_key_t k)
         app_window_restart(a);
         stats_reset(a);
         break;
-    case KEY_F3:     /* VIEW: the modal with the view modes, and Clear (B64) */
+    case KEY_F3:     /* VIEW: the modal with the five view modes (B64) */
         if (a->screen == SCREEN_MEASURE || a->screen == SCREEN_GRAPH)
             buzz_modal_show(a, BUZZ_MODAL_VIEW, KEY_F3);
         break;
-    case KEY_F4: if (a->fn == MEAS_DCV && !a->dual && !a->power) {
-                       buzz_button(a);                    /* B64: the Buzz button */
-                       break;
-                   }
-                   app_clear(a); if (a->power) app_power_clear(a); break;
+    case KEY_F4: app_clear(a); if (a->power) app_power_clear(a); break;  /* defect 0001:
+                   * CLEAR is F4 again; Buzz moved to the F5 shortcut */
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
 
@@ -836,10 +837,9 @@ static uint8_t buzz_view_index(const app_t *a)
 
 static void buzz_view_set(app_t *a, uint8_t idx)
 {
-    if (idx >= 5) {                       /* Clear */
-        app_clear(a);
-        return;
-    }
+    /* The list is the five view modes; Clear is not in it (defect 0001:
+     * CLEAR is the F4 softkey again). */
+    if (idx >= 5) return;
     if (idx < 3) { a->screen = SCREEN_MEASURE; a->mini = idx; a->graph_hist = false; }
     else { a->screen = SCREEN_GRAPH; a->mini = 0; a->graph_hist = (idx == 4); }
 }
@@ -849,7 +849,7 @@ static int buzz_modal_count(buzz_modal_kind_t k)
 {
     switch (k) {
     case BUZZ_MODAL_STEP:  return APP_BUZZ_STEP_N;
-    case BUZZ_MODAL_VIEW:  return 6;               /* the five view modes, and Clear */
+    case BUZZ_MODAL_VIEW:  return 5;               /* the five view modes (defect 0001) */
     case BUZZ_MODAL_SPEED: return APP_NSPEED;
     case BUZZ_MODAL_THEME: return APP_NTHEMES;
     default:               return 0;
@@ -857,8 +857,8 @@ static int buzz_modal_count(buzz_modal_kind_t k)
 }
 
 /* The view modes, in the order the VIEW key cycles them (docs/logs/0019). */
-static const char *const buzz_view_name[6] = {
-    "Numeric", "Numeric + Graph", "Numeric + Histogram", "Graph", "Histogram", "Clear"
+static const char *const buzz_view_name[5] = {
+    "Numeric", "Numeric + Graph", "Numeric + Histogram", "Graph", "Histogram"
 };
 /* The speeds, largest rate first: DOWN is down in the value and down in
  * the list (docs/logs/0022). */
@@ -927,8 +927,7 @@ static bool buzz_modal_key(app_t *a, app_key_t k)
         if (k == a->buzz_modal_key) {
             /* The row's own key cycles to the next value: up the list for
              * the numeric lists (a larger value), on in the cycle for the
-             * others (docs/logs/0022). The View list's Clear is an action,
-             * not a mode, so the cycle skips it. */
+             * others (docs/logs/0022). */
             int d = (a->buzz_modal_kind == BUZZ_MODAL_STEP || a->buzz_modal_kind == BUZZ_MODAL_SPEED) ? -1 : 1;
             int i = (int)a->buzz_modal_sel + d;
             if (a->buzz_modal_kind == BUZZ_MODAL_VIEW) {      /* the modes only */
@@ -2358,25 +2357,9 @@ void app_build_view(app_t *a)
     } else {
         key(v, 0, "REL", a->rel ? "ON" : "OFF");
         key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
-        if (a->fn == MEAS_DCV && !a->dual && !a->power) {
-            /* B64: Buzz, showing the threshold when the alarm is armed
-             * (docs/logs/0015). It sits where CLEAR used to be. */
-            char tb[16];
-            key(v, 3, "Buzz", "Off");
-            buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv, a->buzz_mv);
-            if (a->buzz_armed) {
-                /* The sign, then the threshold: copied with its length, so
-                 * the compiler can see that it fits. */
-                const char *sgn = a->buzz_either_sign ? "\xC2\xB1" : "+";
-                size_t n = strlen(sgn), m = strlen(tb);
-                if (n + m < sizeof v->key_value[3]) {
-                    memcpy(v->key_value[3], sgn, n);
-                    memcpy(v->key_value[3] + n, tb, m + 1);
-                } else
-                    v->key_value[3][0] = 0;
-            }
-        } else
-            key(v, 3, "CLEAR", "");                        /* where Buzz is not */
+        key(v, 3, "CLEAR", "");                            /* defect 0001: CLEAR is
+                                                        * F4 again; Buzz is now the
+                                                        * F5 shortcut */
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
     key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
@@ -2391,11 +2374,37 @@ void app_build_view(app_t *a)
         if (!a_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
     }
     else if (a->math == MATH_DBM) { snprintf(b1, sizeof b1, "%u", meas_dbm_rref[a->rref_idx]); key(v, 4, "REF", b1); }
-    else if (a->f5_key < F5_OFF) {                             /* the F5 shortcut */
-        static const char *const lbl[] = { "SPEED", "BEEPER", "THEME" };
-        static const menu_item_t item[] = { MI_SPEED, MI_BEEPER, MI_THEME };
-        menu_value(a, item[a->f5_key], b1, sizeof b1);
-        key(v, 4, lbl[a->f5_key], b1);
+    else if (a->f5_key != F5_OFF) {                            /* the F5 shortcut */
+        if (a->f5_key == F5_BUZZ) {
+            /* Buzz (defect 0001): the threshold with its sign when the
+             * alarm is armed, as the old fourth softkey showed it
+             * (docs/logs/0015). The alarm is for plain DC volts only
+             * (docs/logs/0012), so elsewhere the button has no job and
+             * the slot stays empty, as the old button did. */
+            if (a->fn == MEAS_DCV && !a->dual && !a->power) {
+                char tb[16];
+                buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv, a->buzz_mv);
+                key(v, 4, "Buzz", "Off");
+                if (a->buzz_armed) {
+                    /* The sign, then the threshold: copied with its length, so
+                     * the compiler can see that it fits. */
+                    const char *sgn = a->buzz_either_sign ? "\xC2\xB1" : "+";
+                    size_t n = strlen(sgn), m = strlen(tb);
+                    if (n + m < sizeof v->key_value[4]) {
+                        memcpy(v->key_value[4], sgn, n);
+                        memcpy(v->key_value[4] + n, tb, m + 1);
+                    } else
+                        v->key_value[4][0] = 0;
+                }
+            }
+        } else {
+            /* SPEED, BEEPER and THEME: each with its own value. Their
+             * stored values are 0, 1 and 2, in that order. */
+            static const char *const lbl[] = { "SPEED", "BEEPER", "THEME" };
+            static const menu_item_t item[] = { MI_SPEED, MI_BEEPER, MI_THEME };
+            menu_value(a, item[a->f5_key], b1, sizeof b1);
+            key(v, 4, lbl[a->f5_key], b1);
+        }
     }
     else key(v, 4, 0, 0);
     /* Our panel has five softkeys (docs/hardware.md): the theme lives in the

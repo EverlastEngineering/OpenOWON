@@ -329,17 +329,20 @@ set acv 0
 key OHM
 run 300
 
-# B64: Buzz, the DC volts threshold alarm. The fourth button on the measure
-# screen is Buzz in DC volts: it opens a submenu that takes the whole right
-# column, where the threshold, the increment and the sign are edited. The
-# Step row opens a value-selector modal, and so do VIEW and SPEED.
+# B64: Buzz, the DC volts threshold alarm. It is one of the F5 shortcuts
+# (Utility -> F5 KEY), so the fifth button opens a submenu that takes the
+# whole right column, where the threshold, the increment and the sign are
+# edited. The Step row opens a value-selector modal, and so do VIEW and
+# SPEED.
 key V
 run 300
 set dcv 2.4
 run 1500
 expect reading 2.4000
-expect key4 Off
-key F4
+send SYST:SETT f5_key,4   # BUZZ: the fifth button is the Buzz shortcut
+run 300
+expect key5 Off            # the fifth button is the Buzz shortcut
+key F5
 run 300
 expect key1 Off
 expect key2 5.0V            # the default threshold
@@ -378,7 +381,9 @@ run 300
 expect key1 On
 key F5                 # Back
 run 300
-expect key4 +10.0V
+expect key5 +10.0V
+send SYST:SETT f5_key,0  # SPEED: the default shortcut is back
+run 300
 set dcv 9.9
 run 1500
 expect reading 9.900

@@ -125,6 +125,28 @@ own key handling explicit:
 - **Bench:** on the graph screen, F4 clears the trace and the F4 slot
   reads CLEAR.
 
+## Partly fixed by defect 0001
+
+The **behaviour** half of this defect went with 0001: F4 on the graph
+screen used to fall through to the measure screen's handler, and that
+handler opened the Buzz submenu invisibly. Now it clears, as the user
+guide says it should.
+
+**What is left** is the **visible** half: the graph screen's fourth
+softkey slot is still **empty**, so the CLEAR button the manual
+describes is still not on the screen. The fix is in `app_build_view()`'s
+`SCREEN_GRAPH` branch, which fills slots 0, 1 and 4 and leaves 3 empty:
+
+```c
+key(v, 0, "SPAN", b1);
+key(v, 1, "SCALE", a->graph_fixed ? "RANGE" : "AUTO");
+key(v, 4, "PAUSE", a->graph_paused ? "ON" : "OFF");
+```
+
+It needs a `key(v, 3, "CLEAR", "")`, and `graph_key()` should claim F4
+so the graph screen never falls through to the measure screen's handler
+for that key.
+
 ## Notes
 
 - This defect is a **consequence** of #1, but it is filed separately

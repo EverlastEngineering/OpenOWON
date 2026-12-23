@@ -603,6 +603,14 @@ static void modal_cycle(app_key_t k)
     app_key(&app, KEY_LEFT);                     /* OK: close it */
 }
 
+/* The Buzz submenu is opened by the F5 shortcut when it is set to BUZZ
+ * (defect 0001: the fourth softkey is CLEAR again). */
+static void buzz_open(void)
+{
+    app.f5_key = F5_BUZZ;
+    app_key(&app, KEY_F5);
+}
+
 /* The theme is a menu item: there is no sixth softkey on our panel. */
 static void set_theme_dark(void)
 {
@@ -2121,16 +2129,98 @@ static void test_hunt_overshoot_goes_back_up_one(void)
 
 /* The measure screen's column, and the submenu it opens (docs/logs/0015,
  * 0016, 0019). */
+/* Defect 0001: the fourth softkey is CLEAR again, and the statistics and
+ * the graph can be cleared from the measure screen in DC volts. The Buzz
+ * submenu is opened by the F5 shortcut when it is set to BUZZ. */
+static void test_buzz_clear_is_back_and_buzz_is_an_f5_shortcut(void)
+{
+    app_select(&app, MEAS_DCV);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);   /* not Buzz */
+
+    /* Collect some statistics, then clear them with F4. */
+    w->dcv = 1.5;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_MATH);                 /* STATS */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(app.st_n > 0);          /* the statistics are there */
+
+    app_key(&app, KEY_F4);                   /* CLEAR */
+    TEST_ASSERT_EQUAL_UINT32(0, app.st_n);   /* they are gone */
+    TEST_ASSERT_FALSE(app.buzz_menu);        /* and the Buzz submenu did not open */
+
+    /* The Buzz shortcut: the F5 softkey opens the submenu. */
+    app.f5_key = F5_BUZZ;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.buzz_menu);
+    app_key(&app, KEY_F5);                   /* Back */
+    TEST_ASSERT_FALSE(app.buzz_menu);
+}
+
+/* Defect 0001: the F5 shortcut's names, and the Utility row's cycle. The
+ * stored value keeps its number, so the cycle has its own order. */
+static void test_buzz_f5_shortcut_list(void)
+{
+    /* The Utility row's value, and the enum's option texts, agree. */
+    menu_goto(MI_F5_KEY);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.menu_value[MI_F5_KEY]);
+
+    /* The cycle: SPEED, BEEPER, THEME, BUZZ, OFF, and round. */
+    static const char *const want[] = { "BEEPER", "THEME", "BUZZ", "OFF", "SPEED" };
+    for (int i = 0; i < 5; i++) {
+        menu_adjust(&app, MI_F5_KEY, +1);
+        app_build_view(&app);
+        TEST_ASSERT_EQUAL_STRING(want[i], app.view.menu_value[MI_F5_KEY]);
+    }
+    /* The stored values of the older choices have not moved: F5_SPEED is 0,
+     * F5_BEEPER 1, F5_THEME 2, F5_OFF 3 (the record's byte 48). */
+    TEST_ASSERT_EQUAL_INT(0, F5_SPEED);
+    TEST_ASSERT_EQUAL_INT(1, F5_BEEPER);
+    TEST_ASSERT_EQUAL_INT(2, F5_THEME);
+    TEST_ASSERT_EQUAL_INT(3, F5_OFF);
+    TEST_ASSERT_EQUAL_INT(4, F5_BUZZ);
+
+    /* The setreg option texts, which the Link page and SYST:SETT:LIST? show,
+     * are in the stored order. */
+    const sr_def_t *d = setreg_find("f5_key");
+    char opt[64];
+    setreg_options(&app, d, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("SPEED/BEEPER/THEME/OFF/BUZZ", opt);
+}
+
+/* Defect 0001: Clear is not in the View modal's list any more. */
+static void test_buzz_view_modal_has_no_clear(void)
+{
+    app_key(&app, KEY_F3);                   /* VIEW */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_UINT8(5, app.view.buzz_modal_n);
+    for (int i = 0; i < app.view.buzz_modal_n; i++)
+        TEST_ASSERT_TRUE(strcmp(app.view.buzz_modal_item[i], "Clear") != 0);
+    /* And the list is the five view modes. */
+    TEST_ASSERT_EQUAL_STRING("Numeric", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("Numeric + Graph", app.view.buzz_modal_item[1]);
+    TEST_ASSERT_EQUAL_STRING("Numeric + Histogram", app.view.buzz_modal_item[2]);
+    TEST_ASSERT_EQUAL_STRING("Graph", app.view.buzz_modal_item[3]);
+    TEST_ASSERT_EQUAL_STRING("Histogram", app.view.buzz_modal_item[4]);
+}
+
 static void test_buzz_button_and_submenu(void)
 {
+    app.f5_key = F5_BUZZ;                       /* the Buzz shortcut */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("REL", app.view.key_label[0]);
     TEST_ASSERT_EQUAL_STRING("RANGE", app.view.key_label[1]);   /* back where it was */
     TEST_ASSERT_EQUAL_STRING("VIEW", app.view.key_label[2]);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[3]);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);   /* defect 0001: CLEAR is
+                                                                * the fourth softkey again */
+    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[4]);
 
-    app_key(&app, KEY_F4);                       /* the Buzz button */
+    app_key(&app, KEY_F5);                       /* the Buzz button */
     TEST_ASSERT_TRUE(app.buzz_menu);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[0]);
@@ -2155,27 +2245,28 @@ static void test_buzz_button_and_submenu(void)
  * (docs/logs/0015, 0018). */
 static void test_buzz_shows_the_threshold(void)
 {
+    app.f5_key = F5_BUZZ;                          /* the Buzz shortcut */
     app.buzz_th_mv = 10500;                       /* 10.5 V */
     app.buzz_armed = true;
     app.buzz_either_sign = true;                  /* either sign */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[3]);
-    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "10.5V", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "10.5V", app.view.key_value[4]);
 
     app.buzz_either_sign = false;                 /* positive only */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("+10.5V", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("+10.5V", app.view.key_value[4]);
 
     app.buzz_armed = false;
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[3]);
+    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[4]);
 }
 
 /* The submenu's rows: the threshold by the increment, the increment through
  * its modal, the sign as a toggle (docs/logs/0016, 0017, 0022). */
 static void test_buzz_submenu_edits(void)
 {
-    app_key(&app, KEY_F4);                        /* the submenu */
+    buzz_open();                                 /* the submenu */
     TEST_ASSERT_TRUE(app.buzz_menu);
 
     app_key(&app, KEY_UP);                        /* the threshold, by 1 V */
@@ -2232,7 +2323,7 @@ static void test_buzz_submenu_edits(void)
  * (docs/logs/0020, 0021). */
 static void test_buzz_range_key(void)
 {
-    app_key(&app, KEY_F4);                        /* the submenu */
+    buzz_open();                                 /* the submenu */
     TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.buzz_row);
     app_key(&app, KEY_LEFT);                      /* the unit */
     TEST_ASSERT_TRUE(app.buzz_mv);
@@ -2264,7 +2355,7 @@ static void test_buzz_factory_defaults(void)
     TEST_ASSERT_FALSE(app.buzz_armed);                 /* the buzzer is off */
     TEST_ASSERT_FALSE(app.buzz_mv);                    /* volts, not millivolts */
 
-    app_key(&app, KEY_F4);                            /* the submenu */
+    buzz_open();                                     /* the submenu */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[1]);
     TEST_ASSERT_EQUAL_STRING("1V", app.view.key_value[2]);
@@ -2306,7 +2397,7 @@ static void test_buzz_alarm_always_stops(void)
 static void test_buzz_threshold_precision(void)
 {
     app.buzz_th_mv = 90;                             /* 90 mV */
-    app_key(&app, KEY_F4);
+    buzz_open();
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("0.09V", app.view.key_value[1]);
 
@@ -2333,7 +2424,7 @@ static void test_buzz_threshold_precision(void)
  * with the row that is selected (docs/logs/0025). */
 static void test_buzz_key_hint(void)
 {
-    app_key(&app, KEY_F4);                            /* the submenu */
+    buzz_open();                                     /* the submenu */
     app_build_view(&app);
     TEST_ASSERT_TRUE(app.view.hint_on);
     TEST_ASSERT_EQUAL_STRING("raise threshold", app.view.hint[0]);
@@ -2353,7 +2444,7 @@ static void test_buzz_key_hint(void)
  */
 static void test_buzz_hint_key_pictures(void)
 {
-    app_key(&app, KEY_F4);                            /* the submenu */
+    buzz_open();                                     /* the submenu */
     sim_board_run(&app, 600);
     fb_t f;
     fb_init(&f, full, SCR_W, SCR_H);
@@ -2412,7 +2503,7 @@ static void test_buzz_millivolts(void)
 {
     app.buzz_mv = true;
     app.buzz_th_mv = 12;                          /* 12.0 mV */
-    app_key(&app, KEY_F4);
+    buzz_open();
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("12.0mV", app.view.key_value[1]);
 
@@ -2433,25 +2524,27 @@ static void test_buzz_view_and_speed_modals(void)
     TEST_ASSERT_EQUAL_INT(BUZZ_MODAL_VIEW, app.buzz_modal_kind);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("VIEW", app.view.buzz_modal_title);
-    TEST_ASSERT_EQUAL_UINT8(6, app.view.buzz_modal_n);
+    TEST_ASSERT_EQUAL_UINT8(5, app.view.buzz_modal_n);   /* the five view modes:
+                                                            * Clear is not among them
+                                                            * (defect 0001) */
     TEST_ASSERT_EQUAL_STRING("Numeric", app.view.buzz_modal_item[0]);
     TEST_ASSERT_EQUAL_STRING("Numeric + Graph", app.view.buzz_modal_item[1]);
-    TEST_ASSERT_EQUAL_STRING("Clear", app.view.buzz_modal_item[5]);
 
     app_key(&app, KEY_DOWN);                      /* the next view mode */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_INT(1, app.mini);           /* Numeric + Graph */
 
-    app_key(&app, KEY_DOWN);
-    app_key(&app, KEY_DOWN);
-    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);                      /* Numeric + Histogram */
+    app_key(&app, KEY_DOWN);                      /* Graph */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    TEST_ASSERT_FALSE(app.graph_hist);
 
-    app_key(&app, KEY_DOWN);                      /* Clear */
+    app_key(&app, KEY_DOWN);                      /* Histogram */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
-    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_TRUE(app.graph_hist);
+
+    app_key(&app, KEY_DOWN);                      /* and round to Numeric */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
     app_key(&app, KEY_LEFT);                      /* OK closes it */
@@ -3641,9 +3734,17 @@ static void test_menu_and_setreg_f5_key(void)
     menu_goto(MI_F5_KEY);
     app_key(&app, KEY_RIGHT);
     TEST_ASSERT_EQUAL_INT(F5_BEEPER, app.f5_key);
-    app_key(&app, KEY_LEFT); app_key(&app, KEY_LEFT);                 /* wraps to OFF */
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_INT(F5_THEME, app.f5_key);
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_INT(F5_BUZZ, app.f5_key);       /* defect 0001: BUZZ is in
+                                                         * the rotation */
+    menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("BUZZ", b);
+    app_key(&app, KEY_RIGHT);
     TEST_ASSERT_EQUAL_INT(F5_OFF, app.f5_key);
     menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    app_key(&app, KEY_RIGHT);                          /* and round to SPEED */
+    TEST_ASSERT_EQUAL_INT(F5_SPEED, app.f5_key);
     const sr_def_t *d = setreg_find("f5_key");
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
@@ -6471,6 +6572,9 @@ int main(void)
     RUN_TEST(test_backlight_dims_and_first_key_only_wakes);
     RUN_TEST(test_graph_softkeys);
     RUN_TEST(test_new_preferences_persist_and_old_records_load);
+    RUN_TEST(test_buzz_clear_is_back_and_buzz_is_an_f5_shortcut);
+    RUN_TEST(test_buzz_f5_shortcut_list);
+    RUN_TEST(test_buzz_view_modal_has_no_clear);
     RUN_TEST(test_buzz_button_and_submenu);
     RUN_TEST(test_buzz_factory_defaults);
     RUN_TEST(test_buzz_alarm_always_stops);

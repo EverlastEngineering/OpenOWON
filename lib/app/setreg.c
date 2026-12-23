@@ -183,7 +183,10 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
 static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
 {
     static const char *const gauge[] = { "AUTO", "ON", "OFF" };
-    static const char *const f5[] = { "SPEED", "BEEPER", "THEME", "OFF" };
+    /* The F5 shortcut's names, indexed by the stored value. NOTE: the same
+     * list is in lib/app/menu.c (the Utility row's value). Change both
+     * together. */
+    static const char *const f5[] = { "SPEED", "BEEPER", "THEME", "OFF", "BUZZ" };
     static const char *const tunit[] = { "\xC2\xB0" "C", "\xC2\xB0" "F", "K" };
     switch (d->item) {
     case MI_DIM:

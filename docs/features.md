@@ -63,9 +63,9 @@ Key names are the front-panel labels from OWON's manual.
 | --- | --- |
 | F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
 | F2 | auto ↔ manual range |
-| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram — and **Clear**, which clears the statistics and the graph. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it |
-| F4 | **Buzz** in DC volts (below); elsewhere, clear the statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. Pressing it opens a list of the speeds — High, Medium, Low, Very low, Ultra low — beside the keys, with UP/DOWN moving through it and the **RANGE key** closing it. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it |
+| F4 | **Clear**: clears the statistics and the graph |
+| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. Pressing it opens a list of the speeds — High, Medium, Low, Very low, Ultra low — beside the keys, with UP/DOWN moving through it and the **RANGE key** closing it. The other choices are **Beeper** (the tone on and off), **Theme** (a list of the themes) and **Buzz** (the threshold alarm, in DC volts — below). In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -176,11 +176,12 @@ For pinouts: set a voltage, and the meter sounds while the reading is at
 or above it. Put the probe on a rail and you hear it without looking at
 the screen.
 
-In DC volts the fourth button on the measure screen is **Buzz**. It shows
-**Off** while the alarm is off, and the threshold itself once it is armed:
-**±10.5V** (a reading of either sign counts) or **+10.5V** (only a
-positive one). Press it and the whole right-hand column becomes the Buzz
-submenu:
+Buzz is one of the **F5 shortcuts**: choose **Buzz** in Utility → **F5
+key**, and the fifth button on the measure screen is **Buzz**, in DC
+volts. It shows **Off** while the alarm is off, and the threshold itself
+once it is armed: **±10.5V** (a reading of either sign counts) or
+**+10.5V** (only a positive one). Press it and the whole right-hand
+column becomes the Buzz submenu:
 
 | Key | Row | Does |
 | --- | --- | --- |
@@ -193,6 +194,10 @@ submenu:
 The submenu takes the column, so REL, RANGE, VIEW and the F5 shortcut
 wait until you leave it. The threshold is edited live: there is no OK and
 no Cancel, and **Back** is both.
+
+Buzz is for plain DC volts, so the **Buzz** button only appears there:
+in AC volts, in the dual display and in power mode the fifth button
+keeps its usual job, and the alarm stays silent.
 
 **The RANGE key** under the display is the **OK** of a list: it closes
 one. In the Buzz submenu it switches the threshold between **mV** and

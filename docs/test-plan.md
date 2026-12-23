@@ -595,9 +595,10 @@ under 600 ms, ohms under 1.5 s (`test_ranging`, at the chip's conversion rates w
 **T-BEEP-ALARM.** DC volts, a supply on the input (or a battery and a
 potentiometer). ~10 min.
 
-1. The fourth button on the measure screen reads **Buzz**, and its value
-   **Off**. **Pass:** both, in DC volts; in AC volts the button clears
-   the statistics, as before.
+1. In Utility → **F5 KEY**, choose **Buzz**. On the measure screen in
+   DC volts the **fifth** button now reads **Buzz**, and its value
+   **Off**. **Pass:** both, in DC volts; in AC volts the fifth button
+   keeps its usual job (the shortcut is DC volts only).
 2. Press **Buzz**: the whole right column becomes Buzz / Thres / Step /
    Sign / Back. **Pass:** the five rows, with the reading still on the
    screen.
@@ -626,6 +627,11 @@ potentiometer). ~10 min.
 8. **Back**: the measure screen is back, and the Buzz button shows the
    threshold with its sign: **+5.0V** by default (the sign rule starts
    at the positive side). **Pass:** both.
+
+8b. **CLEAR is the fourth button** on the measure screen, in DC volts.
+   Turn MATH → STATS on, let a few readings gather, and press F4: the
+   MIN/MAX/AVG line goes. **Pass:** the statistics are cleared, and the
+   Buzz submenu does **not** open.
 9. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
    Histogram, Graph, Histogram, Clear) with the current one highlighted;
    **SPEED** opens the speeds (High, Medium, Low, Very low, Ultra low).
@@ -644,6 +650,10 @@ potentiometer). ~10 min.
     the button on the measure screen follows (+5.0V). With **+**, a
     reading of −5.1 V does not sound the alarm; with **±** it does.
     **Pass:** both.
+
+12b. The **VIEW** list has five entries — Numeric, Numeric + Graph,
+    Numeric + Histogram, Graph, Histogram — and **no Clear**. **Pass:**
+    the five, and no Clear.
 13. The threshold shows the value it has: 90 mV reads **0.09V**, not
     **0.0V**. Up by 1 V from there it reads **1.0V** — the 90 mV is
     dropped, not carried over. **Pass:** both readings.

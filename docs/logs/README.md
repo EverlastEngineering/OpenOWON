@@ -39,3 +39,4 @@ taken. The plan the decisions belong to is in
 | 27 | The Range key always changes the unit | [0027](0027-the-range-key-always-changes-the-unit.md) |
 | 28 | The key pictures point the way they act | [0028](0028-the-key-pictures-point-the-way-they-act.md) |
 | 29 | A test that is never run is not a test | [0029](0029-a-test-that-is-never-run-is-not-a-test.md) |
+| 30 | Clear is F4 again; Buzz is an F5 shortcut | [0030](0030-clear-is-f4-again-and-buzz-is-an-f5-shortcut.md) |

@@ -182,7 +182,12 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         break;
     case MI_SPEED:     snprintf(out, cap, "%s", app_speed_name[a->rate % APP_NSPEED]); break;
     case MI_F5_KEY: {
-        static const char *const f5[F5_N] = { "SPEED", "BEEPER", "THEME", "OFF" };
+        /* The F5 shortcut's names, indexed by the stored value (BUZZ is
+         * after OFF, so the older values keep their numbers; the menu's
+         * cycle has its own order below). NOTE: the same list is in
+         * lib/app/setreg.c (the enum's option texts, which the Link page
+         * and SYST:SETT:LIST? show). Change both together. */
+        static const char *const f5[F5_N] = { "SPEED", "BEEPER", "THEME", "OFF", "BUZZ" };
         snprintf(out, cap, "%s", f5[a->f5_key < F5_N ? a->f5_key : F5_OFF]);
         break;
     }
@@ -332,7 +337,18 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_BUZZ_PWR:  a->buzz_powerup = !a->buzz_powerup; break;
     case MI_SPEED:     a->rate = app_speed_step(a->rate, dir, false); break;   /* ULO .. HIGH (issue #70) */
     case MI_SERIAL_SHOW: a->serial_show = (uint8_t)((a->serial_show + APP_NSERIAL + dir) % APP_NSERIAL); break;
-    case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
+    case MI_F5_KEY: {
+        /* The cycle's order: SPEED, BEEPER, THEME, BUZZ, OFF. It is not the
+         * enum's order (F5_BUZZ is after F5_OFF, so the stored values of
+         * the older choices keep their numbers), so the cycle goes through
+         * this list (defect 0001). */
+        static const app_f5_t order[] = { F5_SPEED, F5_BEEPER, F5_THEME, F5_BUZZ, F5_OFF };
+        const int n = (int)(sizeof order / sizeof order[0]);
+        int i = 0;
+        while (i < n && order[i] != a->f5_key) i++;
+        a->f5_key = order[(i + n + dir) % n];
+        break;
+    }
     case MI_TEMP_UNIT: a->temp_unit = (meas_tunit_t)((a->temp_unit + 3 + dir) % 3); break;
     case MI_DBM_REF:   a->rref_idx = clampi(a->rref_idx + dir, 0, MEAS_NRREF - 1); break;
     case MI_DB_REF:                                      /* issue #28: 1 dB, or 0.01 dB on FINE */

@@ -74,8 +74,13 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 1 | [Clear was moved off F4 and the Buzz button took its place](0001-clear-must-come-back-to-f4.md) | critical | open |
-| 2 | [The graph and histogram screens have no Clear, and F4 opens the Buzz submenu invisibly](0002-the-graph-screens-have-no-clear.md) | critical | open |
+| 2 | [The graph and histogram screens have no Clear, and F4 opens the Buzz submenu invisibly](0002-the-graph-screens-have-no-clear.md) | critical | open — the behaviour was fixed with defect 1; the visible CLEAR button is still missing |
 | 3 | [The VIEW modal vanishes when the view changes, but stays live](0003-the-view-modal-vanishes-on-the-graph.md) | critical | open |
 | 4 | [The Range key closes the Step modal without changing anything](0004-the-range-key-closes-the-step-modal.md) | critical | open |
 | 5 | [BUZZ AT POWER UP should read RECALL](0005-buzz-at-power-up-should-read-recall.md) | major | open |
+
+Defect **1** — Clear was moved off F4 and the Buzz button took its place
+— was **fixed on 2026-12-23** (decision
+[0030](../logs/0030-clear-is-f4-again-and-buzz-is-an-f5-shortcut.md)):
+CLEAR is F4 again and Buzz is one of the F5 shortcuts. Its file is
+gone, as the rule says.
