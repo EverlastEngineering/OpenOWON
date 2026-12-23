@@ -2192,6 +2192,42 @@ static void test_buzz_f5_shortcut_list(void)
 }
 
 /* Defect 0001: Clear is not in the View modal's list any more. */
+/* Defect 0002: the graph and histogram screens have a CLEAR button, and
+ * F4 there clears the trace and the statistics instead of falling through
+ * to the measure screen's handler (which opened the Buzz submenu
+ * invisibly: the graph screen draws its own column). */
+static void test_buzz_graph_screen_has_clear(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = 2.4;
+    sim_board_run(&app, 2000);
+    app_key(&app, KEY_F3);                   /* VIEW: the modal */
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);                 /* Graph */
+    sim_board_run(&app, 400);
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+
+    /* The button is there: the fourth softkey reads CLEAR. */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);
+
+    /* And F4 clears, without opening the Buzz submenu. */
+    app_key(&app, KEY_LEFT);                 /* OK: close the View modal */
+    sim_board_run(&app, 200);
+    app_key(&app, KEY_F4);
+    TEST_ASSERT_FALSE(app.buzz_menu);        /* not the Buzz submenu */
+    TEST_ASSERT_EQUAL_UINT32(0, app.st_n);   /* the statistics are cleared */
+
+    /* The histogram screen has the same button. */
+    app_key(&app, KEY_F3);                   /* VIEW: the modal */
+    app_key(&app, KEY_DOWN);                 /* down to Histogram */
+    sim_board_run(&app, 400);
+    TEST_ASSERT_TRUE(app.graph_hist);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);
+}
+
 static void test_buzz_view_modal_has_no_clear(void)
 {
     app_key(&app, KEY_F3);                   /* VIEW */
@@ -6574,6 +6610,7 @@ int main(void)
     RUN_TEST(test_new_preferences_persist_and_old_records_load);
     RUN_TEST(test_buzz_clear_is_back_and_buzz_is_an_f5_shortcut);
     RUN_TEST(test_buzz_f5_shortcut_list);
+    RUN_TEST(test_buzz_graph_screen_has_clear);
     RUN_TEST(test_buzz_view_modal_has_no_clear);
     RUN_TEST(test_buzz_button_and_submenu);
     RUN_TEST(test_buzz_factory_defaults);

@@ -306,13 +306,17 @@ static bool a_jack_avail(const app_t *a)
     return !a->p->range_avail || a->p->range_avail(a->fn, READOUT_CURRENT_A_FIRST);
 }
 
-/* Softkeys on the graph screen: F1 span, F2 scale, F5 pause. F3 (view),
- * F4 (clear) and F6 (theme) mean the same on both screens. */
+/* Softkeys on the graph screen: F1 span, F2 scale, F4 clear, F5 pause. F3
+ * (view) and F6 (theme) mean the same on both screens.
+ * F4 is claimed here, so the graph screen never falls through to the
+ * measure screen's handler for it (defect 0002: it opened the Buzz
+ * submenu invisibly, because the graph screen draws its own column). */
 static bool graph_key(app_t *a, app_key_t k)
 {
     switch (k) {
     case KEY_F1: a->span_idx = (uint8_t)((a->span_idx + 1) % APP_NSPAN); graph_reset(a); return true;
     case KEY_F2: a->graph_fixed = !a->graph_fixed; return true;
+    case KEY_F4: app_clear(a); return true;
     case KEY_F5: a->graph_paused = !a->graph_paused; return true;
     default:     return false;
     }
@@ -2342,6 +2346,8 @@ void app_build_view(app_t *a)
         else snprintf(b1, sizeof b1, "%lu min", (unsigned long)((sec + 30) / 60));
         key(v, 0, "SPAN", b1);
         key(v, 1, "SCALE", a->graph_fixed ? "RANGE" : "AUTO");
+        key(v, 3, "CLEAR", "");                    /* defect 0002: the button the
+                                                 * user guide documents */
         key(v, 4, "PAUSE", a->graph_paused ? "ON" : "OFF");
     } else if (a->buzz_menu) {
         /* B64: the Buzz submenu takes the whole column (docs/logs/0016), so

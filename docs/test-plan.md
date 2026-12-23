@@ -633,9 +633,14 @@ potentiometer). ~10 min.
    MIN/MAX/AVG line goes. **Pass:** the statistics are cleared, and the
    Buzz submenu does **not** open.
 9. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
-   Histogram, Graph, Histogram, Clear) with the current one highlighted;
+   Histogram, Graph, Histogram) with the current one highlighted;
    **SPEED** opens the speeds (High, Medium, Low, Very low, Ultra low).
    **Pass:** both lists, and the RANGE key closing them.
+
+9b. On the **graph** and **histogram** screens the fourth button reads
+   **Clear**, and pressing it clears the trace and the statistics.
+   **Pass:** the button reads Clear, the trace starts afresh, and the
+   Buzz submenu does **not** open behind the graph.
 10. With the supply below the threshold the meter is quiet; above it,
     the continuity tone sounds and stops when the reading falls below.
     **Pass:** the tone starts at the threshold and stops within a band
