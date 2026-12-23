@@ -84,7 +84,7 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 3 | [F5 is blank on the other screens](0003-f5-is-blank-on-the-other-screens.md) | major | open |
+| 3 | [F5 is blank on the other screens](0003-f5-is-blank-on-the-other-screens.md) | major | planned (0038) |
 
 Defect **1** — Clear was moved off F4 and the Buzz button took its place
 — was **fixed on 2026-12-23** (decision
@@ -136,6 +136,16 @@ was **fixed on 2026-12-23** (decision
 of six, the RANGE key is **OK** (it closes the list and the selection
 goes back to Thres, and it leaves the submenu from any other row), and
 the threshold's unit follows its value. Its file is gone.
+
+Defect **3** — with Buzz as the F5 shortcut, the fifth button is blank
+on every screen but DC volts — is **planned, not fixed** (decision
+[0038](../logs/0038-the-buzz-alarm-on-every-screen.md)): the threshold
+becomes per function, in that function's own unit; the ladder is one
+table of six decades; the threshold's text uses the reading's own
+formatter; the alarm compares in the same unit; and the settings record
+grows from 65 to 96 bytes of 112. Three points are still the owner's to
+decide. Its file stays, because the code is not touched until the plan
+is agreed.
 
 Defect **4** — the graph showed through the hint's text on the Num+Graph
 and Num+Histogram screens — was **not fixed**: it was **superseded by

@@ -47,3 +47,4 @@ taken. The plan the decisions belong to is in
 | 35 | The open-defects folder has a CI gate | [0035](0035-the-open-defects-folder-has-a-ci-gate.md) |
 | 36 | The threshold adds the increment | [0036](0036-the-threshold-adds-the-increment.md) |
 | 37 | One step ladder, and the Range key is OK | [0037](0037-one-step-ladder-and-the-range-key-is-ok.md) |
+| 38 | The Buzz alarm on every screen: the plan | [0038](0038-the-buzz-alarm-on-every-screen.md) |
