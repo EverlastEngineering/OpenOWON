@@ -1,0 +1,81 @@
+# Current defects
+
+**A defect file in this folder is an open bug in the work in progress.**
+Each file describes one defect that is known, is not yet fixed, and is
+being worked on now.
+
+The folder is a working list, not an archive. Its rules:
+
+- **A defect file stays here until the defect is fixed.** When it is
+  fixed, the file is **deleted** — the fix is the record, and the commit
+  message and the decision log say what was wrong and why.
+- **A defect that is allowed to remain** — a deliberate decision to ship
+  with the defect known — is filed as a **GitHub issue on the upstream
+  repository** at the time of the merge. The pull request must say so,
+  name the issue, and point at this file. The file then moves out of this
+  folder, because the upstream issue is now the record.
+- **The folder must hold nothing but this README when the work merges to
+  `main`.** An empty folder (this README alone) means: every defect found
+  was either fixed or turned into an upstream issue before the merge.
+
+The check above is mechanical, so it should be automated. A CI gate on
+merging to `main` — failing the build when any file other than this
+README is present in `docs/current-defects/` — is the obvious form of it,
+and it is a good candidate for a later change. Until it exists, the
+check is manual and belongs in the pull request's checklist.
+
+## The folder's shape
+
+```
+docs/current-defects/
+  README.md                       this file, always
+  NNNN-short-slug.md              one per open defect
+  repro/                          the simulator scripts that show a defect
+```
+
+The `repro/` folder holds the scripts that reproduce a defect on the
+host, so the evidence is not a claim but a command:
+
+```sh
+make -s -C tools sim && ./build/meter-sim docs/current-defects/repro/repro-view-modal.sim
+```
+
+The shots land in `build/` and are not committed. A defect's file says
+which script shows it and what to look at in the pictures.
+
+**The gate, when it is written,** is: no file in `docs/current-defects/`
+other than `README.md`, and no directory under it, at the merge. The
+`repro/` folder therefore goes when its last defect is fixed — or, if a
+defect is allowed to remain and becomes an upstream issue, the script
+goes with the defect file and the issue carries the description.
+
+## Naming
+
+`NNNN-short-slug.md`, numbered in the order the defects were filed, so
+the numbers stay stable and the folder can be read in order. The number
+is not the defect's identity in the tracker: once a defect is fixed and
+its file deleted, the number is never reused.
+
+Each file has the same shape:
+
+| Section | What it holds |
+| --- | --- |
+| **Status** | open, and the branch it was found on |
+| **Severity** | critical, major or minor, and why |
+| **Where** | the files and the functions involved |
+| **What happens** | the steps to reproduce it |
+| **What should happen** | the expected behaviour |
+| **Cause** | why it happens, in the code |
+| **Fix** | the approach, and anything it depends on |
+| **Tests** | the host test that will fail before the fix and pass after, and the bench step |
+| **Notes** | anything else the fixer needs to know |
+
+## The list
+
+| # | Defect | Severity | Status |
+| --- | --- | --- | --- |
+| 1 | [Clear was moved off F4 and the Buzz button took its place](0001-clear-must-come-back-to-f4.md) | critical | open |
+| 2 | [The graph and histogram screens have no Clear, and F4 opens the Buzz submenu invisibly](0002-the-graph-screens-have-no-clear.md) | critical | open |
+| 3 | [The VIEW modal vanishes when the view changes, but stays live](0003-the-view-modal-vanishes-on-the-graph.md) | critical | open |
+| 4 | [The Range key closes the Step modal without changing anything](0004-the-range-key-closes-the-step-modal.md) | critical | open |
+| 5 | [BUZZ AT POWER UP should read RECALL](0005-buzz-at-power-up-should-read-recall.md) | major | open |

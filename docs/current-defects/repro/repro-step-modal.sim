@@ -1,0 +1,34 @@
+# Reproduces defect 0004: the RANGE key closes the Step modal without
+# changing anything.
+#
+#   make -s -C tools sim && ./build/meter-sim docs/current-defects/repro-step-modal.sim
+#
+# The shots land in build/ (not committed). What to look at:
+#
+#   dbg-d4-submenu.png      the Buzz submenu
+#   dbg-d4-step-modal.png   the STEP modal up. The hint is NOT shown: the
+#                           modal and the hint are mutually exclusive.
+#   dbg-d4-after-left.png   after ONE RANGE press: the modal is gone, the
+#                           hint is there, and the threshold still reads
+#                           5.0V — the unit has not changed. The RANGE
+#                           key needs a second press to do the one thing
+#                           it is there for.
+
+set dcv 1.5
+run 800
+
+key F4                 # the Buzz submenu
+run 400
+shot build/dbg-d4-submenu.bmp
+
+key F3                 # the Step row: the modal opens
+run 400
+shot build/dbg-d4-step-modal.bmp
+
+key LEFT               # Range: closes the modal, changes nothing
+run 400
+shot build/dbg-d4-after-left.bmp
+
+key LEFT               # Range again: only now does the unit change,
+run 400                # and the modal is no longer up to show it
+shot build/dbg-d4-after-left2.bmp
