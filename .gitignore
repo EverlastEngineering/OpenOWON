@@ -48,3 +48,6 @@ backups/*
 
 # Personal Claude Code instructions (each developer's own workflow).
 CLAUDE.local.md
+
+# The owner's scratch notes.
+docs/jason-notes.md
