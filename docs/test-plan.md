@@ -622,7 +622,7 @@ potentiometer). ~10 min.
 8. **Back**: the measure screen is back, and the Buzz button shows the
    threshold with its sign: **+5.0V** by default (the sign rule starts
    at the positive side). **Pass:** both.
-8. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
+9. **VIEW** opens a list of the views (Numeric, Numeric + Graph, Numeric +
    Histogram, Graph, Histogram, Clear) with the current one highlighted;
    **SPEED** opens the speeds (High, Medium, Low, Very low, Ultra low).
    **Pass:** both lists, and the RANGE key closing them.
