@@ -128,8 +128,6 @@ int main(int argc, char **argv)
             double *p = (sscanf(a1, "%31s %lf", q, &v) == 2) ? quantity(w, q) : NULL;
             if (!p) { fprintf(stderr, "%d: bad set '%s'\n", lineno, a1); return 2; }
             *p = v;
-        } else if (!strcmp(cmd, "clear")) {  /* the Clear action (B64) */
-            app_clear(&app);
         } else if (!strcmp(cmd, "key")) {
             size_t i;
             for (i = 0; i < sizeof keys / sizeof keys[0]; i++)

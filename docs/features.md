@@ -54,8 +54,7 @@ Key names are the front-panel labels from OWON's manual.
   current, **leave the V jack empty**: a voltage on it above ~2 V adds to
   the reading.
 - **UP / DOWN** choose a range by hand, which switches autoranging off.
-- **F2** (the RANGE button on the screen) turns autoranging back on, and
-  so does the **RANGE key** under the display.
+- **F2** turns autoranging back on.
 
 ### Softkeys
 
@@ -63,9 +62,9 @@ Key names are the front-panel labels from OWON's manual.
 | --- | --- |
 | F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
 | F2 | auto ↔ manual range |
-| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram — and **Clear**, which clears the statistics and the graph. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it |
-| F4 | **Buzz** in DC volts (below); elsewhere, clear the statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. Pressing it opens a list of the speeds — High, Medium, Low, Very low, Ultra low — beside the keys, with UP/DOWN moving through it and the **RANGE key** closing it. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
+| F4 | clear statistics and the graph |
+| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -169,81 +168,6 @@ SPEED still sets how fast the front end converts. Only the bar's strip is
 redrawn between readings. HOLD and auto-hold freeze the bar with the
 digits. Continuity's bar keeps the display's pace, so its beeper stays as
 quick as it is.
-
-### Buzz: a threshold alarm (DC volts)
-
-For pinouts: set a voltage, and the meter sounds while the reading is at
-or above it. Put the probe on a rail and you hear it without looking at
-the screen.
-
-In DC volts the fourth button on the measure screen is **Buzz**. It shows
-**Off** while the alarm is off, and the threshold itself once it is armed:
-**±10.5V** (a reading of either sign counts) or **+10.5V** (only a
-positive one). Press it and the whole right-hand column becomes the Buzz
-submenu:
-
-| Key | Row | Does |
-| --- | --- | --- |
-| F1 | **Buzz** | the alarm on and off. Two states, so it just toggles |
-| F2 | **Thres** | the threshold. Press it, then UP/DOWN changes it by the increment |
-| F3 | **Step** | the increment the arrows move the threshold by. Pressing it opens a list of them beside the keys, with the current one highlighted |
-| F4 | **Sign** | which sign counts: **±** (either) or **+** (positive only). Two states, so it just toggles |
-| F5 | **Back** | back to the measure screen |
-
-The submenu takes the column, so REL, RANGE, VIEW and the F5 shortcut
-wait until you leave it. The threshold is edited live: there is no OK and
-no Cancel, and **Back** is both.
-
-**The RANGE key** under the display is the **OK** of a list: it closes
-one. In the Buzz submenu it switches the threshold between **mV** and
-**V**, on every row of the submenu. It never closes the submenu: the
-**Back** softkey does that.
-
-**mV or V.** The threshold is shown in volts by default, and the
-increments are then 0.1 V, 1 V, 10 V and 100 V. The RANGE key switches it
-to millivolts: the threshold reads to 1 mV ("12.0mV") and the increments
-become 1 mV, 10 mV, 100 mV and 1 V. The threshold itself does not change;
-only the way it is shown and the size of the step do.
-
-**What the threshold shows is the value it has.** In volts it is written
-to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping moves the
-threshold by whole steps, and the part of the value the step cannot show
-is dropped first: 90 mV with a 1 V step goes up to 1.0 V, not 1.09 V.
-
-**Lists beside the keys.** Wherever a control has a list of choices —
-the increment, the view, the speed — pressing it opens the list beside
-the key column, with the current choice highlighted in reverse video.
-UP and DOWN move through it and the value follows; pressing the key again
-moves to the next choice; the **RANGE key** closes the list. The list
-always runs from the largest value to the smallest, so DOWN is down in
-the value as well as down the list.
-
-**The keys say what they will do.** While the submenu is up, the space
-under the reading carries a hint, one line for each key that acts on the
-selected row — with little pictures of the panel's own keys:
-
-```
-  [^]      raise threshold        (the Step row: raise step)
-  [RANGE]  mV / V
-  [v]      lower threshold        (the Step row: lower step)
-```
-
-**The sound** is the continuity beep, sustained for as long as the
-reading is at or above the threshold. It stops a band below it — 1% of
-the threshold, at least 2 mV and at most a quarter of the threshold — so
-a reading sitting on the threshold does not chatter, and the alarm can
-always be stopped.
-
-The alarm follows the reading as displayed, REL included, and it is for
-plain DC volts only: in the dual display and in power mode it stays
-silent, and the button is RANGE there again.
-
-Whether the alarm comes back armed after the meter is switched off and
-on is Utility → **BUZZ AT POWER UP**.
-
-**The defaults.** A meter that has never been set up starts with a
-threshold of **5 V**, a step of **1 V**, the **"+"** sign (only a positive
-reading counts) and the alarm **off**.
 
 ### HI-RES: one more digit in DC volts
 
@@ -537,7 +461,6 @@ line between: display, measuring, sound, system.
 | F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm, frequency, and temperature, whose sensor is on the TEMP key). SPEED steps low → mid → high → ULO → VLO → low, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value; OFF leaves F5 blank there. Current, dBm and dB keep their F5; in frequency, FREQ switches to period |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
-| Buzz at power up | ON / OFF (default ON): whether the alarm comes back armed after the meter is switched off and on. OFF always comes back disarmed, and you turn it on in the Buzz submenu. The threshold, the increment and the sign are remembered either way |
 | Temperature unit | °C, °F, K |
 | CJ offset | −5.0 – +5.0 °C in 0.1 °C steps (default 0): added to the cold-junction (terminal) temperature the meter measures for thermocouples. Set it if the CJ reading under a type-K measurement differs from a thermometer at the input terminals |
 | PT100 leads | 0.00 – 5.00 Ω in 0.05 Ω steps: your test leads' resistance, subtracted from PT100 readings (a 2-wire PT100 reads about 2.6 °C high per ohm of lead). Or set it exactly over SCPI: select PT100, short the probe's two wires together at the sensor end, send `TEMP:RTD:LEAD NULL`. The line under a PT100 reading shows the raw resistance and the correction in use |
@@ -569,7 +492,7 @@ At power-on, the meter comes back as you left it:
 - function, and the range of every function;
 - auto/manual ranging;
 - speed;
-- every Utility menu setting, and the Buzz threshold, increment and sign;
+- every Utility menu setting;
 - graph span;
 - recording mode and interval.
 

@@ -115,7 +115,6 @@ check:
 set dcv 0.0123          # the physical input: dcv acv dci aci ohm diode cap freq duty temp cj noise
 set acrise 1000         # AC imperfections, 0 = ideal: acfloor (fraction of full scale), acrise (ms)
 key V                   # front-panel keys: V I OHM CAP FREQ TEMP UP DOWN LEFT RIGHT RUNSTOP MATH RECORD UTILITY F1..F6
-clear                   # the Clear action: the statistics and the graph back to zero
 run 2000                # advance virtual time, ms
 expect reading 12.300   # reading unit range func status sub key1..key6 menu reply
 send MEAS?              # a line into the serial port

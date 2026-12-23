@@ -36,10 +36,6 @@ typedef enum {
     MI_F5_KEY,          /* forum #326: the F5 shortcut */
     MI_THRESHOLD,
     MI_DIODE_TH,
-    MI_BUZZ_TH,          /* B64: the DC volts threshold, 0.1 V steps */
-    MI_BUZZ_STEP,        /* B64: the increment the arrows move it by */
-    MI_BUZZ_SIGN,         /* B64: magnitude, or positive only */
-    MI_BUZZ_PWR,         /* B64: the armed state survives a power cycle */
     MI_TEMP_UNIT,
     MI_CJ_OFFSET,
     MI_RTD_LEADS,

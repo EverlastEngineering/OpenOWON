@@ -38,38 +38,6 @@
 #define APP_RTD_LEAD_STEP     50     /* menu step, milliohms */
 #define APP_CJ_OFFSET_MAX     50     /* +-5.0 C, in 0.1 C (B29) */
 #define APP_UCAL_N            16     /* readings averaged for a user-calibration step (B31) */
-/* B64: Buzz, the DC volts threshold alarm. The threshold is in
- * millivolts (0 = none set yet, so there is nothing to sound); the
- * increment is the step the up and down keys move it by. */
-#define APP_BUZZ_STEP_N        4     /* four steps in the unit in use */
-#define APP_BUZZ_TH_MAX_MV 1000000u /* 1000.0 V: the meter's top DCV range */
-#define APP_BUZZ_BAND_PCT      1     /* the alarm's hysteresis band, % of the threshold */
-#define APP_BUZZ_BAND_MIN_MV   2     /* mV: the smallest band (the mV resolution) */
-#define APP_BUZZ_BAND_MAX_PCT 25     /* % of the threshold: the band can never be
-                                       * so wide that the alarm could not stop */
-/* The increment ladder, in millivolts: the millivolt decade and the volt
- * decade (docs/logs/0021). */
-extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */
-extern const uint32_t app_buzz_step_v_mv[APP_BUZZ_STEP_N];    /* V: 0.1, 1, 10, 100 V */
-extern const char *const app_buzz_step_text_mv[APP_BUZZ_STEP_N];
-extern const char *const app_buzz_step_text_v[APP_BUZZ_STEP_N];
-/* The Buzz submenu: the rows, in the order the owner drew them
- * (docs/logs/0016). */
-#define APP_BUZZ_ROWS         5     /* Buzz, Thres, Step, Sign, Back */
-#define BUZZ_ROW_ALARM        0
-#define BUZZ_ROW_THRESH       1
-#define BUZZ_ROW_STEP         2
-#define BUZZ_ROW_SIGN         3
-#define BUZZ_ROW_BACK         4
-/* What a value-selector modal is showing (docs/logs/0023). */
-typedef enum {
-    BUZZ_MODAL_NONE = 0,
-    BUZZ_MODAL_STEP,        /* the increment ladder */
-    BUZZ_MODAL_VIEW,        /* the view modes, and Clear */
-    BUZZ_MODAL_SPEED,       /* the conversion speeds */
-    BUZZ_MODAL_THEME,       /* the themes */
-} buzz_modal_kind_t;
-#define BUZZ_MODAL_MAX        8     /* the most entries a modal holds */
 #define APP_DB_REF_MAX_CENTI 20000   /* dB REFERENCE: -200.00 .. +200.00 dBm, as CALC:DB:REF (issue #28) */
 typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } ucal_job_state_t;
 /* AC above the usable band (B20): under 1% error to ~4 kHz, -3 dB at
@@ -151,20 +119,8 @@ typedef struct {
     char func[16];
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
     char sub2[128];           /* a second line (power: energy, charge, time) */
-    /* B64: the key hint under the reading: what the up and down arrows
-     * and the RANGE key will do with the selected row (docs/logs/0025). */
-    char hint[3][32];         /* the arrow, the RANGE key, the arrow */
-    bool hint_on;             /* the hint is showing */
-    /* B64: Buzz's value-selector modal: the setting's name and its
-     * options, the current one in reverse video (docs/logs/0017). */
-    char buzz_modal_title[16];
-    char buzz_modal_item[BUZZ_MODAL_MAX][24];
-    uint8_t buzz_modal_n;     /* how many options the row has */
-    uint8_t buzz_modal_sel;   /* the highlighted one */
-    bool buzz_modal;          /* the modal is up */
-    int8_t  buzz_sel;         /* the selected row of the submenu, -1 for none */
     char key_label[UI_NKEYS][12];
-    char key_value[UI_NKEYS][16];      /* the Buzz threshold can be long */
+    char key_value[UI_NKEYS][12];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     bool overload;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
@@ -270,22 +226,6 @@ typedef struct app {
 
     uint16_t  cont_threshold;         /* ohms, default 50 (stock prefs +0x14) */
     uint8_t   diode_th_dv;            /* diode beep threshold, 0.1 V steps (B18), default 7 */
-    /* B64: Buzz, the DC volts threshold alarm: the meter sounds like
-     * continuity while the reading is at or above the threshold. */
-    uint32_t  buzz_th_mv;              /* threshold in millivolts; 0 = not set yet */
-    uint8_t   buzz_step;               /* the increment: an index into the ladder */
-    bool      buzz_mv;                 /* the threshold is shown in millivolts */
-    bool      buzz_armed;              /* the alarm is on */
-    bool      buzz_either_sign;        /* either sign trips it (default); else +V only */
-    bool      buzz_powerup;            /* the armed state survives a power cycle */
-    bool      buzz_sounding;           /* the alarm is on: the hysteresis latch */
-    bool      buzz_menu;               /* the Buzz submenu is up */
-    uint8_t   buzz_row;                /* the selected row of the submenu */
-    bool      buzz_modal;              /* the value-selector modal is up */
-    buzz_modal_kind_t buzz_modal_kind; /* what the modal is showing */
-    uint8_t   buzz_modal_row;          /* the row the modal belongs to */
-    uint8_t   buzz_modal_sel;          /* the highlighted option */
-    app_key_t buzz_modal_key;          /* the key that opened it: it cycles */
     bool      beeper;
     bool      beeping;                /* continuity wants the tone */
     sound_t   snd;                    /* beeper: pitch, volume, style (B57) */
@@ -506,9 +446,6 @@ void app_dual_off(app_t *a);
  * False if the board can't, or the main function isn't DC current. */
 bool app_power_on(app_t *a);
 void app_power_clear(app_t *a);   /* energy, charge and time back to 0 */
-/* The Clear action: the statistics and the graph back to zero (B64: it is
- * the Clear entry of the VIEW modal). */
-void app_clear(app_t *a);
 void app_factory_defaults(app_t *a);     /* that, plus every preference */
 /* MATH (issue #28): MATH_OFF, MATH_STATS, or MATH_DBM showing dBm (db
  * false) or dB against db_ref_centi (db true). dBm and dB only in DC and AC
