@@ -818,11 +818,18 @@ static void range_step(app_t *a, int nr, double v, bool over)
     a->rlog[i].to = (uint8_t)nr;
     a->rlog[i].flags = (uint8_t)((over ? 1 : 0) | (a->hunting ? 2 : 0));
     a->rlog_n++;
-    /* Issue #32: leaving a range upwards, remember it (capacitance has its
-     * own rules, B60); leaving it again soon after the guard let a step back
-     * down onto it is a hunt, and the wait doubles. Arriving on any range
-     * restarts the wait: its first readings may still be settling. */
-    if (nr > from && a->fn != MEAS_CAP) {
+    /* Issue #32: leaving a range upwards, remember it; leaving it again
+     * soon after the guard let a step back down onto it is a hunt, and the
+     * wait doubles. Arriving on any range restarts the wait: its first
+     * readings may still be settling. Not capacitance (its own rules, B60)
+     * and not ohms (EEVblog #394): there an overload is nearly always lifted
+     * leads, so every lift armed the guard, the next touch waited for a
+     * second sample (4 M -> 100 R: 303 ms became 703 ms) and probing parts
+     * one after another counted as hunting (a touch up to 1.6 s). Ohms has
+     * its own settle check while hunting (two samples 40 ms apart agree)
+     * and its own overshoot rule (range_on_sample). */
+    bool guarded = a->fn != MEAS_CAP && a->fn != MEAS_OHM2 && a->fn != MEAS_OHM4;
+    if (nr > from && guarded) {
         bool again = from == a->rg_down_k && now - a->rg_down_at < APP_RG_TRIP_MS;
         if (again && a->rg_trips < APP_RG_TRIPS_MAX) a->rg_trips++;
         else if (!again && from != a->rg_k) a->rg_trips = 0;
@@ -898,6 +905,7 @@ static bool cal_page_key(app_t *a, app_key_t k)
  * one range the guard lapses, so ordinary down-steps keep their speed. Two
  * readings under 50% of k forget it (a real drop) until a hunt is caught;
  * a function change, HOLD and manual ranging forget everything.
+ * Not capacitance or ohms (range_step, EEVblog #394).
  *
  * rg_down: the guard lets go of k; watch for a hunt (leaving k upwards
  * again soon). */

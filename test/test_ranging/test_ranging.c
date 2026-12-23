@@ -122,6 +122,49 @@ static void test_measure_all(void)
         TEST_ASSERT_TRUE_MESSAGE(worst[i] < LIMIT_MS, steps[i].name);
 }
 
+/* EEVblog #394: issue #32's guard made ohms slower (4 M -> 100 R: 303 ms
+ * became 703 ms). In ohms an overload is usually lifted leads, a user's
+ * action, not a reading that hasn't settled, and ohms has its own settle
+ * check while hunting; the guard must not apply. Down 4 at its old speed. */
+static void test_ohms_down_not_guarded(void)
+{
+    uint32_t mx = 0;
+    for (uint32_t k = 0; k < NPHASE; k++) {
+        uint32_t t = latency(MEAS_OHM2, 4e6, 100.0, k * 17u);
+        if (t > mx) mx = t;
+    }
+    char msg[64];
+    snprintf(msg, sizeof msg, "4 M -> 100 R worst %lu ms", (unsigned long)mx);
+    TEST_ASSERT_TRUE_MESSAGE(mx <= 400u, msg);
+}
+
+/* EEVblog #394: parts probed one after another, the leads lifted for a
+ * second between (each lift climbs to the top range on overload). Every
+ * touch reads as fast as the first: lifting and touching is not a hunt. */
+static void test_ohms_probing_stays_fast(void)
+{
+    static const double parts[] = { 100.0, 1000.0, 10000.0, 100000.0, 220.0, 4700.0, 47000.0, 1e6 };
+    sim_board_init(NULL);
+    w = sim_hy3131_world();
+    app_init(&app, sim_board_platform());
+    app_select(&app, MEAS_OHM2);
+    w->ohm = OPEN;
+    sim_board_run(&app, 8000);
+    for (unsigned i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        w->ohm = parts[i];
+        uint32_t t = 1;
+        while (t <= LIMIT_MS && !correct(MEAS_OHM2, parts[i])) { sim_board_run(&app, 1); t++; }
+        char msg[64];
+        snprintf(msg, sizeof msg, "touch %u (%g ohm): %lu ms", i, parts[i], (unsigned long)t);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_TRUE_MESSAGE(t <= 650u, msg);
+        sim_board_run(&app, 1500);
+        w->ohm = OPEN;
+        sim_board_run(&app, 1000);
+        TEST_ASSERT_TRUE_MESSAGE(correct(MEAS_OHM2, OPEN), "lifted: not overload on the top range");
+    }
+}
+
 /* Faster must not mean jumpy: hold noisy inputs at each threshold for 30 s
  * and count range changes after the first settle. */
 static int changes_near(meas_fn_t fn, double v, double noise_counts)
@@ -168,6 +211,8 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_measure_all);
+    RUN_TEST(test_ohms_down_not_guarded);
+    RUN_TEST(test_ohms_probing_stays_fast);
     RUN_TEST(test_no_flapping_at_boundaries);
     return UNITY_END();
 }

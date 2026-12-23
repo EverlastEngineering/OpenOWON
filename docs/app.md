@@ -323,9 +323,13 @@ With AC at the meter's 240 ms (#61) the ACV row is 1675 / 944 ms, and with
 **Issue #32's costs** (the same table, worst of 12 phases): ACV 300 V →
 100 mV takes **4544 ms** (was 1184): 500 V → 50 V → 5 V → 500 mV, three
 hops of about 1.1 s each, since a reading under 1% of a range no longer
-picks a range far below. Ω 4 MΩ → 100 Ω takes **703 ms** (was 303): the
-step comes within 4 s of the slow climb to 5 MΩ, so the guard wants a
-second sample. Every other row is unchanged.
+picks a range far below. Every other row is unchanged. Ohms paid too in
+0.2.5-rc2 and rc3 (EEVblog #394, issue #40): in ohms an overload is lifted
+leads, so every lift armed the guard; 4 MΩ → 100 Ω took 703 ms (303
+before), and probing parts one after another with the leads lifted between
+counted as hunting (a 220 Ω touch 1577 ms, 577 before). The guard now
+leaves ohms out, as it does capacitance: ohms has its own settle check
+(above) and overshoot rule. `test_ranging` checks both cases.
 
 **EEVblog #388** (issue #32): in AC volts, auto, a source stepped from
 0.5 V to 0.6 V set the relays clicking for good; at 0.7 V it settled. The
