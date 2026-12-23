@@ -47,7 +47,6 @@ proves the band renderer, the LCD driver and the decoder agree.
 ```
 set dcv 0.0123          # quantities: dcv acv dci aci ohm diode cap freq duty temp cj noise
 key V                   # keys: V I OHM CAP FREQ TEMP UP DOWN LEFT RIGHT RUNSTOP MATH F1..F6 ...
-clear                   # the Clear action: the statistics and the graph back to zero
 run 2000                # virtual milliseconds
 expect reading 12.300   # fields: reading unit range func status sub key1..key6 menu reply
 expect replynear 47000 1e-5   # next serial reply as a number, within a relative tolerance

@@ -30,10 +30,6 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_CLICK_VOL] = "CLICK VOLUME",
     [MI_THRESHOLD] = "CONT THRESHOLD",
     [MI_DIODE_TH]  = "DIODE THRESHOLD",
-    [MI_BUZZ_TH]   = "BUZZ THRESHOLD",   /* B64: the DC volts threshold */
-    [MI_BUZZ_STEP] = "BUZZ STEP",        /* B64: the increment */
-    [MI_BUZZ_SIGN]  = "BUZZ SIGN",        /* B64: either sign, or positive only */
-    [MI_BUZZ_PWR]  = "BUZZ AT POWER UP", /* B64: the armed state survives */
     [MI_BARGRAPH]  = "BAR GRAPH",
     [MI_DIGITS]    = "DIGITS",
     [MI_HIRES]     = "HI-RES",
@@ -143,12 +139,6 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BEEPER:    snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
     case MI_THRESHOLD: snprintf(out, cap, "%u " "\xCE\xA9", a->cont_threshold); break;
     case MI_DIODE_TH:  snprintf(out, cap, "%u.%u V", a->diode_th_dv / 10u, a->diode_th_dv % 10u); break;
-    case MI_BUZZ_TH:   snprintf(out, cap, "%lu.%luV", (unsigned long)(a->buzz_th_mv / 1000u),
-                                 (unsigned long)((a->buzz_th_mv % 1000u) / 100u)); break;
-    case MI_BUZZ_STEP: snprintf(out, cap, "%s", a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                                                        : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N]); break;
-    case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", a->buzz_either_sign ? "\xC2\xB1" : "+"); break;
-    case MI_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "ON" : "OFF"); break;
     case MI_CJ_OFFSET: snprintf(out, cap, "%+.1f \xC2\xB0" "C", a->cj_offset_dc / 10.0); break;
     case MI_RTD_LEADS: snprintf(out, cap, "%u.%02u \xCE\xA9", a->rtd_lead_mohm / 1000u,
                                 (a->rtd_lead_mohm % 1000u) / 10u); break;
@@ -314,22 +304,6 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_DIODE_TH:
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
-    case MI_BUZZ_TH:   /* the increment is the step here too (docs/logs/0011) */
-    {
-        int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)(a->buzz_mv
-                        ? app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                        : app_buzz_step_v_mv[a->buzz_step % APP_BUZZ_STEP_N]);
-        if (v < 0) v = 0;
-        if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
-        a->buzz_th_mv = (uint32_t)v;
-        if (!a->buzz_th_mv) a->buzz_armed = false;   /* no threshold: nothing to sound */
-        break;
-    }
-    case MI_BUZZ_STEP:
-        a->buzz_step = (uint8_t)((a->buzz_step + APP_BUZZ_STEP_N + dir) % APP_BUZZ_STEP_N);
-        break;
-    case MI_BUZZ_SIGN:  a->buzz_either_sign = !a->buzz_either_sign; break;
-    case MI_BUZZ_PWR:  a->buzz_powerup = !a->buzz_powerup; break;
     case MI_SPEED:     a->rate = app_speed_step(a->rate, dir, false); break;   /* ULO .. HIGH (issue #70) */
     case MI_SERIAL_SHOW: a->serial_show = (uint8_t)((a->serial_show + APP_NSERIAL + dir) % APP_NSERIAL); break;
     case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
@@ -364,11 +338,6 @@ static void close_menu(app_t *a)
 bool menu_item_visible(const app_t *a, int item)
 {
     if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
-    /* B64: the threshold, the increment and the sign are edited in the
-     * Buzz submenu on the measure screen, not here (docs/logs/0016). They
-     * stay in the menu's data so SYST:SETT and the Link page can reach
-     * them by name. */
-    if (item == MI_BUZZ_TH || item == MI_BUZZ_STEP || item == MI_BUZZ_SIGN) return false;
     if (item == MI_AUTO_OFF || item == MI_LOWBATT_OFF || item == MI_POWER_OFF) {
         if (!a->p || !a->p->power_off) return false;     /* B48: a board that can */
         return item != MI_LOWBATT_OFF || app_cell_known(a);   /* a cell only on an XDM1241 */

@@ -219,13 +219,10 @@ function wireControls() {
 var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digits', 'hires', 'batt_gauge']],
               ['Power', ['auto_off', 'low_batt_off', 'power_off']],
               ['Measurement', ['speed', 'f5_key', 'cont_threshold', 'diode_threshold', 'temp_unit', 'cj_offset', 'rtd_leads', 'dbm_ref', 'db_ref']],
-              ['Buzz', ['buzz_threshold', 'buzz_step', 'buzz_sign', 'buzz_powerup']],
               ['Sound', ['beeper', 'beep_pitch', 'beep_volume', 'beep_style', 'beep_attack', 'beep_release', 'beep_glide', 'beep_pattern', 'click_len', 'click_volume']],
               ['System', ['wifi', 'wifi_setup', 'baud', 'terminal', 'defaults', 'version', 'model', 'clock', 'serial', 'serial_show', 'cal', 'battery']]];
 var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the meter', bargraph: 'Bar graph', fixed_digits: 'Fixed-width digits', hires: 'HI-RES: one more digit in DC volts (resolution, not accuracy)', batt_gauge: 'Battery gauge',
   speed: 'Speed', cont_threshold: 'Continuity threshold (Ω)', diode_threshold: 'Diode threshold (0.1 V)', temp_unit: 'Temperature unit',
-  buzz_threshold: 'Buzz threshold (0.1 V)', buzz_step: 'Buzz increment', buzz_sign: 'Buzz sign',
-  buzz_powerup: 'Buzz armed at power up',
   cj_offset: 'CJ offset (0.1 °C)', rtd_leads: 'PT100 leads (mΩ)', dbm_ref: 'dBm reference', db_ref: 'dB reference (0.01 dBm)', beeper: 'Beeper', beep_pitch: 'Beep pitch (Hz)',
   beep_volume: 'Beep volume (%)', beep_style: 'Beep style', beep_attack: 'Attack (ms)', beep_release: 'Release (ms)', beep_glide: 'Glide (%)',
   beep_pattern: 'Pattern', click_len: 'Click length (ms)', click_volume: 'Click volume (%, 0 = off)', f5_key: 'F5 key (shortcut)', wifi: 'Wi-Fi', wifi_setup: 'Wi-Fi setup mode', baud: 'Baud (USB side)',

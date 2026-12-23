@@ -30,10 +30,8 @@ calibration is used as is and never modified.
 - **Power and energy:** watts, Wh and Ah from current and voltage on one
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
-  input, PT1000 sensors, an extra DC volts digit (HI-RES), a
-  duty-cycle alarm for the 10 A input, and "Buzz": a threshold alarm
-  that sounds while a DC volts reading is at or above a voltage you set,
-  for pinouts.
+  input, PT1000 sensors, an extra DC volts digit (HI-RES), and a
+  duty-cycle alarm for the 10 A input.
 - **A nicer meter to use:** eight colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
   volume, an F5 shortcut key, and a backlight that dims without whining.
