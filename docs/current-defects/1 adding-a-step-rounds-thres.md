@@ -1,0 +1,1 @@
+if I have the threshold set to 1200mV, and the step is 1V, pressing up with set the threshold to 2000mV. That is incorrect, it should always just add the values so the result should be 2200mV. This happens across all ranges and values, I believe, for example at 995mV and step of 10mV, going down produces 980mV which is wrong. It should result in 985mV.

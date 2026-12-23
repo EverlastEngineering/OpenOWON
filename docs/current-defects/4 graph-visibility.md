@@ -1,0 +1,4 @@
+NOTE: bug superceded by the solution in `2 steps-menu-unintuative.md` but effect of this bug should be added to any comments if we leave the up / down / range hints in the code. If we do, we should also leave a screenshot of them. Do not fix this bug at this time.
+
+Poor experience:
+When the view mode is in Num+Graph or Num+histogram and then go into the buzz sub-menu, the graph or histogram and immediately visible behind the text, making the text very hard to read. proposed fix: produce a solid background, matching the background color behind the letters, or better, if possible to produce a background colored outline around the letters one pixel wide so they are readable. 
