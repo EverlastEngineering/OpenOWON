@@ -2904,7 +2904,7 @@ static void test_buzz_settings_persist(void)
     char v[24];
     menu_goto(MI_BUZZ_PWR);
     menu_value(&app, MI_BUZZ_PWR, v, sizeof v);
-    TEST_ASSERT_EQUAL_STRING("ON", v);
+    TEST_ASSERT_EQUAL_STRING("RECALL", v);      /* the wording of decision 0034 */
 
     /* The three submenu rows are not in the Utility menu any more. */
     TEST_ASSERT_FALSE(menu_item_visible(&app, MI_BUZZ_TH));
@@ -2963,6 +2963,38 @@ static void test_buzz_powerup_row(void)
     sim_board_run(&app, 4000);
     reboot();
     TEST_ASSERT_FALSE(app.buzz_armed);             /* the row says: always disarmed */
+}
+
+/* The BUZZ AT POWER UP row reads RECALL, not ON: the row asks when the
+ * armed state comes back, and the value says what happens then
+ * (decision 0034). */
+static void test_buzz_powerup_row_reads_recall(void)
+{
+    char b[32];
+    app.buzz_powerup = true;
+    menu_value(&app, MI_BUZZ_PWR, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("RECALL", b);
+
+    app.buzz_powerup = false;
+    menu_value(&app, MI_BUZZ_PWR, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("NO RECALL", b);
+
+    /* The new wording cannot be confused with the other on/off rows. */
+    app.buzz_powerup = true;
+    menu_value(&app, MI_F5_KEY, b, sizeof b);
+    TEST_ASSERT_TRUE(strcmp(b, "RECALL") != 0);
+    menu_value(&app, MI_LOWBATT_OFF, b, sizeof b);
+    TEST_ASSERT_TRUE(strcmp(b, "RECALL") != 0);
+    menu_value(&app, MI_BEEPER, b, sizeof b);
+    TEST_ASSERT_TRUE(strcmp(b, "RECALL") != 0);
+
+    /* The setting's name and its stored value do not change: only the
+     * wording on the screen (decision 0034). */
+    const sr_def_t *d = setreg_find("buzz_powerup");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(1, setreg_get(&app, d));
+    app.buzz_powerup = false;
+    TEST_ASSERT_EQUAL_INT(0, setreg_get(&app, d));
 }
 
 /* The remote names (SYST:SETT) and the SCPI commands (docs/logs/0008). */
@@ -6864,6 +6896,7 @@ int main(void)
     RUN_TEST(test_buzz_settings_persist);
     RUN_TEST(test_buzz_old_record_loads);
     RUN_TEST(test_buzz_powerup_row);
+    RUN_TEST(test_buzz_powerup_row_reads_recall);
     RUN_TEST(test_buzz_scpi);
     RUN_TEST(test_current_ranges_stay_on_one_jack);
     RUN_TEST(test_dual_display);

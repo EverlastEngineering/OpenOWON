@@ -43,3 +43,4 @@ taken. The plan the decisions belong to is in
 | 31 | The graph screens have a CLEAR button | [0031](0031-the-graph-screens-have-a-clear-button.md) |
 | 32 | The VIEW modal stays up, and visible, on every view | [0032](0032-the-view-modal-stays-up-and-visible-on-every-view.md) |
 | 33 | In the Buzz submenu the Range key is the unit | [0033](0033-in-the-buzz-submenu-the-range-key-is-the-unit.md) |
+| 34 | BUZZ AT POWER UP reads RECALL, not ON | [0034](0034-buzz-at-power-up-reads-recall.md) |

@@ -148,7 +148,9 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BUZZ_STEP: snprintf(out, cap, "%s", a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
                                                         : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N]); break;
     case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", a->buzz_either_sign ? "\xC2\xB1" : "+"); break;
-    case MI_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "ON" : "OFF"); break;
+    /* The row asks when the armed state comes back; the value answers
+     * what happens then (decision 0034). */
+    case MI_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "RECALL" : "NO RECALL"); break;
     case MI_CJ_OFFSET: snprintf(out, cap, "%+.1f \xC2\xB0" "C", a->cj_offset_dc / 10.0); break;
     case MI_RTD_LEADS: snprintf(out, cap, "%u.%02u \xCE\xA9", a->rtd_lead_mohm / 1000u,
                                 (a->rtd_lead_mohm % 1000u) / 10u); break;

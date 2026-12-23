@@ -252,7 +252,8 @@ plain DC volts only: in the dual display and in power mode it stays
 silent, and the button is RANGE there again.
 
 Whether the alarm comes back armed after the meter is switched off and
-on is Utility → **BUZZ AT POWER UP**.
+on is Utility → **BUZZ AT POWER UP**. Its value reads **RECALL** when
+the armed state is remembered and **NO RECALL** when it is not.
 
 **The defaults.** A meter that has never been set up starts with a
 threshold of **5 V**, a step of **1 V**, the **"+"** sign (only a positive

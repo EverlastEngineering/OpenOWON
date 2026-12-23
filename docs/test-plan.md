@@ -684,10 +684,11 @@ potentiometer). ~10 min.
 14. On a meter that has never been set up (a fresh settings record): the
     threshold is **5.0V**, the step **1V**, the sign **+** and the alarm
     off. **Pass:** all four.
-15. Utility → **BUZZ AT POWER UP**: OFF makes the alarm come back
-    disarmed after a power cycle, ON brings it back as it was. The
+15. Utility → **BUZZ AT POWER UP**: its value reads **RECALL** or
+    **NO RECALL**. **NO RECALL** makes the alarm come back disarmed
+    after a power cycle, **RECALL** brings it back as it was. The
     threshold, the increment and the sign are remembered either way.
-    **Pass:** both.
+    **Pass:** both, and the two wordings.
 
 The same sound as the continuity beep is wanted, so the beeper's pitch
 and volume rows apply to it.

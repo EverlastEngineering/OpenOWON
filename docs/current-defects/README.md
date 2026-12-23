@@ -74,7 +74,6 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 5 | [BUZZ AT POWER UP should read RECALL](0005-buzz-at-power-up-should-read-recall.md) | major | open |
 
 Defect **1** — Clear was moved off F4 and the Buzz button took its place
 — was **fixed on 2026-12-23** (decision
@@ -101,3 +100,11 @@ unit, so it took two presses to do the one thing it is there for — was
 in the Buzz submenu the RANGE key is the unit with the modal up, the
 modal stays up and its ladder changes with the unit, and the hint and
 the modal are shown together. Its file is gone too.
+
+Defect **5** — the BUZZ AT POWER UP row read **ON**, which says the
+option is enabled and not what is enabled — was **fixed on 2026-12-23**
+(decision
+[0034](../logs/0034-buzz-at-power-up-reads-recall.md)): the row's value
+reads **RECALL** or **NO RECALL**, and the Link page's label says the
+same. Its file is gone too, and the folder now holds this README
+alone.
