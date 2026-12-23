@@ -313,7 +313,8 @@ GitHub issues labelled `help wanted`):
 2. Known gaps, documented: frequency untested at 10 Hz, 100 kHz, 1 MHz;
    the 50 V AC range rolls off on its own (-1.0% at 3 kHz, -12.6% at
    10 kHz; a generator agrees; the 5 V range is flat since #11);
-   ohms has a spot check only; a voltage above ~2.15 V on the V jack leaks
+   ohms checked 100 Ω-1 MΩ within 0.05% on an owner's meter (#13), 5 and
+   50 MΩ unchecked; a voltage above ~2.15 V on the V jack leaks
    into current readings (B59; power mode corrects it).
 3. Every update erases 0x08002800-0x0803CFFF, so it wipes OpenOWON's log
    and settings (B8, documented in `features.md`).
