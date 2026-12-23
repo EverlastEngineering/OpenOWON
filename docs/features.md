@@ -213,9 +213,9 @@ become 1 mV, 10 mV, 100 mV and 1 V. The threshold itself does not change;
 only the way it is shown and the size of the step do.
 
 **What the threshold shows is the value it has.** In volts it is written
-to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping moves the
-threshold by whole steps, and the part of the value the step cannot show
-is dropped first: 90 mV with a 1 V step goes up to 1.0 V, not 1.09 V.
+to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping adds the
+increment to that value: 90 mV with a 1 V step goes up to 1.09 V, and
+1200 mV with a 1 V step goes up to 2200 mV. Nothing is rounded away.
 
 **Lists beside the keys.** Wherever a control has a list of choices —
 the increment, the view, the speed — pressing it opens the list beside

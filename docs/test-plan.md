@@ -679,8 +679,11 @@ potentiometer). ~10 min.
     Numeric + Histogram, Graph, Histogram — and **no Clear**. **Pass:**
     the five, and no Clear.
 13. The threshold shows the value it has: 90 mV reads **0.09V**, not
-    **0.0V**. Up by 1 V from there it reads **1.0V** — the 90 mV is
-    dropped, not carried over. **Pass:** both readings.
+    **0.0V**. Up by 1 V from there it reads **1.09V** — the 90 mV is
+    carried over, not dropped. Set the threshold to 1200 mV with a 1 V
+    step and press UP: it reads **2200mV**, not 2000mV. Set it to
+    995 mV with a 10 mV step and press DOWN: it reads **985mV**, not
+    980mV. **Pass:** all three readings.
 14. On a meter that has never been set up (a fresh settings record): the
     threshold is **5.0V**, the step **1V**, the sign **+** and the alarm
     off. **Pass:** all four.

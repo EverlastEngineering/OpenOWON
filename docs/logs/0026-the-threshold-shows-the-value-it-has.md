@@ -13,6 +13,13 @@ exact: `90.0mV`.
 put on the increment's grid, then the step is added: 90 mV with a 1 V
 step goes up to 1.0 V, not to 1.09 V.
 
+> **Superseded in part** by
+> [0036](0036-the-threshold-adds-the-increment.md) (2026-12-23): the
+> threshold now **adds** the increment to the value it has, so 90 mV with
+> a 1 V step goes up to **1.09 V**. The display rule above — the
+> threshold shows the value it really has — is unchanged and still
+> stands.
+
 **A new meter starts with a threshold of 5 V, a step of 1 V, the positive
 sign and the buzzer off.**
 

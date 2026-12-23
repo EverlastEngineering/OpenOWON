@@ -45,3 +45,4 @@ taken. The plan the decisions belong to is in
 | 33 | In the Buzz submenu the Range key is the unit | [0033](0033-in-the-buzz-submenu-the-range-key-is-the-unit.md) |
 | 34 | BUZZ AT POWER UP reads RECALL, not ON | [0034](0034-buzz-at-power-up-reads-recall.md) |
 | 35 | The open-defects folder has a CI gate | [0035](0035-the-open-defects-folder-has-a-ci-gate.md) |
+| 36 | The threshold adds the increment | [0036](0036-the-threshold-adds-the-increment.md) |

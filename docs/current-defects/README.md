@@ -84,6 +84,9 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
+| 2 | [The Steps menu is unintuitive](0002-the-steps-menu-is-unintuitive.md) | critical | open |
+| 3 | [F5 is blank on the other screens](0003-f5-is-blank-on-the-other-screens.md) | major | open |
+| 4 | [The graph shows through the hint](0004-the-graph-shows-through-the-hint.md) | minor | superseded by 2 |
 
 Defect **1** — Clear was moved off F4 and the Buzz button took its place
 — was **fixed on 2026-12-23** (decision
@@ -116,5 +119,20 @@ option is enabled and not what is enabled — was **fixed on 2026-12-23**
 (decision
 [0034](../logs/0034-buzz-at-power-up-reads-recall.md)): the row's value
 reads **RECALL** or **NO RECALL**, and the Link page's label says the
-same. Its file is gone too, and the folder now holds this README
-alone.
+same. Its file is gone too.
+
+The owner renumbered the defects from 1 on 2026-12-23, so the numbers
+below are the new ones.
+
+Defect **1** — adding a step **rounded** the threshold instead of
+adding to it, so 1200 mV with a 1 V step went up to 2000 mV — was
+**fixed on 2026-12-23** (decision
+[0036](../logs/0036-the-threshold-adds-the-increment.md)): the increment
+is added to the value the threshold has, in the submenu and in the
+Utility menu alike. Its file is gone.
+
+Defect **4** — the graph showed through the hint's text on the Num+Graph
+and Num+Histogram screens — is **not fixed**: it is **superseded by
+defect 2**, which takes the hint off those screens. The hint's code
+stays, so the effect is recorded in a comment on it and in a
+screenshot, as the owner asked. Its file goes when defect 2 lands.

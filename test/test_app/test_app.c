@@ -2502,6 +2502,46 @@ static void test_buzz_submenu_edits(void)
     TEST_ASSERT_TRUE(app.buzz_mv);
 }
 
+/* Defect 0001: adding a step adds it to the value the threshold has. It
+ * used to snap the value to the increment's grid first, so 1200 mV with
+ * a 1 V step went up to 2000 mV and 995 mV with a 10 mV step went down
+ * to 980 mV (decision 0036). */
+static void test_buzz_threshold_adds_the_step(void)
+{
+    /* The submenu's threshold row. */
+    buzz_open();
+    app.buzz_th_mv = 1200;                         /* 1.2 V */
+    app.buzz_step = 1;                             /* 1 V: the second step */
+    app.buzz_mv = false;                           /* volts: 1000 mV */
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2200, app.buzz_th_mv,
+                                     "1200 mV plus a 1 V step is 2200 mV");
+
+    app.buzz_th_mv = 995;                          /* 995 mV */
+    app.buzz_mv = true;                            /* millivolts: a 10 mV step */
+    app.buzz_step = 1;
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(985, app.buzz_th_mv,
+                                     "995 mV less a 10 mV step is 985 mV");
+
+    /* The Utility menu's row steps the threshold the same way: the two
+     * must not disagree. */
+    app.buzz_th_mv = 1200;
+    app.buzz_mv = false;
+    app.buzz_step = 1;
+    menu_adjust(&app, MI_BUZZ_TH, +1);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2200, app.buzz_th_mv,
+                                     "the Utility row must step the same way");
+
+    /* And down: 1200 mV less a 1 V step is 200 mV, not 0. */
+    app.buzz_th_mv = 1200;
+    app.buzz_mv = false;
+    app.buzz_step = 1;
+    menu_adjust(&app, MI_BUZZ_TH, -1);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(200, app.buzz_th_mv,
+                                     "1200 mV less a 1 V step is 200 mV");
+}
+
 /* The Range key in the submenu: the unit on Thres, Back elsewhere
  * (docs/logs/0020, 0021). */
 static void test_buzz_range_key(void)
@@ -2578,8 +2618,8 @@ static void test_buzz_alarm_always_stops(void)
     TEST_ASSERT_FALSE(sim_board_beeping());
 }
 
-/* The threshold shows the value it really has, and stepping drops the part
- * the increment cannot show (docs/logs/0024). */
+/* The threshold shows the value it really has (docs/logs/0026), and the
+ * step is added to that value (docs/logs/0036). */
 static void test_buzz_threshold_precision(void)
 {
     app.buzz_th_mv = 90;                             /* 90 mV */
@@ -2593,13 +2633,21 @@ static void test_buzz_threshold_precision(void)
     TEST_ASSERT_EQUAL_STRING("90.0mV", app.view.key_value[1]);
     app.buzz_mv = false;
 
-    /* Up by 1 V: the 90 mV is dropped, not carried over. */
+    /* Up by 1 V: the 90 mV is carried over (decision 0036). The value
+     * used to be snapped to the increment's grid, which dropped it; the
+     * display still shows the value the threshold really has. */
     app_key(&app, KEY_UP);
-    TEST_ASSERT_EQUAL_UINT32(1000, app.buzz_th_mv);
+    TEST_ASSERT_EQUAL_UINT32(1090, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("1.0V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("1.09V", app.view.key_value[1]);
 
-    /* Down again: 1.0 V - 1 V = 0, not -0.09 V. */
+    /* Down again: 1.09 V - 1 V = 0.09 V, the value it started at. */
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_UINT32(90, app.buzz_th_mv);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("0.09V", app.view.key_value[1]);
+
+    /* The threshold cannot go below zero. */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32(0, app.buzz_th_mv);
     app_build_view(&app);
@@ -6885,6 +6933,7 @@ int main(void)
     RUN_TEST(test_buzz_hint_key_pictures);
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
+    RUN_TEST(test_buzz_threshold_adds_the_step);
     RUN_TEST(test_buzz_range_key);
     RUN_TEST(test_buzz_step_modal_range_changes_the_unit);
     RUN_TEST(test_buzz_step_modal_and_hint_are_together);

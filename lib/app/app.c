@@ -806,7 +806,7 @@ static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit)
 {
     if (mv_unit) { snprintf(out, cap, "%lu.0mV", (unsigned long)mv); return; }
     /* In volts it shows the value it really has, to the millivolt: 90 mV
-     * reads "0.09V", not "0.0V" (docs/logs/0024). */
+     * reads "0.09V", not "0.0V" (docs/logs/0026). */
     unsigned long v = (unsigned long)(mv / 1000u), frac = (unsigned long)(mv % 1000u);
     if (frac % 100u == 0) snprintf(out, cap, "%lu.%luV", v, (frac / 100u) % 10u);
     else if (frac % 10u == 0) snprintf(out, cap, "%lu.%02luV", v, frac / 10u);
@@ -816,12 +816,13 @@ static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit)
 /* The threshold moves by the increment (docs/logs/0003, 0011). */
 static void buzz_thresh_move(app_t *a, int dir)
 {
-    /* The value is first put on the increment's grid, so the part it
-     * cannot show is dropped: 90 mV with a 1 V step goes up to 1.0 V, not
-     * 1.09 V (docs/logs/0024). */
+    /* The increment is added to the value the threshold has: 1200 mV with
+     * a 1 V step goes up to 2200 mV, and 995 mV with a 10 mV step goes
+     * down to 985 mV (decision 0036). The value used to be snapped to the
+     * increment's grid first, which threw away the part the increment
+     * could not show. */
     uint32_t step = buzz_step_mv(a);
-    uint32_t on_grid = step ? (a->buzz_th_mv / step) * step : 0;
-    int64_t v = (int64_t)on_grid + (int64_t)dir * (int64_t)step;
+    int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)step;
     if (v < 0) v = 0;
     if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
     a->buzz_th_mv = (uint32_t)v;
