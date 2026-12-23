@@ -123,7 +123,11 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[61] = a->buzz_either_sign;
     b[62] = a->buzz_powerup;
     b[63] = a->buzz_armed;
-    b[64] = a->buzz_mv;
+    /* Byte 64 was the threshold's unit. It is unused now (the unit
+     * follows the value, decision 0037), so it carries the migration
+     * marker: 2 means "this record was written after the one ladder",
+     * 0 or 1 mean the old ladder, whose step index is moved on load. */
+    b[64] = 2;
     return 65;
 }
 
@@ -202,7 +206,22 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
         if (b[61] <= 1) a->buzz_either_sign = b[61];
         if (b[62] <= 1) a->buzz_powerup = b[62];
         if (b[63] <= 1) a->buzz_armed = b[63];
-        if (b[64] <= 1) a->buzz_mv = b[64];
+        /* Byte 64 was the threshold's unit (mV or V). It is unused now
+         * (decision 0037: the unit follows the value), so it carries the
+         * migration instead: a record written before the one ladder
+         * has 0 or 1 there, and its step index is in the old ladder. */
+        if (b[64] == 2) {
+            /* A current record: the step index is already in the new
+             * ladder. */
+        } else if (b[64] <= 1) {
+            /* The old ladders were the millivolt decade (1 mV .. 1 V) and
+             * the volt decade (0.1 V .. 100 V), which overlapped at 1 V.
+             * The new ladder is all six values, smallest first, so the
+             * old index moves: in volts it was two places lower (0.1 V
+             * is not in the new ladder at all), in millivolts it is the
+             * same. */
+            if (!b[64] && a->buzz_step < 4) a->buzz_step = (uint8_t)(a->buzz_step + 2);
+        }
         if (!a->buzz_powerup) a->buzz_armed = false;   /* the row is off: disarmed */
         if (!a->buzz_th_mv) a->buzz_armed = false;     /* no threshold: nothing to sound */
     }

@@ -27,10 +27,9 @@ const uint8_t app_span_decim[APP_NSPAN] = { 1, 5, 30 };
 /* B64: Buzz, the DC volts threshold alarm. The increment the up and down
  * keys move the threshold by, in millivolts, and the text the submenu and
  * the modal show for it (docs/logs/0021). */
-const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N]   = { 1, 10, 100, 1000 };
-const uint32_t app_buzz_step_v_mv[APP_BUZZ_STEP_N] = { 100, 1000, 10000, 100000 };
-const char *const app_buzz_step_text_mv[APP_BUZZ_STEP_N] = { "1mV", "10mV", "100mV", "1V" };
-const char *const app_buzz_step_text_v[APP_BUZZ_STEP_N]  = { "0.1V", "1V", "10V", "100V" };
+const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N] = { 1, 10, 100, 1000, 10000, 100000 };
+const char *const app_buzz_step_text[APP_BUZZ_STEP_N] =
+    { "1mV", "10mV", "100mV", "1V", "10V", "100V" };
 const uint32_t app_rec_interval_ms[APP_NREC_INT] = { 15, 200, 1000, 2000, 5000, 10000, 30000, 60000, 300000 };
 #define REC_FAST_FRAME_MS 500u          /* B24: a frame every 0.5 s, not per 15 ms sample */
 #define REC_FAST_MS 15u                  /* B24: every conversion, the AD1 at R22 0x12 (15.4 ms) */
@@ -138,11 +137,12 @@ static void buzz_menu_close(app_t *a);
 static bool buzz_modal_key(app_t *a, app_key_t k);
 static void buzz_modal_show(app_t *a, buzz_modal_kind_t kind, app_key_t owner);
 static void buzz_modal_hide(app_t *a);
+static void buzz_modal_ok(app_t *a);
 static void buzz_modal_apply(app_t *a, uint8_t idx);
 static uint8_t buzz_modal_index(const app_t *a);
 static int buzz_modal_count(buzz_modal_kind_t k);
 static void buzz_view_set(app_t *a, uint8_t idx);
-static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit);
+static void buzz_thresh_text(char *out, size_t cap, uint32_t mv);
 static const char *buzz_step_text(const app_t *a);
 static void buzz_button(app_t *a);
 
@@ -172,8 +172,7 @@ static void prefs_defaults(app_t *a)
     /* B64: 5 V with a 1 V step, positive readings only, and the alarm
      * off until it is armed (docs/logs/0026). */
     a->buzz_th_mv = 5000;
-    a->buzz_mv = false;
-    a->buzz_step = 1;
+    a->buzz_step = 3;                           /* 1 V, in the one ladder */
     a->buzz_armed = false;
     a->buzz_either_sign = false;
     a->buzz_powerup = true;
@@ -620,12 +619,12 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     if (a->menu_open && menu_key(a, k)) return;
     if (a->buzz_menu) {                                 /* B64: the submenu owns the panel */
         if (a->buzz_modal) {
-            /* The RANGE key is the submenu's unit, even with a modal up
-             * (decision 0033): the modal's own row says what the RANGE
-             * key will do, so it must do it, and the list changes with
-             * the unit in front of the user. Any other key is the
-             * modal's: it closes it and then does its usual job. */
-            if (k == KEY_LEFT) { buzz_menu_key(a, k); return; }
+            /* The RANGE key closes the submenu's own modal, and the
+             * focus goes back to the threshold row, so UP and DOWN
+             * edit the threshold again (decision 0037). Any other key
+             * is the modal's: it closes it and then does its usual
+             * job. */
+            if (k == KEY_LEFT) { buzz_modal_ok(a); return; }
             if (buzz_modal_key(a, k)) return;
         }
         buzz_menu_key(a, k);
@@ -713,7 +712,10 @@ APP_COLD void app_key(app_t *a, app_key_t k)
  * under the reading shows the up and down arrows and the RANGE key, so the
  * owner can see what they will do (docs/logs/0025).
  * kind: 0 = up arrow, 1 = down arrow, 2 = the RANGE key. */
-static void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h, int kind)
+/* The hint's key pictures: an up arrow, the word RANGE in its own box, and
+ * a down arrow (docs/logs/0025). Not drawn on the Buzz screens any more
+ * (decision 0037), but kept here for a future use of the hint. */
+void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h, int kind)
 {
     fb_rect(f, x, y, w, h, th->bar);
     fb_frame(f, x, y, w, h, th->panel);
@@ -787,24 +789,25 @@ static void buzz_menu_close(app_t *a)
     a->dirty = true;
 }
 
-/* The increment ladder in use, in millivolts (docs/logs/0021). */
+/* The increment in use, in millivolts (docs/logs/0037). There is one
+ * ladder now, so the unit does not change it. */
 static uint32_t buzz_step_mv(const app_t *a)
 {
-    return a->buzz_mv ? app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                       : app_buzz_step_v_mv[a->buzz_step % APP_BUZZ_STEP_N];
+    return app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N];
 }
 
-/* The increment's text, in the unit in use. */
+/* The increment's text, in its own unit: "1mV", "10V". */
 static const char *buzz_step_text(const app_t *a)
 {
-    return a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                      : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N];
+    return app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N];
 }
 
-/* The threshold's text, in the unit in use: "5.0V" or "12.0mV". */
-static void buzz_thresh_text(char *out, size_t cap, uint32_t mv, bool mv_unit)
+/* The threshold's text. The unit follows the value, not a setting: under
+ * 1 V it reads in millivolts ("12.0mV"), at 1 V and above in volts
+ * ("5.0V"). The RANGE key no longer switches it (decision 0037). */
+static void buzz_thresh_text(char *out, size_t cap, uint32_t mv)
 {
-    if (mv_unit) { snprintf(out, cap, "%lu.0mV", (unsigned long)mv); return; }
+    if (mv < 1000u) { snprintf(out, cap, "%lu.0mV", (unsigned long)mv); return; }
     /* In volts it shows the value it really has, to the millivolt: 90 mV
      * reads "0.09V", not "0.0V" (docs/logs/0026). */
     unsigned long v = (unsigned long)(mv / 1000u), frac = (unsigned long)(mv % 1000u);
@@ -906,6 +909,15 @@ static void buzz_modal_apply(app_t *a, uint8_t idx)
     a->dirty = true;
 }
 
+/* Close the submenu's own modal and put the focus back on the threshold
+ * row, so UP and DOWN edit the threshold again (decision 0037). */
+static void buzz_modal_ok(app_t *a)
+{
+    a->buzz_modal = false;
+    if (a->buzz_menu) a->buzz_row = BUZZ_ROW_THRESH;
+    a->dirty = true;
+}
+
 /* Open a modal on a row. */
 static void buzz_modal_show(app_t *a, buzz_modal_kind_t kind, app_key_t owner)
 {
@@ -977,9 +989,10 @@ static void buzz_menu_key(app_t *a, app_key_t k)
                     a->dirty = true;
                     return;
     case KEY_F5:    buzz_menu_close(a); return;
-    case KEY_LEFT:  /* the Range key: the unit, always (docs/logs/0027) */
-                    a->buzz_mv = !a->buzz_mv;
-                    a->dirty = true;
+    case KEY_LEFT:  /* the Range key: Back, as on the Thres row (decision 0037).
+                     * The unit is no longer switched by a key: the
+                     * threshold's unit follows its value. */
+                    buzz_menu_close(a);
                     return;
     case KEY_UTILITY: buzz_menu_close(a); a->menu_open = true; a->menu_armed = false;
                     a->hash_valid = false; return;
@@ -2274,12 +2287,25 @@ void app_build_view(app_t *a)
     if (a->buzz_menu) {                   /* B64: Buzz's submenu (docs/logs/0016) */
         v->buzz_sel = (int8_t)a->buzz_row;
         /* What the arrows and the RANGE key will do with the row that is
-         * selected (docs/logs/0025). */
+         * selected (docs/logs/0025).
+         *
+         * The hint is NOT drawn on the Buzz screens any more (decision
+         * 0037). It interfered with the graph on the Num+Graph and
+         * Num+Histogram screens: the trace runs straight through the
+         * text and makes it hard to read. The picture is in
+         * docs/screens/buzz/hint-over-graph.png — the three lines with
+         * the trace across them.
+         *
+         * The text is still built here, and buzz_key_pic() and the
+         * drawing in draw_screen() are still there, for a future use of
+         * it. If the hint comes back, it needs a background behind it
+         * (a solid panel, or an outline round the letters), and it must
+         * not sit over the mini graph or the mini histogram. */
         bool step_row = a->buzz_row == BUZZ_ROW_STEP;
         snprintf(v->hint[0], sizeof v->hint[0], step_row ? "raise step" : "raise threshold");
         snprintf(v->hint[1], sizeof v->hint[1], "mV / V");
         snprintf(v->hint[2], sizeof v->hint[2], step_row ? "lower step" : "lower threshold");
-        v->hint_on = true;
+        v->hint_on = false;              /* not drawn: see the note above */
     }
     if (a->buzz_modal) {                  /* the value-selector modal (docs/logs/0017) */
         int n = buzz_modal_count(a->buzz_modal_kind);
@@ -2292,7 +2318,7 @@ void app_build_view(app_t *a)
             for (int i = 0; i < n; i++) {
                 int k = APP_BUZZ_STEP_N - 1 - i;         /* descending (docs/logs/0022) */
                 snprintf(v->buzz_modal_item[i], sizeof v->buzz_modal_item[i], "%s",
-                         a->buzz_mv ? app_buzz_step_text_mv[k] : app_buzz_step_text_v[k]);
+                         app_buzz_step_text[k]);
             }
             break;
         case BUZZ_MODAL_VIEW:
@@ -2359,7 +2385,7 @@ void app_build_view(app_t *a)
         /* B64: the Buzz submenu takes the whole column (docs/logs/0016), so
          * it labels the keys itself and nothing else touches them. */
         char th[16];
-        buzz_thresh_text(th, sizeof th, a->buzz_th_mv, a->buzz_mv);
+        buzz_thresh_text(th, sizeof th, a->buzz_th_mv);
         key(v, 0, "Buzz", a->buzz_armed ? "On" : "Off");
         key(v, 1, "Thres", th);
         key(v, 2, "Step", buzz_step_text(a));
@@ -2395,7 +2421,7 @@ void app_build_view(app_t *a)
              * the slot stays empty, as the old button did. */
             if (a->fn == MEAS_DCV && !a->dual && !a->power) {
                 char tb[16];
-                buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv, a->buzz_mv);
+                buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv);
                 key(v, 4, "Buzz", "Off");
                 if (a->buzz_armed) {
                     /* The sign, then the threshold: copied with its length, so
@@ -2475,8 +2501,10 @@ static void draw_buzz_modal(fb_t *f, const theme_t *th, const app_view_t *v)
     const int mx = v->hint_on ? APP_BUZZ_MODAL_X_HINT : APP_BUZZ_MODAL_X;
     const int mw = v->hint_on ? APP_BUZZ_MODAL_W_HINT : APP_BUZZ_MODAL_W;
     const int head = APP_BUZZ_MODAL_HEAD, rowh = APP_BUZZ_MODAL_ROW;
-    const int my = APP_BUZZ_MODAL_Y;
     int mh = head + (int)v->buzz_modal_n * rowh + 4;
+    /* The list's bottom edge is fixed, so a longer list grows upward
+     * and never runs into the footer (decision 0037). */
+    const int my = APP_BUZZ_MODAL_BOTTOM - mh;
     fb_rect(f, mx, my, mw, mh, th->bg);
     fb_frame(f, mx, my, mw, mh, th->panel);
     fb_rect(f, mx + 1, my + 1, mw - 2, head, th->bar);

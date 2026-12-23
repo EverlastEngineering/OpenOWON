@@ -200,17 +200,17 @@ in AC volts, in the dual display and in power mode the fifth button
 keeps its usual job, and the alarm stays silent.
 
 **The RANGE key** under the display is the **OK** of a list: it closes
-one. In the Buzz submenu it switches the threshold between **mV** and
-**V**, on every row of the submenu — **including while a list is up**.
-With the increment list open, one press changes the unit and the list
-changes with it, so you can see the new increments in front of you. It
-never closes the submenu: the **Back** softkey does that.
+one. In the Buzz submenu it closes the increment list, and the selection
+goes back to **Thres**, so the arrows edit the threshold again. On any
+other row of the submenu it leaves, as the **Back** softkey does.
 
-**mV or V.** The threshold is shown in volts by default, and the
-increments are then 0.1 V, 1 V, 10 V and 100 V. The RANGE key switches it
-to millivolts: the threshold reads to 1 mV ("12.0mV") and the increments
-become 1 mV, 10 mV, 100 mV and 1 V. The threshold itself does not change;
-only the way it is shown and the size of the step do.
+**The increment list.** One list of six: **100V, 10V, 1V, 100mV, 10mV,
+1mV**, largest first. UP and DOWN move through it and the increment
+changes as they go.
+
+**mV or V.** The unit follows the value: under 1 V the threshold reads
+in millivolts ("12.0mV"), at 1 V and above in volts ("5.0V"). Nothing
+switches it — it is decided by what the threshold is.
 
 **What the threshold shows is the value it has.** In volts it is written
 to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping adds the
@@ -221,25 +221,23 @@ increment to that value: 90 mV with a 1 V step goes up to 1.09 V, and
 the increment, the view, the speed — pressing it opens the list beside
 the key column, with the current choice highlighted in reverse video.
 UP and DOWN move through it and the value follows; pressing the key again
-moves to the next choice; the **RANGE key** closes the list — except in
-the Buzz submenu, where it changes the unit instead (see above). The
-list always runs from the largest value to the smallest, so DOWN is down
-in the value as well as down the list.
+moves to the next choice; the **RANGE key** closes the list. The list
+always runs from the largest value to the smallest, so DOWN is down in
+the value as well as down the list.
 
-**A list and the hint together.** In the Buzz submenu the hint (below)
-and the list are shown at the same time: the list steps to the right of
-the hint, so both are readable at once. The hint says what the keys will
-do with the selected row, the list is the values it can take.
-
-**The keys say what they will do.** While the submenu is up, the space
-under the reading carries a hint, one line for each key that acts on the
-selected row — with little pictures of the panel's own keys:
+**The keys say what they will do.** An earlier version of the Buzz
+submenu put a hint under the reading, one line for each key that acts on
+the selected row, with little pictures of the panel's own keys:
 
 ```
   [^]      raise threshold        (the Step row: raise step)
   [RANGE]  mV / V
   [v]      lower threshold        (the Step row: lower step)
 ```
+
+It is not shown there now: it sat over the little graph and the little
+histogram, where the trace ran straight through the text. The code is
+still there, in case it is wanted somewhere it can be read.
 
 **The sound** is the continuity beep, sustained for as long as the
 reading is at or above the threshold. It stops a band below it — 1% of

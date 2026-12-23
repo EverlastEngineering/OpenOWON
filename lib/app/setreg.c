@@ -206,7 +206,7 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
     case MI_TEMP_UNIT:    snprintf(o, cap, "%s", tunit[i]); break;
     case MI_DBM_REF:      snprintf(o, cap, "%u \xCE\xA9", meas_dbm_rref[i]); break;
     case MI_BEEP_STYLE:   snprintf(o, cap, "%s", snd_style_name[i]); break;
-    case MI_BUZZ_STEP:    snprintf(o, cap, "%s", i == 0 ? "0.1V" : i == 1 ? "1V" : i == 2 ? "10V" : "100V"); break;
+    case MI_BUZZ_STEP:    snprintf(o, cap, "%s", app_buzz_step_text[i]); break;
     case MI_BUZZ_SIGN:     snprintf(o, cap, "%s", i ? "\xC2\xB1" : "+"); break;
     case MI_BEEP_PATTERN: snprintf(o, cap, "%s", snd_pat_name[i]); break;
     case MI_BAUD:         snprintf(o, cap, "%lu", (unsigned long)menu_baud[i]); break;

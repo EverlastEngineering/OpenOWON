@@ -46,3 +46,4 @@ taken. The plan the decisions belong to is in
 | 34 | BUZZ AT POWER UP reads RECALL, not ON | [0034](0034-buzz-at-power-up-reads-recall.md) |
 | 35 | The open-defects folder has a CI gate | [0035](0035-the-open-defects-folder-has-a-ci-gate.md) |
 | 36 | The threshold adds the increment | [0036](0036-the-threshold-adds-the-increment.md) |
+| 37 | One step ladder, and the Range key is OK | [0037](0037-one-step-ladder-and-the-range-key-is-ok.md) |

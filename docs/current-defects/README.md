@@ -84,9 +84,7 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 2 | [The Steps menu is unintuitive](0002-the-steps-menu-is-unintuitive.md) | critical | open |
 | 3 | [F5 is blank on the other screens](0003-f5-is-blank-on-the-other-screens.md) | major | open |
-| 4 | [The graph shows through the hint](0004-the-graph-shows-through-the-hint.md) | minor | superseded by 2 |
 
 Defect **1** — Clear was moved off F4 and the Buzz button took its place
 — was **fixed on 2026-12-23** (decision
@@ -131,8 +129,18 @@ adding to it, so 1200 mV with a 1 V step went up to 2000 mV — was
 is added to the value the threshold has, in the submenu and in the
 Utility menu alike. Its file is gone.
 
+Defect **2** — the increment list was two lists of four that overlapped
+by two, and the RANGE key changed the list's unit instead of closing it —
+was **fixed on 2026-12-23** (decision
+[0037](../logs/0037-one-step-ladder-and-the-range-key-is-ok.md)): one list
+of six, the RANGE key is **OK** (it closes the list and the selection
+goes back to Thres, and it leaves the submenu from any other row), and
+the threshold's unit follows its value. Its file is gone.
+
 Defect **4** — the graph showed through the hint's text on the Num+Graph
-and Num+Histogram screens — is **not fixed**: it is **superseded by
+and Num+Histogram screens — was **not fixed**: it was **superseded by
 defect 2**, which takes the hint off those screens. The hint's code
-stays, so the effect is recorded in a comment on it and in a
-screenshot, as the owner asked. Its file goes when defect 2 lands.
+stays, so the effect is recorded where the owner asked for it: in a
+comment on the hint, with a pointer to the picture in
+[`docs/screens/buzz/hint-over-graph.png`](../screens/buzz/hint-over-graph.png).
+Its file is gone too.

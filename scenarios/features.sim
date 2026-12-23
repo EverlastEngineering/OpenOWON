@@ -360,19 +360,21 @@ run 300
 expect key3 100V
 key F3
 run 300
-expect key3 0.1V
+expect key3 1mV         # the one ladder of six, smallest last
+key F3
+run 300
+expect key3 10mV
+key F3
+run 300
+expect key3 100mV
 key F3
 run 300
 expect key3 1V
 shot build/sim-51-buzz-modal.bmp
-key LEFT                # Range: the unit, with the modal still up
-run 300
-expect key2 5000.0mV         # the threshold in millivolts
-shot build/sim-51b-buzz-modal-mv.bmp
-key LEFT                # and back to volts, the modal still up
-run 300
-expect key2 5.0V
-key F2                 # the threshold row: this key also closes the modal
+key LEFT                # Range: OK. The list closes and the focus goes
+run 300                 # back to the threshold row
+expect key3 1V
+key F2                 # the threshold row
 run 300
 key UP
 key UP

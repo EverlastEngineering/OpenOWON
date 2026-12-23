@@ -41,12 +41,16 @@
 /* B64: Buzz, the DC volts threshold alarm. The threshold is in
  * millivolts (0 = none set yet, so there is nothing to sound); the
  * increment is the step the up and down keys move it by. */
-#define APP_BUZZ_STEP_N        4     /* four steps in the unit in use */
+#define APP_BUZZ_STEP_N        6     /* six steps: 1 mV .. 100 V (decision 0037) */
 #define APP_BUZZ_TH_MAX_MV 1000000u /* 1000.0 V: the meter's top DCV range */
 #define APP_BUZZ_BAND_PCT      1     /* the alarm's hysteresis band, % of the threshold */
 #define APP_BUZZ_BAND_MIN_MV   2     /* mV: the smallest band (the mV resolution) */
 #define APP_BUZZ_BAND_MAX_PCT 25     /* % of the threshold: the band can never be
                                        * so wide that the alarm could not stop */
+/* The hint's key pictures (docs/logs/0025). Not drawn on the Buzz screens
+ * any more (decision 0037), but kept for a future use of the hint. */
+void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h, int kind);
+
 #define APP_BUZZ_HINT_BOX_W   56     /* the key pictures in the hint: wide enough
                                       * for the word RANGE (49 px at scale 1) */
 /* The value-selector modal's box, beside the key column (docs/logs/0017).
@@ -57,6 +61,10 @@
 #define APP_BUZZ_MODAL_W    210     /* its width */
 #define APP_BUZZ_MODAL_HEAD  20     /* the header bar, with the setting's name */
 #define APP_BUZZ_MODAL_ROW   18     /* a row of the list */
+/* The list's bottom edge, just above the footer. A list with more rows
+ * than the STEP list's four grows upward from here, so it never runs
+ * into the footer (decision 0037). */
+#define APP_BUZZ_MODAL_BOTTOM 246
 /* With the hint on - it is in the Buzz submenu - the modal moves right,
  * clear of the hint's text, and takes the room left (decision 0033). The
  * hint's widest line ("lower threshold", 131 px at scale 2) ends at
@@ -65,10 +73,12 @@
 #define APP_BUZZ_MODAL_W_HINT (SCR_W - RAIL_W - APP_BUZZ_MODAL_X_HINT)
 /* The increment ladder, in millivolts: the millivolt decade and the volt
  * decade (docs/logs/0021). */
-extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */
-extern const uint32_t app_buzz_step_v_mv[APP_BUZZ_STEP_N];    /* V: 0.1, 1, 10, 100 V */
-extern const char *const app_buzz_step_text_mv[APP_BUZZ_STEP_N];
-extern const char *const app_buzz_step_text_v[APP_BUZZ_STEP_N];
+/* The one increment ladder, in millivolts, smallest first: 1 mV, 10 mV,
+ * 100 mV, 1 V, 10 V, 100 V (decision 0037). The old ladders were the
+ * millivolt decade (1 mV .. 1 V) and the volt decade (0.1 V .. 100 V),
+ * which overlapped at 1 V, so there were six values in all. */
+extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];
+extern const char *const app_buzz_step_text[APP_BUZZ_STEP_N];
 /* The Buzz submenu: the rows, in the order the owner drew them
  * (docs/logs/0016). */
 #define APP_BUZZ_ROWS         5     /* Buzz, Thres, Step, Sign, Back */
@@ -293,7 +303,6 @@ typedef struct app {
      * continuity while the reading is at or above the threshold. */
     uint32_t  buzz_th_mv;              /* threshold in millivolts; 0 = not set yet */
     uint8_t   buzz_step;               /* the increment: an index into the ladder */
-    bool      buzz_mv;                 /* the threshold is shown in millivolts */
     bool      buzz_armed;              /* the alarm is on */
     bool      buzz_either_sign;        /* either sign trips it (default); else +V only */
     bool      buzz_powerup;            /* the armed state survives a power cycle */

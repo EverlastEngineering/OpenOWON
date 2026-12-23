@@ -2463,20 +2463,20 @@ static void test_buzz_submenu_edits(void)
     TEST_ASSERT_EQUAL_INT(BUZZ_MODAL_STEP, app.buzz_modal_kind);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("STEP", app.view.buzz_modal_title);
-    TEST_ASSERT_EQUAL_UINT8(4, app.view.buzz_modal_n);
+    TEST_ASSERT_EQUAL_UINT8(6, app.view.buzz_modal_n);    /* the one ladder */
     TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[0]);
-    TEST_ASSERT_EQUAL_STRING("0.1V", app.view.buzz_modal_item[3]);
+    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[5]);
     TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[2]);
     TEST_ASSERT_EQUAL_UINT8(2, app.view.buzz_modal_sel);   /* 1 V: the default */
 
     app_key(&app, KEY_UP);                        /* up the list: a bigger step */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_UINT8(1, app.view.buzz_modal_sel);
-    TEST_ASSERT_EQUAL_UINT8(2, app.buzz_step);  /* 10 V */
+    TEST_ASSERT_EQUAL_UINT8(4, app.buzz_step);  /* 10 V */
     app_key(&app, KEY_DOWN);                      /* down the list: a smaller step */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_UINT8(2, app.view.buzz_modal_sel);
-    TEST_ASSERT_EQUAL_UINT8(1, app.buzz_step);  /* 1 V again */
+    TEST_ASSERT_EQUAL_UINT8(3, app.buzz_step);  /* 1 V again */
 
     /* The threshold moves by the increment, which is 1 V again. */
     app_key(&app, KEY_F2);                        /* the threshold row */
@@ -2492,14 +2492,13 @@ static void test_buzz_submenu_edits(void)
     app_key(&app, KEY_F4);
     TEST_ASSERT_FALSE(app.buzz_either_sign);
 
-    /* In the submenu the Range key is the unit, even with the modal up
-     * (decision 0033): the modal stays and its list changes with the
-     * unit. */
+    /* In the submenu the Range key closes the modal and puts the focus
+     * back on the threshold row (decision 0037). */
     app_key(&app, KEY_F3);
     TEST_ASSERT_TRUE(app.buzz_modal);
     app_key(&app, KEY_LEFT);
-    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the Range key closed the submenu's modal");
-    TEST_ASSERT_TRUE(app.buzz_mv);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the modal");
+    TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.buzz_row);
 }
 
 /* Defect 0001: adding a step adds it to the value the threshold has. It
@@ -2511,15 +2510,13 @@ static void test_buzz_threshold_adds_the_step(void)
     /* The submenu's threshold row. */
     buzz_open();
     app.buzz_th_mv = 1200;                         /* 1.2 V */
-    app.buzz_step = 1;                             /* 1 V: the second step */
-    app.buzz_mv = false;                           /* volts: 1000 mV */
+    app.buzz_step = 3;                             /* 1 V */
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2200, app.buzz_th_mv,
                                      "1200 mV plus a 1 V step is 2200 mV");
 
     app.buzz_th_mv = 995;                          /* 995 mV */
-    app.buzz_mv = true;                            /* millivolts: a 10 mV step */
-    app.buzz_step = 1;
+    app.buzz_step = 1;                             /* 10 mV */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(985, app.buzz_th_mv,
                                      "995 mV less a 10 mV step is 985 mV");
@@ -2527,46 +2524,46 @@ static void test_buzz_threshold_adds_the_step(void)
     /* The Utility menu's row steps the threshold the same way: the two
      * must not disagree. */
     app.buzz_th_mv = 1200;
-    app.buzz_mv = false;
-    app.buzz_step = 1;
+    app.buzz_step = 3;
     menu_adjust(&app, MI_BUZZ_TH, +1);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2200, app.buzz_th_mv,
                                      "the Utility row must step the same way");
 
     /* And down: 1200 mV less a 1 V step is 200 mV, not 0. */
     app.buzz_th_mv = 1200;
-    app.buzz_mv = false;
-    app.buzz_step = 1;
+    app.buzz_step = 3;
     menu_adjust(&app, MI_BUZZ_TH, -1);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(200, app.buzz_th_mv,
                                      "1200 mV less a 1 V step is 200 mV");
 }
 
-/* The Range key in the submenu: the unit on Thres, Back elsewhere
- * (docs/logs/0020, 0021). */
+/* The Range key in the submenu: Back, as the F5 Back softkey (decision
+ * 0037). It used to switch the threshold's unit; the unit now follows
+ * the value, so the key is free to leave. */
 static void test_buzz_range_key(void)
 {
     buzz_open();                                 /* the submenu */
     TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.buzz_row);
-    app_key(&app, KEY_LEFT);                      /* the unit */
-    TEST_ASSERT_TRUE(app.buzz_mv);
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("5000.0mV", app.view.key_value[1]);
-    app_key(&app, KEY_LEFT);                      /* and back */
-    TEST_ASSERT_FALSE(app.buzz_mv);
+    app_key(&app, KEY_LEFT);                      /* Back: the submenu closes */
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_menu, "the Range key did not leave the submenu");
 
-    /* It is the unit on every row of the submenu, never Back
-     * (docs/logs/0027). On the Step row it is the unit with the modal
-     * up as well (decision 0033): one press, one effect, and the modal
-     * stays up to show the change. */
-    app_key(&app, KEY_F3);                        /* the Step row: the modal */
-    TEST_ASSERT_TRUE(app.buzz_modal);
-    app_key(&app, KEY_LEFT);                      /* the unit: the modal stays */
-    TEST_ASSERT_TRUE(app.buzz_mv);
-    TEST_ASSERT_TRUE(app.buzz_modal);
-    TEST_ASSERT_TRUE(app.buzz_menu);             /* the submenu is still up */
+    /* With the Step list up, the Range key is OK: it closes the list and
+     * puts the focus back on the threshold row (decision 0037). */
+    buzz_open();
+    app_key(&app, KEY_F3);                        /* the Step row */
+    TEST_ASSERT_EQUAL_INT(BUZZ_ROW_STEP, app.buzz_row);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the list");
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_menu, "the Range key left the submenu");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(BUZZ_ROW_THRESH, app.buzz_row,
+                                  "the focus did not go back to the threshold row");
 
-    /* Back is the Back key. */
+    /* And with the threshold row selected it leaves, as Back does. */
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_menu, "the Range key did not leave the submenu");
+
+    /* Back is the Back key too, and it leaves the same way. */
+    buzz_open();
     app_key(&app, KEY_F5);
     TEST_ASSERT_FALSE(app.buzz_menu);
 }
@@ -2576,10 +2573,9 @@ static void test_buzz_range_key(void)
 static void test_buzz_factory_defaults(void)
 {
     TEST_ASSERT_EQUAL_UINT32(5000, app.buzz_th_mv);     /* 5.0 V */
-    TEST_ASSERT_EQUAL_UINT8(1, app.buzz_step);         /* 1 V */
+    TEST_ASSERT_EQUAL_UINT8(3, app.buzz_step);         /* 1 V */
     TEST_ASSERT_FALSE(app.buzz_either_sign);           /* "+" */
     TEST_ASSERT_FALSE(app.buzz_armed);                 /* the buzzer is off */
-    TEST_ASSERT_FALSE(app.buzz_mv);                    /* volts, not millivolts */
 
     buzz_open();                                     /* the submenu */
     app_build_view(&app);
@@ -2625,13 +2621,8 @@ static void test_buzz_threshold_precision(void)
     app.buzz_th_mv = 90;                             /* 90 mV */
     buzz_open();
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("0.09V", app.view.key_value[1]);
-
-    /* In millivolts it is exact. */
-    app.buzz_mv = true;
-    app_build_view(&app);
+    /* Under 1 V the threshold reads in millivolts (decision 0037). */
     TEST_ASSERT_EQUAL_STRING("90.0mV", app.view.key_value[1]);
-    app.buzz_mv = false;
 
     /* Up by 1 V: the 90 mV is carried over (decision 0036). The value
      * used to be snapped to the increment's grid, which dropped it; the
@@ -2639,28 +2630,32 @@ static void test_buzz_threshold_precision(void)
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_UINT32(1090, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("1.09V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("1.09V", app.view.key_value[1]);   /* over 1 V: volts */
 
-    /* Down again: 1.09 V - 1 V = 0.09 V, the value it started at. */
+    /* Down again: 1.09 V - 1 V = 0.09 V, the value it started at. Under
+     * 1 V the threshold reads in millivolts (decision 0037). */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32(90, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("0.09V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("90.0mV", app.view.key_value[1]);
 
     /* The threshold cannot go below zero. */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32(0, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("0.0V", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("0.0mV", app.view.key_value[1]);   /* under 1 V: mV */
 }
 
-/* The hint under the reading says what the arrows and the RANGE key will do
- * with the row that is selected (docs/logs/0025). */
+/* The hint under the reading says what the arrows and the RANGE key will
+ * do with the row that is selected (docs/logs/0025). It is NOT drawn on
+ * the Buzz screens any more (decision 0037): it interfered with the
+ * graph. The text is still built, for a future use of it. */
 static void test_buzz_key_hint(void)
 {
     buzz_open();                                     /* the submenu */
     app_build_view(&app);
-    TEST_ASSERT_TRUE(app.view.hint_on);
+    TEST_ASSERT_FALSE_MESSAGE(app.view.hint_on, "the hint is drawn on the Buzz screen");
+    /* The text is still there, in the view, for a future use of it. */
     TEST_ASSERT_EQUAL_STRING("raise threshold", app.view.hint[0]);
     TEST_ASSERT_EQUAL_STRING("mV / V", app.view.hint[1]);
     TEST_ASSERT_EQUAL_STRING("lower threshold", app.view.hint[2]);
@@ -2675,16 +2670,22 @@ static void test_buzz_key_hint(void)
 /* The hint's key pictures: the arrows point the way the text says, and the
  * word RANGE fits inside its box (docs/logs/0025). The pictures were drawn
  * with the arrows the wrong way round and the word running out of its box.
- */
+ *
+ * The hint is not drawn on the Buzz screens any more (decision 0037), but
+ * the pictures are still there for a future use of it, so they are drawn
+ * here directly. */
 static void test_buzz_hint_key_pictures(void)
 {
-    buzz_open();                                     /* the submenu */
-    sim_board_run(&app, 600);
+    const theme_t *th = app.theme;
     fb_t f;
     fb_init(&f, full, SCR_W, SCR_H);
-    app_draw(&app, &f);
-
-    const theme_t *th = app.theme;
+    fb_clear(&f, th->bg);
+    /* The three pictures, as draw_screen() draws them: the up arrow, the
+     * RANGE key and the down arrow. */
+    for (int i = 0; i < 3; i++) {
+        int y = BAR_H + 126 + i * 24;
+        buzz_key_pic(&f, th, 12, y, APP_BUZZ_HINT_BOX_W, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
+    }
     /* The three picture boxes: the up arrow, the RANGE key, the down arrow.
      * They sit at x = 12, 56 wide, 20 high, from y = 160 by 24. */
     const int box_x = 12, box_w = 56, box_h = 20;
@@ -2732,75 +2733,82 @@ static void test_buzz_hint_key_pictures(void)
     TEST_ASSERT_TRUE_MESSAGE(found > 0, "the word RANGE was not drawn");
 }
 
-/* The threshold in millivolts, and the unit (docs/logs/0021). */
+/* The threshold's unit follows its value (decision 0037): under 1 V it
+ * reads in millivolts, at 1 V and above in volts. There is no key that
+ * switches it any more. */
 static void test_buzz_millivolts(void)
 {
-    app.buzz_mv = true;
     app.buzz_th_mv = 12;                          /* 12.0 mV */
     buzz_open();
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("12.0mV", app.view.key_value[1]);
 
-    /* The ladder follows the unit: 1 mV, 10 mV, 100 mV, 1 V. */
+    /* At 1 V and above it reads in volts. */
+    app.buzz_th_mv = 5000;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[1]);
+
+    app.buzz_th_mv = 999;                         /* just under 1 V */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("999.0mV", app.view.key_value[1]);
+
+    app.buzz_th_mv = 1000;                        /* exactly 1 V */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("1.0V", app.view.key_value[1]);
+
+    /* The ladder is the one list of six (decision 0037), largest first. */
     app_key(&app, KEY_F3);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[0]);
-    TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[1]);
-    TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[2]);
-    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[3]);
+    TEST_ASSERT_EQUAL_UINT8(6, app.view.buzz_modal_n);
+    TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[0]);
+    TEST_ASSERT_EQUAL_STRING("10V", app.view.buzz_modal_item[1]);
+    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[2]);
+    TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[3]);
+    TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[4]);
+    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[5]);
 }
 
-/* Defect 0004: in the Buzz submenu the RANGE key is the unit, even with
- * the STEP modal up: one press, one effect, and the list in front of the
- * user changes with the unit (decision 0033). */
-static void test_buzz_step_modal_range_changes_the_unit(void)
+/* Defect 0002: the RANGE key closes the submenu's own modal, and the
+ * focus goes back to the threshold row, so UP and DOWN edit the threshold
+ * again (decision 0037). */
+static void test_buzz_step_modal_range_closes_and_returns_the_focus(void)
 {
     buzz_open();
     app_key(&app, KEY_F3);                        /* the Step row: the modal */
     TEST_ASSERT_TRUE(app.buzz_modal);
-    TEST_ASSERT_FALSE(app.buzz_mv);
+    TEST_ASSERT_EQUAL_INT(BUZZ_ROW_STEP, app.buzz_row);
 
-    app_key(&app, KEY_LEFT);                      /* the unit, once */
-    TEST_ASSERT_TRUE_MESSAGE(app.buzz_mv, "the Range key did not change the unit");
-    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the Range key closed the modal");
-    TEST_ASSERT_TRUE(app.buzz_menu);             /* the submenu is still up */
+    app_key(&app, KEY_LEFT);                      /* OK */
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_modal, "the Range key did not close the modal");
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_menu, "the Range key left the submenu");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(BUZZ_ROW_THRESH, app.buzz_row,
+                                  "the focus did not go back to the threshold row");
 
-    /* The list in the modal follows the unit (docs/logs/0021). */
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_UINT8(4, app.view.buzz_modal_n);
-    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[0]);
-    TEST_ASSERT_EQUAL_STRING("100mV", app.view.buzz_modal_item[1]);
-    TEST_ASSERT_EQUAL_STRING("10mV", app.view.buzz_modal_item[2]);
-    TEST_ASSERT_EQUAL_STRING("1mV", app.view.buzz_modal_item[3]);
-
-    /* And back to volts. */
-    app_key(&app, KEY_LEFT);
-    TEST_ASSERT_FALSE(app.buzz_mv);
-    TEST_ASSERT_TRUE(app.buzz_modal);
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("100V", app.view.buzz_modal_item[0]);
-    TEST_ASSERT_EQUAL_STRING("1V", app.view.buzz_modal_item[2]);
+    /* So UP and DOWN edit the threshold again. */
+    app.buzz_th_mv = 5000;
+    app.buzz_step = 3;                            /* 1 V */
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT32(6000, app.buzz_th_mv);
 }
 
-/* The hint and the modal are shown together (decision 0033): the hint says
- * what the arrows and the RANGE key will do with the selected row, the
- * modal is the list of the values. */
+/* The hint is not drawn on the Buzz screens any more (decision 0037): it
+ * interfered with the graph. The modal still is, and it stands clear of
+ * the hint's old place. */
 static void test_buzz_step_modal_and_hint_are_together(void)
 {
     buzz_open();
     app_key(&app, KEY_F3);                        /* the Step row: the modal */
     app_build_view(&app);
-    TEST_ASSERT_TRUE_MESSAGE(app.view.hint_on, "the hint was not on with the modal up");
+    TEST_ASSERT_FALSE_MESSAGE(app.view.hint_on, "the hint is drawn on the Buzz screen");
     TEST_ASSERT_TRUE(app.view.buzz_modal);
+    /* The text is still built, for a future use of the hint. */
     TEST_ASSERT_EQUAL_STRING("raise step", app.view.hint[0]);
     TEST_ASSERT_EQUAL_STRING("mV / V", app.view.hint[1]);
     TEST_ASSERT_EQUAL_STRING("lower step", app.view.hint[2]);
 
-    /* With the hint on, the modal moves right of the hint's text, so the
-     * two do not cover each other. */
-    TEST_ASSERT_EQUAL_INT(APP_BUZZ_MODAL_X_HINT, APP_BUZZ_MODAL_X_HINT);
-    TEST_ASSERT_TRUE(APP_BUZZ_MODAL_X_HINT > 207);   /* past the hint's text */
-    TEST_ASSERT_EQUAL_INT(SCR_W - RAIL_W, APP_BUZZ_MODAL_X_HINT + APP_BUZZ_MODAL_W_HINT);
+    /* The modal's box is the one the drawing code uses, and it stands
+     * above the footer however many rows it has. */
+    TEST_ASSERT_TRUE(APP_BUZZ_MODAL_BOTTOM <= SCR_H - 64);
 }
 
 /* The RANGE key still closes the modals that are not the submenu's own:
@@ -2973,6 +2981,43 @@ static void test_buzz_settings_persist(void)
     TEST_ASSERT_TRUE(app.buzz_powerup);
 }
 
+/* A record written before the one ladder still means the same increment
+ * (decision 0037). The old ladders were the millivolt decade (1 mV ..
+ * 1 V) and the volt decade (0.1 V .. 100 V); the new one is all six
+ * values, so the stored index moves. Byte 64 was the unit, and it says
+ * which of the two old ladders the index is in. */
+static void test_buzz_old_step_index_is_migrated(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    app_t fresh;
+
+    /* A record in volts (byte 64 = 0), with the old index 1 = 1 V. The
+     * new ladder's 1 V is index 3. */
+    app_init(&fresh, sim_board_platform());
+    memcpy(rec + 64, " ", 1);
+    rec[60] = 1;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3, fresh.buzz_step,
+                                    "the old volts ladder's index was not moved");
+
+    /* A record in millivolts (byte 64 = 1), with the old index 1 = 10 mV.
+     * The new ladder's 10 mV is index 1: the same. */
+    app_init(&fresh, sim_board_platform());
+    rec[64] = 1;
+    rec[60] = 1;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1, fresh.buzz_step,
+                                    "the old millivolt ladder's index was not moved");
+
+    /* A current record (byte 64 = 2) is not touched at all. */
+    app_init(&fresh, sim_board_platform());
+    rec[64] = 2;
+    rec[60] = 4;                                  /* 10 V in the new ladder */
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(4, fresh.buzz_step);
+}
+
 /* An older record has no Buzz fields: the defaults stand (docs/logs/0008). */
 static void test_buzz_old_record_loads(void)
 {
@@ -2983,7 +3028,7 @@ static void test_buzz_old_record_loads(void)
     app_init(&fresh, sim_board_platform());
     settings_apply(&fresh, rec, 56, SETTINGS_VERSION);            /* a pre-B64 record */
     TEST_ASSERT_EQUAL_UINT32(5000, fresh.buzz_th_mv);   /* the defaults */
-    TEST_ASSERT_EQUAL_UINT8(1, fresh.buzz_step);
+    TEST_ASSERT_EQUAL_UINT8(3, fresh.buzz_step);       /* 1 V, in the one ladder */
     TEST_ASSERT_FALSE(fresh.buzz_either_sign);
     TEST_ASSERT_FALSE(fresh.buzz_armed);
 }
@@ -3057,6 +3102,14 @@ static void test_buzz_scpi(void)
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_step"));
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_sign"));
     TEST_ASSERT_NOT_NULL(setreg_find("buzz_powerup"));
+
+    /* The step's option texts are the one ladder's six, smallest first
+     * (decision 0037): the Link page and SYST:SETT:LIST? show them. */
+    const sr_def_t *ds = setreg_find("buzz_step");
+    char opt[64];
+    setreg_options(&app, ds, opt, sizeof opt);
+    TEST_ASSERT_EQUAL_STRING("1mV/10mV/100mV/1V/10V/100V", opt);
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, ds, APP_BUZZ_STEP_N));
 
     /* The dedicated commands: the threshold in volts, and the armed state. */
     TEST_ASSERT_EQUAL_STRING("5.0000", ask("VOLT:BUZZ:THRE?", 5));
@@ -6935,7 +6988,7 @@ int main(void)
     RUN_TEST(test_buzz_submenu_edits);
     RUN_TEST(test_buzz_threshold_adds_the_step);
     RUN_TEST(test_buzz_range_key);
-    RUN_TEST(test_buzz_step_modal_range_changes_the_unit);
+    RUN_TEST(test_buzz_step_modal_range_closes_and_returns_the_focus);
     RUN_TEST(test_buzz_step_modal_and_hint_are_together);
     RUN_TEST(test_buzz_range_key_still_closes_the_measure_modals);
     RUN_TEST(test_buzz_millivolts);
@@ -6944,6 +6997,7 @@ int main(void)
     RUN_TEST(test_buzz_alarm_follows_the_rules);
     RUN_TEST(test_buzz_settings_persist);
     RUN_TEST(test_buzz_old_record_loads);
+    RUN_TEST(test_buzz_old_step_index_is_migrated);
     RUN_TEST(test_buzz_powerup_row);
     RUN_TEST(test_buzz_powerup_row_reads_recall);
     RUN_TEST(test_buzz_scpi);

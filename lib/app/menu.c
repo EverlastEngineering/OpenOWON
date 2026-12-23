@@ -145,8 +145,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_DIODE_TH:  snprintf(out, cap, "%u.%u V", a->diode_th_dv / 10u, a->diode_th_dv % 10u); break;
     case MI_BUZZ_TH:   snprintf(out, cap, "%lu.%luV", (unsigned long)(a->buzz_th_mv / 1000u),
                                  (unsigned long)((a->buzz_th_mv % 1000u) / 100u)); break;
-    case MI_BUZZ_STEP: snprintf(out, cap, "%s", a->buzz_mv ? app_buzz_step_text_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                                                        : app_buzz_step_text_v[a->buzz_step % APP_BUZZ_STEP_N]); break;
+    case MI_BUZZ_STEP: snprintf(out, cap, "%s", app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N]); break;
     case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", a->buzz_either_sign ? "\xC2\xB1" : "+"); break;
     /* The row asks when the armed state comes back; the value answers
      * what happens then (decision 0034). */
@@ -323,9 +322,8 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         break;
     case MI_BUZZ_TH:   /* the increment is the step here too (docs/logs/0011) */
     {
-        int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)(a->buzz_mv
-                        ? app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N]
-                        : app_buzz_step_v_mv[a->buzz_step % APP_BUZZ_STEP_N]);
+        int64_t v = (int64_t)a->buzz_th_mv + (int64_t)dir * (int64_t)
+                        app_buzz_step_mv[a->buzz_step % APP_BUZZ_STEP_N];
         if (v < 0) v = 0;
         if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
         a->buzz_th_mv = (uint32_t)v;

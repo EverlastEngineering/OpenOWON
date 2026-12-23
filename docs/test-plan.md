@@ -603,28 +603,25 @@ potentiometer). ~10 min.
    Sign / Back. **Pass:** the five rows, with the reading still on the
    screen.
 3. **Step**: pressing it opens a list beside the column (100V, 10V, 1V,
-   0.1V — largest first) with the current one highlighted. UP/DOWN move
-   through it, and the value changes as they go. The **RANGE key**
-   changes the **unit** here, not the close: the list stays up and its
-   entries change to (1V, 100mV, 10mV, 1mV). **Pass:** the list, the
-   highlight, the step, the unit changing in one press, and the list
-   still up to show it.
+   100mV, 10mV, 1mV — largest first) with the current one highlighted.
+   UP/DOWN move through it, and the value changes as they go. The
+   **RANGE key** closes the list, and the selection goes back to
+   **Thres** — so the next UP press moves the threshold, not the step.
+   **Pass:** the six entries, the highlight, the step, the RANGE key
+   closing the list, and the selection back on Thres afterwards.
 4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
    by the increment. **Pass:** the threshold moves by the step.
-5. The **RANGE key** switches the threshold between V and mV — on every
-   row of the submenu, not only on **Thres**: it reads **5000.0mV** in
-   millivolts, and the step becomes 1mV, 10mV, 100mV, 1V. The RANGE key
-   never closes the submenu; the **Back** softkey does. **Pass:** all
-   three.
-6. The area under the reading carries a hint of three lines, with a
-   picture of the key each line names: **raise threshold**, **mV / V**,
-   **lower threshold**. With **Step** selected the first and third lines
-   read **raise step** and **lower step**. The picture beside "raise
-   threshold" is an **up** arrow and the one beside "lower threshold" a
-   **down** arrow (pointing the way they act), and the word **RANGE**
-   sits inside its own box, not running out of it. **Pass:** the three
-   lines, the two wordings, the two arrows the right way round, and the
-   word inside its box.
+5. The **unit follows the value**: a threshold of 12 mV reads
+   **12.0mV**, and one of 5 V reads **5.0V**, with nothing to switch.
+   Step the threshold down to below 1 V and watch the unit follow it:
+   1000 mV reads **1.0V** and 999 mV reads **999.0mV**. The **RANGE
+   key** leaves the submenu, as the **Back** softkey does. **Pass:** the
+   two readings, the unit following the value, and the RANGE key
+   leaving.
+6. There is **no hint** under the reading in the Buzz submenu: the
+   space under the reading is empty (or shows the reading's own
+   sub-line). It used to carry a hint of three lines, and it interfered
+   with the little graph and the little histogram. **Pass:** no hint.
 7. **Buzz** (F1): the alarm goes on, and the value reads the threshold
    with its sign, not **On**. **Pass:** both.
 8. **Back**: the measure screen is back, and the Buzz button shows the
@@ -655,11 +652,9 @@ potentiometer). ~10 min.
    with it, the RANGE key closing it, and the graph's own keys
    working after it is closed.
 
-9d. With the **Step** list up, the hint (three lines under the reading)
-   and the list are shown **at the same time**: the hint on the left,
-   the list to the right of it, neither covering the other. **Pass:**
-   both readable at once, the hint's three lines whole ("raise step",
-   "mV / V", "lower step"), and the list's four rows whole.
+9d. With the **Step** list up, all six entries are readable and the
+   list does not run into the footer. **Pass:** the six entries whole,
+   and the list clear of the footer.
 10. With the supply below the threshold the meter is quiet; above it,
     the continuity tone sounds and stops when the reading falls below.
     **Pass:** the tone starts at the threshold and stops within a band
