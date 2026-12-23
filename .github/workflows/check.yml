@@ -41,15 +41,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The whole history: the check compares the folder with the
-          # branch the work is based on.
-          fetch-depth: 0
       - name: The defects folder holds only its README
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            ref="${{ github.event.pull_request.head.sha }}"
-          else
-            ref="${{ github.sha }}"
-          fi
-          python3 scripts/check_defects_folder.py --ref "$ref"
+        # HEAD is the merge result on a pull request and the pushed
+        # commit otherwise: either way it is the tree that is about to
+        # become main, which is what the rule is about. (The head
+        # commit of a pull request from a fork is not necessarily in this
+        # checkout's history, so it is not used.)
+        run: python3 scripts/check_defects_folder.py --ref HEAD
