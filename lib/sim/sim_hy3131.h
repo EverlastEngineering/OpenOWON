@@ -58,6 +58,12 @@ void sim_hy3131_configure(meas_fn_t fn, int range, afe_aux_t aux);
 /* SPEED (platform_t.afe_rate): 0 LOW 246 ms, 1 MID 123 ms, 2 HIGH 61 ms a conversion. */
 void sim_hy3131_set_rate(int rate);
 
+/* The first n AD1 results after a configure read frac of the input: the
+ * chip's digital filter filling (on 0.2.5-rc3 a 4 V input read 0.99 V on
+ * the first reading after a hunt). Reset: n = 0. Host only: not in the
+ * copy of the model xdm1241-ui runs. */
+void sim_hy3131_set_ad1_fill(unsigned n, double frac);
+
 /* Advance the model by one millisecond. */
 void sim_hy3131_tick_ms(void);
 

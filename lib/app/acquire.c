@@ -70,6 +70,11 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
     if (aux == AFE_AUX_NONE && a->fast && fn == a->fn && next == ACQ_SETTLE && acq_fast_ok(fn))
         aux = AFE_AUX_FAST;
     if (p->afe_configure) p->afe_configure(fn, range, aux);
+    /* A conversion from before this may have left its flag in INTF, which
+     * only a read clears. It would count as one of the discards below, and
+     * a result of the still-filling filter (about a quarter of the input)
+     * would be taken as a reading. */
+    (void)hy3131_read8(HY_INTF);
     if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(fn);   /* the first gate gets the preset too */
     a->t0 = p->millis();
     a->ct_gate_at = a->t0;

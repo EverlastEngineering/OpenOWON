@@ -46,8 +46,10 @@ static double ohm_settle_tau_ms(int range)
  * compiles this model in, src/sim_afe.c), and its flash is short. */
 #ifdef HAL_SIM_AFE
 #define AC_STEP 0
+#define AD1_FILL 0                   /* sim_hy3131_set_ad1_fill: host only too */
 #else
 #define AC_STEP 1
+#define AD1_FILL 1
 #endif
 #define CT_PERIOD_MS  500u
 #define CT_CAP_GATE_MS 1070u        /* (0x1000000 - 0xBF0000) / 4 MHz */
@@ -225,10 +227,14 @@ static double through_jack(int range, double amps)
     return a_range == (world.jack_a != 0.0) ? amps : 0.0;
 }
 
+static unsigned fill_n, fill_left;   /* sim_hy3131_set_ad1_fill: results per configure, left */
+static double   fill_frac;
+
 /* AD1 counts that make lib/measure (unity calibration) return `value`. */
 static int32_t ad1_for(double value, double full_scale_value)
 {
     double c = value / full_scale_value * FULL;
+    if (AD1_FILL && fill_left) { fill_left--; c *= fill_frac; }   /* the filter still filling */
     if (world.noise_counts > 0) c += gauss() * world.noise_counts;
     return clamp24(c);
 }
@@ -398,6 +404,14 @@ void sim_hy3131_tick_ms(void)
     }
 }
 
+#if AD1_FILL
+void sim_hy3131_set_ad1_fill(unsigned n, double frac)
+{
+    fill_n = n;
+    fill_frac = frac;
+}
+#endif
+
 void sim_hy3131_set_rate(int rate)     /* 3: fast recording, 246 >> 4 = 15 ms (B24) */
 {
     rate_shift = rate < 0 ? 0u : rate > 2 ? (rate == 3 ? 4u : 2u) : (unsigned)rate;
@@ -409,7 +423,8 @@ void sim_hy3131_configure(meas_fn_t fn, int range, afe_aux_t aux)
     cfg_fn = fn; cfg_range = range; cfg_aux = aux;
     t_ms = 0;
     ct_start = 0;
-    regs[HY_INTF] = 0;
+    if (AD1_FILL) fill_left = fill_n;
+    /* INTF stays as it was, as on the chip: only a read clears it. */
 }
 
 void sim_hy3131_reset(void)
@@ -419,6 +434,7 @@ void sim_hy3131_reset(void)
     rate_shift = 0;
     if (AC_STEP) ac_ms = 0;
     cap_v = MEAS_CAP_V_REST;
+    if (AD1_FILL) fill_n = fill_left = 0;
     memset(&world, 0, sizeof world);
     world.ohm = 1e12;                 /* open leads */
     world.diode = 10.0;
