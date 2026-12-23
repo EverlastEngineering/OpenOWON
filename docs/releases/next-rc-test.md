@@ -8,6 +8,19 @@ The RCs are public pre-releases on GitHub, for anyone who wants to test.
 **Status of each row:** *open PR* (not in the RC yet), *in RC* (merged, in the
 RC image), *pass* / *fail* (with the date and a note).
 
+## RC5: 0.2.5-rc5 (not built yet)
+
+RC4 plus **B64: Buzz**, the DC volts threshold alarm, and the fixes the
+owner's bench found in it (the five defects listed below). `make check`
+passes (548 host tests). **Not yet on the owner's meter.**
+
+- The Buzz work is on the branch `feature/buzz-powerup-recall`, stacked
+  on `feature/buzz-step-modal-range`, on `feature/buzz-view-modal`, on
+  `feature/buzz-graph-clear`, on `feature/buzz-f5-clear`, on
+  `feature/beep-threshold`.
+- The open-defects folder (`docs/current-defects/`) is empty save for
+  its README, and CI checks that on every pull request.
+
 ## RC4: 0.2.5-rc4 (built 2026-12-22, public pre-release)
 
 RC3 plus #41 (R6: ohms autoranging as fast as before RC2; EEVblog #394)
@@ -72,6 +85,7 @@ tests).
 | R4 | Autoranging doesn't hunt: after an overload sends it up from a range, back down onto it only after 2 s and two low readings in a row (the wait doubles if it hunts anyway); in AC a reading under 1% of a range goes down one step at a time from the top; `DIAG:RANGE?` lists the last 8 range changes (Aldo22) | [#33](https://github.com/halucinatedhex/OpenOWON/pull/33) | [#32](https://github.com/halucinatedhex/OpenOWON/issues/32) | EEVblog #388 | in RC2 |
 | R5 | Bar graph: BAR GRAPH OFF / ON / CENTRE. ON is full width for either sign (the reading's size from the left, a minus at the left end when negative); CENTRE is the bar as it was (zero in the middle for DC and REL). The bar follows every conversion while the digits keep SPEED's pace (at VLO/ULO each sample, not the window's mean); only its strip is redrawn between readings (Aldo22) | [#39](https://github.com/halucinatedhex/OpenOWON/pull/39) | [#38](https://github.com/halucinatedhex/OpenOWON/issues/38) | EEVblog #390 | in RC3 |
 | R6 | Ohms autoranging as fast as before 0.2.5-rc2: issue #32's anti-hunt guard no longer applies to ohms, where an overload means lifted leads (4 MΩ → 100 Ω 303 ms again, not 703; probing parts one after another no longer counts as hunting) (computerchemist) | [#41](https://github.com/halucinatedhex/OpenOWON/pull/41) | [#40](https://github.com/halucinatedhex/OpenOWON/issues/40) | EEVblog #394 | in RC4 |
+| B64 | Buzz: a threshold alarm for DC volts. The fifth button (an F5 shortcut) opens a submenu with the threshold, the increment, the sign and Back; the alarm sounds while the reading is at or above the threshold. Five defects found on the meter were fixed: CLEAR is F4 again (Buzz moved to the F5 rotation), the graph and histogram screens have a CLEAR button, the VIEW list stays up and visible on every view, the RANGE key changes the unit with the Step list up (and the hint and the list are shown together), and BUZZ AT POWER UP reads RECALL | — | — | owner's bench | in RC5 (not built) |
 | R3 | REL in dBm or dB works on the dB figure: the level it is pressed at reads 0.00 dB, twice the voltage +6.02 dB; dBm and dB always from the volts as measured (it read about -80 dBm). REL off returns to dBm or dB; the dB REFERENCE is not touched; a MATH change across dBm/dB turns REL off (Aldo22) | [#31](https://github.com/halucinatedhex/OpenOWON/pull/31)  | [#29](https://github.com/halucinatedhex/OpenOWON/issues/29) | EEVblog #382 | in RC1 |
 
 ## Tests (in order of play; ~30 min)

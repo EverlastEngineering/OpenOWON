@@ -290,7 +290,7 @@ in ~10 s. Both parts are unmeasured electrolytics: accuracy is still open.
 | T-STORE | **part 1 passed 2026-11-14** (first build with flash storage on); power cuts skipped: the XDM1241 runs on its battery |
 | T-POWER (B48) | **POWER OFF passed 2026-12-08** (installed through the Link at 2.81-2.92 V on the cell): Utility → POWER OFF, RIGHT twice switched the meter off, so PA12 is the power line on our board. The automatic warning also checked by the owner the same day: the notice comes up and a key press keeps the meter on. AUTO OFF switched the meter off at the end of the 30 s, also checked by the owner. LOW BATT OFF's switch-off not seen yet (the same request). The original card: Utility → POWER OFF, RIGHT twice: does the meter switch off (stock's PA12 pull-up)? Then power on and check the settings kept. If it says POWER-OFF DID NOT TAKE, PA12 isn't the line on our board: with the meter off, check continuity from GD32 pin 33 (PA12) to U6's pins. If it works: AUTO OFF 5 min, wait (notice at 4:30, off at 5:00); LOW BATT OFF needs a flat cell, the owner's was at 3.13 V on 2026-12-08 |
 | T-REC | **passed 2026-11-14**: the session survived the power key; whether that key cuts power at once is not yet known |
-| T-BEEP-ALARM (B64) | **not run**: Buzz is new in the simulator (2026-12-21), the card above is what the bench needs. The owner has run the first build on the meter (2026-12-22) |
+| T-BEEP-ALARM (B64) | **not run**: Buzz is new in the simulator (2026-12-21), the card above is what the bench needs. The owner has run the first build on the meter (2026-12-22); five defects found in it were fixed on 2026-12-23 (decisions 0030-0034) and the card now covers them |
 
 Physical testing is paused; resume at [Order of play](#order-of-play).
 
