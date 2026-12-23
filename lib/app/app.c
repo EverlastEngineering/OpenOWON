@@ -2446,6 +2446,42 @@ static bool graph_scale(const app_t *a, float out[2])
 #define BARG_W (SCR_W - RAIL_W - 24)
 #define BARG_H 10
 
+/* B64: the value-selector modal, beside the key column (docs/logs/0017).
+ * It is opaque, so it covers the unit's line and the bar graph; it
+ * starts below the big digits, which are drawn in strips and must not
+ * be covered.
+ *
+ * The modal is drawn in the same place on every screen it can be on:
+ * the measure screen (with its mini modes), and the full-screen graph
+ * and histogram (decision 0032). A list that is open is always visible,
+ * so the user always sees the choice they are making, and the list
+ * never moves under their eyes.
+ *
+ * Over the graph it covers the middle of the trace, but not the scale
+ * labels: they sit at the top left and the bottom left of the plot, and
+ * the box runs from the middle down. */
+static void draw_buzz_modal(fb_t *f, const theme_t *th, const app_view_t *v)
+{
+    if (!v->buzz_modal) return;
+    const int mx = APP_BUZZ_MODAL_X, mw = APP_BUZZ_MODAL_W;
+    const int head = APP_BUZZ_MODAL_HEAD, rowh = APP_BUZZ_MODAL_ROW;
+    const int my = APP_BUZZ_MODAL_Y;
+    int mh = head + (int)v->buzz_modal_n * rowh + 4;
+    fb_rect(f, mx, my, mw, mh, th->bg);
+    fb_frame(f, mx, my, mw, mh, th->panel);
+    fb_rect(f, mx + 1, my + 1, mw - 2, head, th->bar);
+    fb_text(f, mx + 8, my + 3, v->buzz_modal_title, 2, th->chrome_fg);
+    fb_rect(f, mx + 1, my + head, mw - 2, 1, th->grid);
+    for (int i = 0; i < (int)v->buzz_modal_n; i++) {
+        int iy = my + head + 2 + i * rowh;
+        if (i == (int)v->buzz_modal_sel) {
+            fb_rect(f, mx + 3, iy, mw - 6, rowh - 2, th->accent);
+            fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->bg);
+        } else
+            fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->fg);
+    }
+}
+
 static void draw_screen(const app_t *a, fb_t *f)
 {
     const app_view_t *v = &a->view;
@@ -2529,11 +2565,13 @@ static void draw_screen(const app_t *a, fb_t *f)
         snprintf(title, sizeof title, "%s%s%s", v->reading, v->status[0] ? "  " : "", v->status);
         if (a->graph_hist) {
             screen_hist(f, th, &a->trace, title, v->unit, keys, UI_NKEYS);
+            draw_buzz_modal(f, th, v);    /* defect 0003: the modal is shown here too */
             return;
         }
         float fixed[2];
         bool fx = a->graph_fixed && graph_scale(a, fixed);
         screen_plot(f, th, &a->trace, title, v->unit, keys, UI_NKEYS, fx ? fixed : NULL);
+        draw_buzz_modal(f, th, v);        /* defect 0003: the modal is shown here too */
         return;
     }
     theme_t low;                          /* the energy line sits low: only a thin horizon under it */
@@ -2583,27 +2621,8 @@ static void draw_screen(const app_t *a, fb_t *f)
         fb_frame(f, bx - 2, by - 2, bw + 4, bh + 4, th->accent);
         fb_frame(f, bx - 1, by - 1, bw + 2, bh + 2, th->accent);
     }
-    /* B64: the value-selector modal, beside the key column (docs/logs/0017).
-     * It is opaque, so it covers the unit's line and the bar graph; it
-     * starts below the big digits, which are drawn in strips and must not
-     * be covered. */
-    if (v->buzz_modal) {
-        const int mx = 176, mw = 210, head = 20, rowh = 18;
-        int mh = head + (int)v->buzz_modal_n * rowh + 4, my = 150;
-        fb_rect(f, mx, my, mw, mh, th->bg);
-        fb_frame(f, mx, my, mw, mh, th->panel);
-        fb_rect(f, mx + 1, my + 1, mw - 2, head, th->bar);
-        fb_text(f, mx + 8, my + 3, v->buzz_modal_title, 2, th->chrome_fg);
-        fb_rect(f, mx + 1, my + head, mw - 2, 1, th->grid);
-        for (int i = 0; i < (int)v->buzz_modal_n; i++) {
-            int iy = my + head + 2 + i * rowh;
-            if (i == (int)v->buzz_modal_sel) {
-                fb_rect(f, mx + 3, iy, mw - 6, rowh - 2, th->accent);
-                fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->bg);
-            } else
-                fb_text(f, mx + 12, iy + 2, v->buzz_modal_item[i], 2, th->fg);
-        }
-    }
+    /* B64: the value-selector modal, beside the key column (docs/logs/0017). */
+    draw_buzz_modal(f, th, v);
 }
 
 /* B48: a power-off notice goes over every screen, a band across the middle. */

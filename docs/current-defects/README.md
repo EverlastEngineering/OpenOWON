@@ -74,7 +74,6 @@ Each file has the same shape:
 
 | # | Defect | Severity | Status |
 | --- | --- | --- | --- |
-| 3 | [The VIEW modal vanishes when the view changes, but stays live](0003-the-view-modal-vanishes-on-the-graph.md) | critical | open |
 | 4 | [The Range key closes the Step modal without changing anything](0004-the-range-key-closes-the-step-modal.md) | critical | open |
 | 5 | [BUZZ AT POWER UP should read RECALL](0005-buzz-at-power-up-should-read-recall.md) | major | open |
 
@@ -88,3 +87,10 @@ Defect **2** — the graph and histogram screens had no CLEAR, and F4
 there opened the Buzz submenu invisibly — was **fixed on 2026-12-23**
 (decision [0031](../logs/0031-the-graph-screens-have-a-clear-button.md)):
 the button is on the screen and F4 claims it. Its file is gone too.
+
+Defect **3** — the VIEW modal vanished when the view changed to the
+graph or the histogram, but stayed live and kept taking the keys — was
+**fixed on 2026-12-23** (decision
+[0032](../logs/0032-the-view-modal-stays-up-and-visible-on-every-view.md)):
+the modal stays up, it is drawn on every screen it can be on, and the
+rule is the same for every view. Its file is gone too.

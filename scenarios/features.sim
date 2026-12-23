@@ -394,7 +394,17 @@ shot build/sim-52-buzz-armed.bmp
 key F3                 # VIEW: the modal
 run 300
 shot build/sim-53-view-modal.bmp
-key LEFT
+key DOWN               # Numeric + Graph
+run 300
+key DOWN               # Numeric + Histogram
+run 300
+key DOWN               # Graph: the modal stays up, and is drawn there
+run 300
+shot build/sim-53b-view-modal-graph.bmp
+key DOWN               # Histogram: the same
+run 300
+shot build/sim-53c-view-modal-histogram.bmp
+key LEFT               # OK: close it, and the graph screen's keys are back
 run 300
 key F5                 # SPEED: the modal
 run 300

@@ -41,3 +41,4 @@ taken. The plan the decisions belong to is in
 | 29 | A test that is never run is not a test | [0029](0029-a-test-that-is-never-run-is-not-a-test.md) |
 | 30 | Clear is F4 again; Buzz is an F5 shortcut | [0030](0030-clear-is-f4-again-and-buzz-is-an-f5-shortcut.md) |
 | 31 | The graph screens have a CLEAR button | [0031](0031-the-graph-screens-have-a-clear-button.md) |
+| 32 | The VIEW modal stays up, and visible, on every view | [0032](0032-the-view-modal-stays-up-and-visible-on-every-view.md) |

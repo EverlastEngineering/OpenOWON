@@ -49,6 +49,14 @@
                                        * so wide that the alarm could not stop */
 #define APP_BUZZ_HINT_BOX_W   56     /* the key pictures in the hint: wide enough
                                       * for the word RANGE (49 px at scale 1) */
+/* The value-selector modal's box, beside the key column (docs/logs/0017).
+ * It is drawn in the same place on every screen it can be on, so the
+ * list never moves under the user's eyes (decision 0032). */
+#define APP_BUZZ_MODAL_X    176     /* its left edge, just left of the rail */
+#define APP_BUZZ_MODAL_Y    150     /* its top edge, below the big digits */
+#define APP_BUZZ_MODAL_W    210     /* its width */
+#define APP_BUZZ_MODAL_HEAD  20     /* the header bar, with the setting's name */
+#define APP_BUZZ_MODAL_ROW   18     /* a row of the list */
 /* The increment ladder, in millivolts: the millivolt decade and the volt
  * decade (docs/logs/0021). */
 extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */

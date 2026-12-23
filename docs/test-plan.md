@@ -641,6 +641,16 @@ potentiometer). ~10 min.
    **Clear**, and pressing it clears the trace and the statistics.
    **Pass:** the button reads Clear, the trace starts afresh, and the
    Buzz submenu does **not** open behind the graph.
+
+9c. The **VIEW** list stays on screen when the view changes to the
+   graph or the histogram: open VIEW, walk down to **Graph**, and the
+   list is still there, with **Graph** highlighted, over the graph.
+   Keep walking down to **Histogram**: the list is still there, with
+   **Histogram** highlighted. The **RANGE key** closes the list, and
+   the graph screen's own keys (SPAN, SCALE, PAUSE, CLEAR) work
+   again. **Pass:** the list over both screens, the highlight moving
+   with it, the RANGE key closing it, and the graph's own keys
+   working after it is closed.
 10. With the supply below the threshold the meter is quiet; above it,
     the continuity tone sounds and stops when the reading falls below.
     **Pass:** the tone starts at the threshold and stops within a band

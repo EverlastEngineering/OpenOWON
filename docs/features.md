@@ -63,7 +63,7 @@ Key names are the front-panel labels from OWON's manual.
 | --- | --- |
 | F1 | **REL**: the current reading becomes zero. Works with statistics. In dBm or dB it works on the dB figure: the level it is pressed at reads 0.00 dB (see dBm and dB below) |
 | F2 | auto ↔ manual range |
-| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it |
+| F3 | **VIEW**: a list of the views — number, number + trend, number + histogram, graph, histogram. Press it and the list opens beside the keys; UP/DOWN move through it, and the **RANGE key** closes it. The list stays on screen when the view changes to the graph or the histogram, and keeps the keys until it is closed |
 | F4 | **Clear**: clears the statistics and the graph |
 | F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. Pressing it opens a list of the speeds — High, Medium, Low, Very low, Ultra low — beside the keys, with UP/DOWN moving through it and the **RANGE key** closing it. The other choices are **Beeper** (the tone on and off), **Theme** (a list of the themes) and **Buzz** (the threshold alarm, in DC volts — below). In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
@@ -417,6 +417,11 @@ readings: 32 bars across their spread, the mean marked, and MEAN, SD
 (standard deviation) and N at the top. Useful for judging noise, for
 instance when choosing the speed setting. SPAN, PAUSE and CLEAR work as on
 the graph. VIEW once more returns to the reading.
+
+The **VIEW** list stays on screen over the graph and the histogram, so
+the view you are choosing is always visible. While it is up it has the
+keys: UP and DOWN move through the list, and the **RANGE key** closes
+it, which gives the graph screen its own keys back.
 
 ## Recording
 

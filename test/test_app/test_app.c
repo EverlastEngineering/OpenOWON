@@ -177,6 +177,40 @@ static void test_bus_model_round_trips_through_driver(void)
 
 static rgb565_t full[SCR_W * SCR_H];
 
+/* The value-selector modal's box, kept so a screen drawn with the modal
+ * can be compared with the same screen drawn without it (defect 0003). */
+#define MODAL_BOX_H 120
+static rgb565_t modal_with[APP_BUZZ_MODAL_W * MODAL_BOX_H];
+static rgb565_t modal_without[APP_BUZZ_MODAL_W * MODAL_BOX_H];
+
+/* Copy the modal's box out of the framebuffer. */
+static void copy_modal_box(rgb565_t *dst)
+{
+    for (int y = 0; y < MODAL_BOX_H; y++)
+        for (int x = 0; x < APP_BUZZ_MODAL_W; x++)
+            dst[y * APP_BUZZ_MODAL_W + x] =
+                full[(APP_BUZZ_MODAL_Y + y) * SCR_W + APP_BUZZ_MODAL_X + x];
+}
+
+/* How many pixels of the modal's box differ between the two drawings. */
+static int modal_box_diff(void)
+{
+    int n = 0;
+    for (int i = 0; i < APP_BUZZ_MODAL_W * MODAL_BOX_H; i++)
+        if (modal_with[i] != modal_without[i]) n++;
+    return n;
+}
+
+/* How many pixels of the modal's box are the accent colour: the
+ * highlighted row's reverse video. */
+static int modal_box_accent(const rgb565_t *box, const theme_t *th)
+{
+    int n = 0;
+    for (int i = 0; i < APP_BUZZ_MODAL_W * MODAL_BOX_H; i++)
+        if (box[i] == th->accent) n++;
+    return n;
+}
+
 /* The panel, assembled band by band through the LCD driver, must equal one
  * full-screen draw of the same view. */
 static void test_band_render_matches_full_render(void)
@@ -2228,6 +2262,116 @@ static void test_buzz_graph_screen_has_clear(void)
     TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);
 }
 
+/* Defect 0003: the VIEW modal must be visible on every screen it can be
+ * on, and the screen's own keys must not be driven by a modal the user
+ * cannot see. The rule is one rule for every mode of the list
+ * (decision 0032): the modal stays up, it stays visible, and it keeps
+ * the keys. */
+static void test_buzz_view_modal_is_visible_on_every_view(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = 2.4;
+    sim_board_run(&app, 2000);
+
+    /* The modal over the measure screen: the box is drawn. */
+    app_key(&app, KEY_F3);                     /* VIEW */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    sim_board_run(&app, 200);
+    fb_t f;
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    copy_modal_box(modal_with);
+    TEST_ASSERT_TRUE_MESSAGE(modal_box_accent(modal_with, app.theme) > 100,
+                             "the VIEW modal is not drawn over the measure screen");
+
+    /* Walk down to the graph: the modal is still open, and the screen it
+     * is drawn on has changed underneath it. */
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);                  /* Graph */
+    sim_board_run(&app, 400);
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the modal closed on the graph screen");
+
+    /* The same box, drawn over the graph: it must not be the graph's own
+     * pixels. Compared with the same box drawn with the modal closed, so
+     * the difference is the modal and nothing else. */
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    copy_modal_box(modal_with);
+    app_key(&app, KEY_LEFT);                  /* OK closes it */
+    sim_board_run(&app, 200);
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    copy_modal_box(modal_without);
+    TEST_ASSERT_TRUE_MESSAGE(modal_box_diff() > 100,
+                             "the VIEW modal is not drawn over the graph screen");
+    TEST_ASSERT_TRUE_MESSAGE(modal_box_accent(modal_with, app.theme) > 100,
+                             "the VIEW modal has no highlighted row over the graph");
+
+    /* And over the histogram. The list starts at the view in use, so on
+     * the graph screen it opens on Graph and one DOWN reaches the
+     * histogram. */
+    app_key(&app, KEY_F3);                     /* VIEW again */
+    app_key(&app, KEY_DOWN);                  /* Histogram */
+    sim_board_run(&app, 400);
+    TEST_ASSERT_TRUE(app.graph_hist);
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the modal closed on the histogram screen");
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    copy_modal_box(modal_with);
+    app_key(&app, KEY_LEFT);
+    sim_board_run(&app, 200);
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+    copy_modal_box(modal_without);
+    TEST_ASSERT_TRUE_MESSAGE(modal_box_diff() > 100,
+                             "the VIEW modal is not drawn over the histogram screen");
+}
+
+/* Defect 0003: the modal's rule is the same on every screen it can be
+ * on. UP and DOWN move the selection, and the view with it; the RANGE
+ * key closes it; any other key closes it and then does its usual job.
+ * The graph screen's own keys are reached by closing the modal, and
+ * there is no screen where a modal the user cannot see takes the keys. */
+static void test_buzz_view_modal_rule_is_the_same_on_every_view(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = 2.4;
+    sim_board_run(&app, 2000);
+    app_key(&app, KEY_F3);                     /* VIEW */
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);                  /* Graph */
+    sim_board_run(&app, 400);
+    TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+
+    /* UP and DOWN move the selection, and the view with it, on the graph
+     * screen as on the measure screen. */
+    app_key(&app, KEY_DOWN);                   /* Histogram */
+    sim_board_run(&app, 200);
+    TEST_ASSERT_TRUE(app.graph_hist);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_UP);                     /* and back to Graph */
+    sim_board_run(&app, 200);
+    TEST_ASSERT_FALSE(app.graph_hist);
+    TEST_ASSERT_TRUE(app.buzz_modal);
+
+    /* A key that is not the modal's closes it and then does its usual
+     * job: here F1, the graph screen's SPAN key. */
+    uint8_t span = app.span_idx;
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_FALSE(app.buzz_modal);
+    TEST_ASSERT_NOT_EQUAL_UINT8(span, app.span_idx);
+
+    /* The RANGE key closes it without doing anything else. */
+    app_key(&app, KEY_F3);                     /* VIEW */
+    TEST_ASSERT_TRUE(app.buzz_modal);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_FALSE(app.buzz_modal);
+}
+
 static void test_buzz_view_modal_has_no_clear(void)
 {
     app_key(&app, KEY_F3);                   /* VIEW */
@@ -2575,10 +2719,16 @@ static void test_buzz_view_and_speed_modals(void)
     app_build_view(&app);
     TEST_ASSERT_EQUAL_INT(SCREEN_GRAPH, app.screen);
     TEST_ASSERT_FALSE(app.graph_hist);
+    /* The rule is the same on every screen (decision 0032): the modal
+     * stays up when the view changes, and it is drawn there, so the
+     * user is never choosing from a list they cannot see (defect 0003). */
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the modal closed when the view changed");
+    TEST_ASSERT_TRUE(app.view.buzz_modal);
 
     app_key(&app, KEY_DOWN);                      /* Histogram */
     app_build_view(&app);
     TEST_ASSERT_TRUE(app.graph_hist);
+    TEST_ASSERT_TRUE_MESSAGE(app.buzz_modal, "the modal closed when the view changed");
 
     app_key(&app, KEY_DOWN);                      /* and round to Numeric */
     app_build_view(&app);
@@ -6612,6 +6762,8 @@ int main(void)
     RUN_TEST(test_buzz_f5_shortcut_list);
     RUN_TEST(test_buzz_graph_screen_has_clear);
     RUN_TEST(test_buzz_view_modal_has_no_clear);
+    RUN_TEST(test_buzz_view_modal_is_visible_on_every_view);
+    RUN_TEST(test_buzz_view_modal_rule_is_the_same_on_every_view);
     RUN_TEST(test_buzz_button_and_submenu);
     RUN_TEST(test_buzz_factory_defaults);
     RUN_TEST(test_buzz_alarm_always_stops);
