@@ -658,8 +658,8 @@ potentiometer). ~10 min.
 9d. With the **Step** list up, the hint (three lines under the reading)
    and the list are shown **at the same time**: the hint on the left,
    the list to the right of it, neither covering the other. **Pass:**
-   both readable at once, the hint's three lines whole, and the list's
-   five-ish rows whole.
+   both readable at once, the hint's three lines whole ("raise step",
+   "mV / V", "lower step"), and the list's four rows whole.
 10. With the supply below the threshold the meter is quiet; above it,
     the continuity tone sounds and stops when the reading falls below.
     **Pass:** the tone starts at the threshold and stops within a band
