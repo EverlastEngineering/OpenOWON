@@ -615,8 +615,12 @@ potentiometer). ~10 min.
 6. The area under the reading carries a hint of three lines, with a
    picture of the key each line names: **raise threshold**, **mV / V**,
    **lower threshold**. With **Step** selected the first and third lines
-   read **raise step** and **lower step**. **Pass:** the three lines, and
-   the two wordings.
+   read **raise step** and **lower step**. The picture beside "raise
+   threshold" is an **up** arrow and the one beside "lower threshold" a
+   **down** arrow (pointing the way they act), and the word **RANGE**
+   sits inside its own box, not running out of it. **Pass:** the three
+   lines, the two wordings, the two arrows the right way round, and the
+   word inside its box.
 7. **Buzz** (F1): the alarm goes on, and the value reads the threshold
    with its sign, not **On**. **Pass:** both.
 8. **Back**: the measure screen is back, and the Buzz button shows the

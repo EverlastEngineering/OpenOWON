@@ -2281,21 +2281,23 @@ static void test_buzz_alarm_always_stops(void)
     app.buzz_armed = true;
     app.buzz_either_sign = true;                    /* either sign */
 
+    /* The alarm is judged at the display tick, so the run has to cover a
+     * display window before the tone has started. */
     w->dcv = 0.02;                                  /* 20 mV: over */
-    sim_board_run(&app, 800);
+    sim_board_run(&app, 3000);
     TEST_ASSERT_TRUE(sim_board_beeping());
 
     w->dcv = 0.005;                                 /* 5 mV: under */
-    sim_board_run(&app, 800);
+    sim_board_run(&app, 3000);
     TEST_ASSERT_FALSE(sim_board_beeping());         /* it stopped */
 
     /* The same with the sign rule that only watches the positive side. */
     app.buzz_either_sign = false;
     w->dcv = 0.02;
-    sim_board_run(&app, 800);
+    sim_board_run(&app, 3000);
     TEST_ASSERT_TRUE(sim_board_beeping());
     w->dcv = 0.005;
-    sim_board_run(&app, 800);
+    sim_board_run(&app, 3000);
     TEST_ASSERT_FALSE(sim_board_beeping());
 }
 
@@ -2343,6 +2345,66 @@ static void test_buzz_key_hint(void)
     TEST_ASSERT_EQUAL_STRING("raise step", app.view.hint[0]);
     TEST_ASSERT_EQUAL_STRING("mV / V", app.view.hint[1]);
     TEST_ASSERT_EQUAL_STRING("lower step", app.view.hint[2]);
+}
+
+/* The hint's key pictures: the arrows point the way the text says, and the
+ * word RANGE fits inside its box (docs/logs/0025). The pictures were drawn
+ * with the arrows the wrong way round and the word running out of its box.
+ */
+static void test_buzz_hint_key_pictures(void)
+{
+    app_key(&app, KEY_F4);                            /* the submenu */
+    sim_board_run(&app, 600);
+    fb_t f;
+    fb_init(&f, full, SCR_W, SCR_H);
+    app_draw(&app, &f);
+
+    const theme_t *th = app.theme;
+    /* The three picture boxes: the up arrow, the RANGE key, the down arrow.
+     * They sit at x = 12, 56 wide, 20 high, from y = 160 by 24. */
+    const int box_x = 12, box_w = 56, box_h = 20;
+    const int ys[3] = { BAR_H + 126, BAR_H + 150, BAR_H + 174 };
+
+    /* The accent pixels in each picture box: an arrow is drawn as five
+     * rows, 1, 3, 5, 7 and 9 px wide, so its tip is the single-pixel row
+     * and its head is the widest row. */
+    for (int i = 0; i < 3; i++) {
+        if (i == 1) continue;              /* the RANGE key: words, not an arrow */
+        int head_y = -1, tip_y = -1, heads = 0, tips = 0;
+        for (int y = ys[i] + 1; y < ys[i] + box_h - 1; y++) {
+            int n = 0;
+            for (int x = box_x + 1; x < box_x + box_w - 1; x++)
+                if (f.px[y * SCR_W + x] == th->accent) n++;
+            if (n >= 7) { if (head_y < 0) head_y = y; heads++; }
+            if (n == 1) { if (tip_y < 0) tip_y = y; tips++; }
+        }
+        TEST_ASSERT_TRUE_MESSAGE(head_y >= 0, i == 0 ? "up arrow head" : "down arrow head");
+        TEST_ASSERT_TRUE_MESSAGE(tip_y >= 0, i == 0 ? "up arrow tip" : "down arrow tip");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, heads, i == 0 ? "up arrow head rows" : "down arrow head rows");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, tips, i == 0 ? "up arrow tip rows" : "down arrow tip rows");
+        /* The point of the triangle is at the tip: for the up arrow the tip
+         * is above the head, for the down arrow it is below it. */
+        if (i == 0) TEST_ASSERT_TRUE(tip_y < head_y);
+        else         TEST_ASSERT_TRUE(tip_y > head_y);
+    }
+
+    /* "RANGE" has to fit inside its box. The only accent pixels to the left
+     * of the hint's text are the word itself, so every one of them must lie
+     * within the box: a word that ran out of its box would show up outside
+     * it, on the right (in the gap before the text) or on the left. */
+    const int text_x = 12 + APP_BUZZ_HINT_BOX_W + 8;
+    int found = 0;
+    for (int y = ys[1] + 1; y < ys[1] + box_h - 1; y++)
+        for (int x = 0; x < text_x; x++)
+            if (f.px[y * SCR_W + x] == th->accent) {
+                found++;
+                if (x < box_x || x >= box_x + box_w) {
+                    char m[64];
+                    snprintf(m, sizeof m, "RANGE runs out of its box at x = %d", x);
+                    TEST_FAIL_MESSAGE(m);
+                }
+            }
+    TEST_ASSERT_TRUE_MESSAGE(found > 0, "the word RANGE was not drawn");
 }
 
 /* The threshold in millivolts, and the unit (docs/logs/0021). */
@@ -6410,6 +6472,11 @@ int main(void)
     RUN_TEST(test_graph_softkeys);
     RUN_TEST(test_new_preferences_persist_and_old_records_load);
     RUN_TEST(test_buzz_button_and_submenu);
+    RUN_TEST(test_buzz_factory_defaults);
+    RUN_TEST(test_buzz_alarm_always_stops);
+    RUN_TEST(test_buzz_threshold_precision);
+    RUN_TEST(test_buzz_key_hint);
+    RUN_TEST(test_buzz_hint_key_pictures);
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
     RUN_TEST(test_buzz_range_key);

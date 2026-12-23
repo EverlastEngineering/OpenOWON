@@ -234,7 +234,12 @@ static void test_diode_threshold(void)
 }
 ```
 
-Add it to `main()` with `RUN_TEST`.
+Add it to `main()` with `RUN_TEST`. **In the same change.** A test that
+is written now and registered later is a test that never runs: four of
+the Buzz round-4 regressions sat in the file unregistered, so the build
+passed with them broken (`docs/logs/0029`).
+`scripts/test_test_registry.py` checks that every `test_*` function is
+registered and that none is registered twice; it runs with `make check`.
 
 **Also cover:**
 - a reboot: the `reboot()` helper keeps flash and restarts the app;

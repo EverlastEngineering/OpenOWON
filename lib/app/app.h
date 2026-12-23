@@ -47,6 +47,8 @@
 #define APP_BUZZ_BAND_MIN_MV   2     /* mV: the smallest band (the mV resolution) */
 #define APP_BUZZ_BAND_MAX_PCT 25     /* % of the threshold: the band can never be
                                        * so wide that the alarm could not stop */
+#define APP_BUZZ_HINT_BOX_W   56     /* the key pictures in the hint: wide enough
+                                      * for the word RANGE (49 px at scale 1) */
 /* The increment ladder, in millivolts: the millivolt decade and the volt
  * decade (docs/logs/0021). */
 extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];      /* mV: 1, 10, 100, 1 V */

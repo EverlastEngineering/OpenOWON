@@ -715,7 +715,9 @@ static void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h,
     int cx = x + w / 2, cy = y + h / 2;
     for (int i = 0; i < 5; i++) {           /* a small triangle */
         int half = i;
-        int yy = kind ? cy - 2 + i : cy + 2 - i;
+        /* kind 0 is the up arrow: the point is at the top, so the row
+         * grows as it goes down. kind 1 is the down arrow. */
+        int yy = kind ? cy + 2 - i : cy - 2 + i;
         fb_hline(f, cx - half, yy, half * 2 + 1, th->accent);
     }
 }
@@ -2542,8 +2544,10 @@ static void draw_screen(const app_t *a, fb_t *f)
         if (v->hint_on) {                 /* the key hint has the space (B64) */
             for (int i = 0; i < 3; i++) {
                 int y = BAR_H + 126 + i * 24;   /* 160, 184, 208: above the footer */
-                buzz_key_pic(f, th, 12, y, 40, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
-                fb_text(f, 60, y + (20 - fb_text_h(2)) / 2, v->hint[i], 2, th->accent);
+                /* The box is APP_BUZZ_HINT_BOX_W wide: "RANGE" is 49 px at
+                 * scale 1 and must fit inside it (docs/logs/0025). */
+                buzz_key_pic(f, th, 12, y, APP_BUZZ_HINT_BOX_W, 20, i == 1 ? 2 : (i == 0 ? 0 : 1));
+                fb_text(f, 12 + APP_BUZZ_HINT_BOX_W + 8, y + (20 - fb_text_h(2)) / 2, v->hint[i], 2, th->accent);
             }
         } else {
             if (v->sub[0]) {              /* small when it would run under the rail */

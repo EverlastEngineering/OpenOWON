@@ -37,3 +37,5 @@ taken. The plan the decisions belong to is in
 | 25 | The hint under the reading | [0025](0025-the-hint-under-the-reading-says-what-the-keys-will-do.md) |
 | 26 | The threshold shows its value; the defaults | [0026](0026-the-threshold-shows-the-value-it-has.md) |
 | 27 | The Range key always changes the unit | [0027](0027-the-range-key-always-changes-the-unit.md) |
+| 28 | The key pictures point the way they act | [0028](0028-the-key-pictures-point-the-way-they-act.md) |
+| 29 | A test that is never run is not a test | [0029](0029-a-test-that-is-never-run-is-not-a-test.md) |
