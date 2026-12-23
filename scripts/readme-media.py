@@ -31,6 +31,10 @@ SIM = os.path.join(BUILD, "meter-sim")
 
 THEMES = ["stock", "dark", "amber", "paper", "synthwave", "bench", "studio", "phosphor"]   # the THEME menu's order
 
+# The VIEW modal's list, in the order it shows (B64): the three Numeric views,
+# the two graph screens, and Clear.
+VIEW_NUM, VIEW_NUM_G, VIEW_NUM_H, VIEW_GRAPH, VIEW_HISTO, VIEW_CLEAR = range(6)
+
 
 class Scenario:
     def __init__(self):
@@ -38,6 +42,7 @@ class Scenario:
         self.t = 0.0            # simulated seconds, for the waveform
         self.theme = "stock"    # the power-on theme
         self.shots = {}
+        self.view_sel = VIEW_NUM          # the VIEW modal's selection
 
     def __call__(self, *lines):
         for line in lines:          # each key gets time to land on the simulated keypad
@@ -58,6 +63,21 @@ class Scenario:
         self(f"expect menu {name}", "key UTILITY")
         self.run(200)
         self.theme = name
+
+    def view(self, target):
+        """The VIEW key opens a modal (B64); the arrows walk its list.
+
+        The modal opens on the view that is showing, so the walk is from
+        where we are to where we want to be. The RANGE key closes it."""
+        self("key F3")
+        while self.view_sel != target:
+            if self.view_sel < target:
+                self("key DOWN")
+                self.view_sel += 1
+            else:
+                self("key UP")
+                self.view_sel -= 1
+        self("key LEFT")
 
     def shot(self, name):
         path = os.path.join(BUILD, f"readme-{name}.bmp")
@@ -83,30 +103,35 @@ def build():
     s("send CONF:VOLT:DC")
     s.run(100)
 
-    # A steady 2.5 V with Gaussian noise fills the histograms. CLEAR (F4)
-    # after it settles, so the buffer holds noise only.
+    # A steady 2.5 V with Gaussian noise fills the histograms. Clear after
+    # it settles, so the buffer holds noise only.
     s("set dcv 2.5", "set noise 1500")
     s.run(3000)
-    s("key F3", "key F3", "expect key3 NUM+H", "key F4")       # NUM+H
+    s.view(VIEW_NUM_H)                   # Numeric + Histogram
+    s("expect key3 NUM+H", "clear")
     s.run(60000)
     s.set_theme("amber")
     s.shot("hero-mini-hist")
     s.set_theme("dark")
     s.shot("mini-hist")
-    s("key F3", "key F3", "expect key3 HISTO")                  # GRAPH -> HISTO
+    s.view(VIEW_HISTO)                   # the full histogram
+    s("expect key3 HISTO")
     s.run(300)
     s.shot("histogram")
     s.set_theme("paper")
     s.shot("hero-histogram")
 
     # A slow sine on the trend graph: one frame a second while it draws.
-    s("key F3", "expect key3 NUM", "set noise 150")             # back to NUM
+    s.view(VIEW_NUM)                     # back to Numeric
+    s("expect key3 NUM", "set noise 150")
     s.set_theme("dark")
-    s("key F3", "key F3", "key F3", "expect key3 GRAPH", "key F4")
+    s.view(VIEW_GRAPH)
+    s("expect key3 GRAPH", "clear")       # the graph starts empty
     graph = s.sine(64000, frames=1000, prefix="graph")
 
     # The mini trend under the big reading, then a theme tour of that screen.
-    s("key F3", "key F3", "expect key3 NUM", "key F3", "expect key3 NUM+G", "key F4")
+    s.view(VIEW_NUM_G)
+    s("expect key3 NUM+G", "clear")
     s.sine(52000)
     s.set_theme("synthwave")
     s.shot("hero-mini-trend")
@@ -119,7 +144,8 @@ def build():
     # DIGITS (forum #327): the same readings in FIXED (the default) and
     # STOCK, the stock theme, plain NUM view, no noise.
     s.set_theme("stock")
-    s("key F3", "key F3", "key F3", "key F3", "expect key3 NUM", "set noise 0")
+    s.view(VIEW_NUM)
+    s("expect key3 NUM", "set noise 0")
     values = [1.1111, 4.0808, 2.4747, 3.8888, 1.0101]     # one range (5 V): only the digits move
     digits = {}
     for mode in ["fixed", "stock"]:

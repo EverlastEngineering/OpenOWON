@@ -26,6 +26,8 @@
 | [power-controller.md](power-controller.md) | plan: our own ATtiny202 firmware (short-press power-on, battery, off-drain) |
 | [replacement-plan.md](replacement-plan.md) | milestones and acceptance criteria |
 | [wishlist.md](wishlist.md) | feasibility reasoning behind the backlog |
+| [enhancements.md](enhancements.md) | a brainstorming session's list of feature ideas and softkey layouts |
+| [enhancements-review.md](enhancements-review.md) | **those ideas, reviewed against the code**: what exists, what each one takes, the order to do them in; a plan per idea in [`superpowers/plans/`](superpowers/plans/) and an issue draft per idea in [`issues/`](issues/README.md) |
 
 ## Reference: how the stock meter works
 

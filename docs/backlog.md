@@ -135,6 +135,7 @@ changes on the board.
 | B61 | Link transmit power above 5 dBm | FW+B | M | S | **P1, bench** | 2026-12-08: the level is a setting saved on the C3, tried before it's saved (`/api/txpower`), and `scripts/link-txsweep.py` measures it with self-reverting trials. First sweep, the developer's Link in the meter but **powered from the Mac's USB** (−39 dBm): 10/10 at 5, 7 and 11 dBm, 9/10 at 8.5 (one 203), **0/10 at 13 dBm and above** (reason 2, auth expired). The 2026-12-04 failures at 8.5 dBm were something else (the loose cable or the board's place then). To do: the same sweep on the meter's own power (USB unplugged), and from further from the router; then the default |
 | B62 | Link: the restart after an update is logged as a panic | FW | L | S | P3 | `/api/wifilog` boot event reason 4 (ESP_RST_PANIC) after an OTA (2026-12-07: the restarts done by rc9 and rc1 code), where esp_restart should give 3; the restart done by rc3 code gave 3. Intermittent, or gone with rc2's changes: watch the next updates. The update completes. Probably esp_restart from the httpd task while other tasks run: restart from a task of its own, or after stopping the server |
 | B63 | Does the meter charge with the Link fitted? | B | **H** | S | **P1, bench** | **2026-12-08: probably not.** The cell ran down to 2.81 V with the Link fitted (the meter wouldn't start until it rested). CO2's VDC, left unconnected by the Link wiring, is most likely the charger input the old USB board fed from its USB-C. Owner wants charging from the Link's USB-C: a diode from the C3's USB 5 V to VDC, once the Super Mini's VBUS wiring is checked. 2026-12-07 evening the battery fell 3.46 → 3.30 V (4% → 0%) with the C3's USB-C in the Mac: the diode keeps that 5 V off the meter by design. Check which socket charged the meter with the stock USB board, and whether it still does with the Link (B47 has the gauge; charging status: PA12, `firmware-versions.md`) |
+| B64 | **Buzz: a DC volts threshold alarm**: it sounds while the reading is at or above a threshold you set, for pinouts | FW | M | M | **done 2026-12-21** (simulator; on the meter 2026-12-22) | **The measure screen's second button is Buzz in DC volts:** it shows Off, or the threshold once the alarm is armed (±10.5V or +10.5V by the sign rule). Pressing it opens a submenu that takes the whole right column: Buzz (on/off), Thres (the threshold, by the increment), Step (the increment, with a value-selector modal), Sign (either sign or positive only) and Back. The tone is the continuity beep, sustained, with a band of 1% (at least 2 mV, at most a quarter of the threshold, so the alarm can always stop) so it does not chatter. Utility → BUZZ AT POWER UP; SCPI `VOLT:BUZZ` and `VOLT:BUZZ:THRE`, `SYST:SETT` names, and the Link page's settings drawer. Decisions in `docs/logs/`. **Round 4 (2026-12-22):** the alarm latched on with the ± sign at low thresholds (the band's 0.05 V floor); the band is now clamped. The threshold shows its real value (90 mV reads 0.09V) and stepping drops what the increment cannot show. The defaults are 5 V / 1 V / + / off. A hint under the reading says what the arrows and the RANGE key will do, with pictures of the keys. The RANGE key always switches mV/V in the submenu; Back is the softkey that says Back. **On the meter: the first builds only** |
 | B45 | Echo / line-editing option for terminal users | FW | L | S | **done 2026-11-12** | `SYST:TERM ON` / Utility TERMINAL MODE (byte 43): CR ends a line (screen sends CR), echo, backspace, Ctrl-C/U |
 
 ### Power (XDM1241)
@@ -158,6 +159,32 @@ changes on the board.
 | B56 | Render speed: skip the redraw when nothing on screen changed | FW | M | M | **done in the simulator 2026-11-11** | Was 84 ms per full compose of 16 bands every 200 ms on the meter, even with zero bands sent. Now a ~1 KB fingerprint of what `app_draw` reads skips the compose when unchanged (`docs/app.md`). **On the meter:** check the heartbeat (`frames=`, `skipped=`) with a steady input. A changing reading still composes every frame: next would be composing only the bands the changed fields touch. Issue #78 (2026-12-15, simulator): the main reading goes in five vertical strips, so it no longer tears top-first, and the big digits are composed once a frame instead of once per band they cross. When only digits of the reading change, just their cells are composed and sent (OpenOWON#8; `docs/app.md`) |
 | B53 | Low-voltage ohms for in-circuit work | — | L | — | — | The test voltage (up to 2.17 V, #293) is set by the HY3131 network; not a firmware option |
 
+## The enhancements (E01–E15)
+
+A brainstorming session's list of sixteen ideas, reviewed against the code
+and planned one by one: [`docs/enhancements-review.md`](enhancements-review.md),
+with a plan per idea in [`docs/superpowers/plans/`](superpowers/plans/) and
+an issue draft per idea in [`docs/issues/`](issues/README.md). The order is
+the owner's; the review ends with a suggestion.
+
+| # | Idea | Type | Value | Effort | Priority | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| E01 | Pitch that follows the reading (Geiger) | FW | M | M | — | The mechanism is there; the mapping is the work |
+| E02 | A chime when the reading settles | FW | M | S | — | The detector exists (auto-hold) |
+| E03 | A different tone for a negative reading | FW | M | S | — | The styles exist; the sign has to reach the sound |
+| E04 | Live-voltage alarm in ohms mode | FW+B | H | ? | — | **The experiment first**: can a live voltage be seen in the ohms path? |
+| E05 | Tripwire: log a rail the moment it dips | FW | H | M | — | The alarm exists; the trigger is the work |
+| E06 | Auto-hold on contact, and re-arm | FW | M | M | — | The open test is per function |
+| E07 | Component binning | FW | M | M | — | A mode with a target and a tolerance |
+| E08 | Watts from a fixed V or a fixed R | FW | M | S–M | — | The power mode exists; the constant is the work |
+| E09 | Logic-level readout (HIGH/LOW/FLOAT) | FW+B | M | M | — | The FLOAT floor comes from measurements |
+| E10 | The ghost-voltage warning | FW+B | M | M | — | **The data first**: driven against coupled, on two ranges |
+| E11 | Lead null and wire-length estimate | FW | M | S–M | — | RTD LEADS exists; the capture and the AWG table are new |
+| E12 | Fast peak detect | FW | M | S–M | — | The raw samples are there; the statistics use the displayed value |
+| E13 | A configurable digital filter | FW | M | M | — | The stock filter exists at a fixed 10% window |
+| E14 | dBV, dBu, 4 Ω and 8 Ω | FW | M | S | — | dBm exists with seventeen references |
+| E15 | Custom scaling (m x + b) and units | FW | M | M | — | The presets are three numbers each |
+
 ## Proposed order
 
 1. **P0, no hardware needed:** B1, B2.
@@ -166,7 +193,11 @@ changes on the board.
 3. **P1, bench:** B3 and B10e (one capture session), B6, B8, B46, then
    B10d, B11, B33.
 4. **P2:** in value order, B21 → B42 → B31 → B24 → B14 → the rest.
-5. **HW mods:**
+5. **The enhancements (E01–E15):** the review suggests E14 → E02 → E03 →
+   E11 first (small, and each completes something that exists), then E12
+   and E08, then the medium ones; E04 and E10 are worth doing *early* as
+   experiments even if their code comes later.
+6. **HW mods:**
    - **B42 (ESP32 board)** is the one with the most payoff and no risk to
      the measurement side.
    - **B22, B30 and B13** touch the analog board: do them only with a reason

@@ -74,11 +74,13 @@ run 300
 # 7. Trend graph: a pot turned up and back down.
 set dcv 0.5
 run 1500
+key F3                 # the VIEW modal opens; the key again cycles the view
+run 300
 key F3
 key F3
 key F3
 run 300
-key F4
+key LEFT               # OK: close the modal (F4 is Buzz now)
 run 300
 set dcv 1.0
 run 3000
@@ -93,8 +95,12 @@ run 3000
 set dcv 1.5
 run 3000
 shot build/sim-reel-07-graph.bmp
+key F3                 # the modal opens again
+run 300
 key F3
 key F3
+run 300
+key LEFT               # OK: close the modal
 run 300
 
 # 8. Dual: AC volts with frequency, a 12 V transformer.
@@ -227,8 +233,9 @@ run 100
 set noise 200
 set dcv 1.20
 run 2000
+key F3                 # the VIEW modal opens; the key again cycles the view
+run 300
 key F3
-key F4
 run 300
 set dcv 1.50
 run 3000
@@ -251,11 +258,13 @@ shot build/sim-reel-18-mini-hist.bmp
 
 # 19. Power and energy (B21): a Li-ion cell charging at 4.1 V, 0.45 A, on
 # the A jack, for an hour: watts big, Wh / mAh / time below. Dark theme.
-key F3
+key F3                 # the modal is still open: the key cycles the view
 key F3
 key F3
 run 300
 expect key3 NUM
+key LEFT               # OK: close the modal
+run 300
 set jack_a 1
 key I
 key F5
@@ -263,6 +272,7 @@ set dci 0.45
 set dcv 4.10
 run 2000
 key DUAL
+run 300
 key F3
 run 15000
 key F4

@@ -42,6 +42,12 @@
  *   52     serial number shown (0 full, 1 last 4, 2 hidden; issue #19)
  *   53     HI-RES, one digit more in DC volts (0 off, 1 on; issue #24)
  *   54..55 dB reference, 0.01 dBm (int16 LE, -20000..20000; issue #28)
+ *   56..59 Buzz threshold, millivolts (u32 LE, 0..1000000; B64)
+ *   60 Buzz step: the increment, an index into the ladder in use (B64)
+ *   61 Buzz sign (0 = positive only, 1 = either sign; B64)
+ *   62 the armed state survives a power cycle (0 = off, 1 = on; B64)
+ *   63 the Buzz alarm is armed (0 = off, 1 = on; B64)
+ *   64 the threshold is shown in millivolts (0 = volts, 1 = mV; B64)
  * Byte 37 (glide) is signed since 2026-11-12 (-50..50); older records held
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
@@ -62,7 +68,7 @@ _Static_assert(SETTINGS_MAX_LEN <= STORE_MAX_PAYLOAD, "a settings record must fi
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
-    if (cap < 56) return 0;
+    if (cap < 65) return 0;
     b[0] = (uint8_t)a->fn;
     for (int f = 0; f < MEAS_NFUNC; f++) b[1 + f] = (uint8_t)a->range[f];
     b[12] = a->autorange;
@@ -109,7 +115,16 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    return 56;
+    b[56] = (uint8_t)a->buzz_th_mv;                      /* B64 */
+    b[57] = (uint8_t)(a->buzz_th_mv >> 8);
+    b[58] = (uint8_t)(a->buzz_th_mv >> 16);
+    b[59] = (uint8_t)(a->buzz_th_mv >> 24);
+    b[60] = a->buzz_step;
+    b[61] = a->buzz_either_sign;
+    b[62] = a->buzz_powerup;
+    b[63] = a->buzz_armed;
+    b[64] = a->buzz_mv;
+    return 65;
 }
 
 void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
@@ -178,5 +193,17 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 56) {
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
+    }
+    if (len >= 65) {                                   /* B64 */
+        uint32_t th = (uint32_t)b[56] | (uint32_t)b[57] << 8
+                    | (uint32_t)b[58] << 16 | (uint32_t)b[59] << 24;
+        if (th <= APP_BUZZ_TH_MAX_MV) a->buzz_th_mv = th;
+        if (b[60] < APP_BUZZ_STEP_N) a->buzz_step = b[60];
+        if (b[61] <= 1) a->buzz_either_sign = b[61];
+        if (b[62] <= 1) a->buzz_powerup = b[62];
+        if (b[63] <= 1) a->buzz_armed = b[63];
+        if (b[64] <= 1) a->buzz_mv = b[64];
+        if (!a->buzz_powerup) a->buzz_armed = false;   /* the row is off: disarmed */
+        if (!a->buzz_th_mv) a->buzz_armed = false;     /* no threshold: nothing to sound */
     }
 }
