@@ -49,7 +49,8 @@ typedef enum {
 typedef enum { AFE_AUX_NONE = 0, AFE_AUX_CJ1, AFE_AUX_CJ2, AFE_AUX_FAST, AFE_AUX_CAP_CHARGE } afe_aux_t;
 
 typedef struct {
-    /* HY3131 bus, driven by lib/afe. */
+    /* HY3131 bus, driven by lib/afe. NULL: the front end failed its pin
+     * check at boot. Nothing is measured, and the screen says so. */
     const hy3131_io_t *afe_bus;
 
     /* Put the analog front end into a function and range: HY3131 mode
@@ -111,8 +112,8 @@ typedef struct {
      * for only some ranges of a function). */
     bool      (*range_avail)(meas_fn_t fn, int range);
     /* Functions the board can measure. NULL: all. One it can't (no checked
-     * rows yet) is never selected, so it never shows a simulated reading
-     * as if it were real: its key does nothing, SCPI answers -221. */
+     * rows yet) is never selected, so it never shows a reading
+     * that means nothing: its key does nothing, SCPI answers -221. */
     bool      (*fn_avail)(meas_fn_t fn);
     /* B21: volts and current measured in turn on one connection (DC
      * current range irange with DC volts range vrange, -1 = any), for

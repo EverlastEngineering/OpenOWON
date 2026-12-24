@@ -367,10 +367,15 @@ room temperature, then something warm. Only then into `afe_table.h`.
 
 ## In the app (2026-11-11)
 
-`lib/hal/afe_table.h` holds the rows confirmed on the meter (DC V, ranges
-0-5). The `xdm1241-ui` build (`HAL_AFE_DCV_REAL`) routes DC V to the real
-HY3131 and every other function to the simulator, with the relays released;
-the real path is only used if the passive pin check passes at boot. The
+`lib/hal/afe_table.h` holds the rows confirmed on the meter: DC V, ranges
+0-5, at first, and now every function on the keys. The `xdm1241-ui`
+build (`HAL_AFE_DCV_REAL`) measures only with these rows. A function or
+range without one (`FUNC FRES`) releases the relays and shows no reading.
+The front end is only used if the passive pin check passes at boot: if it
+fails, nothing is measured on any function, the line under the reading says
+`PIN CHECK FAILED`, and `MEAS?` answers `9.91E+37`. While the rows were
+being confirmed, the build ran `lib/sim`'s HY3131 model in their place; it
+no longer contains it. The
 app drops two conversions after each configuration (`ACQ_DISCARD`): the
 chip's filter needs both. `MEAS?` with the 8.2 V source: 8.2216 V.
 

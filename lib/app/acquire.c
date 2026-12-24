@@ -338,6 +338,7 @@ static bool pair_ok(const acq_t *a, const platform_t *p)
 
 bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
 {
+    if (!p->afe_bus) return false;          /* failed pin check: no readings, not even a timeout's overload */
     uint32_t now = p->millis();
     bool tc = (a->fn == MEAS_TEMP && a->range == 0);
     if (acq_cap_slope(a->fn, a->range)) return cap_slope_poll(a, p, out, now);

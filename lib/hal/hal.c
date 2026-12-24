@@ -9,10 +9,6 @@
 #include "hy3131.h"
 #include "lcd.h"
 #include "afe_table.h"
-#if defined(HAL_SIM_AFE)
-#include "sim_hy3131.h"
-#include "meas_temp.h"
-#endif
 #include "keypad.h"
 #include "meas.h"
 #include "rtt.h"
@@ -255,6 +251,7 @@ void hal_afe_relays(bool pa8, bool pa13)
 }
 #endif
 
+#if !defined(HAL_AFE_DCV_REAL)
 /* The per-(function, range) HY3131 register and relay settings are captured
  * from stock on the bench (docs/boot.md). Until then this only logs. */
 static void afe_configure(meas_fn_t fn, int range, afe_aux_t aux)
@@ -267,29 +264,19 @@ static void afe_configure(meas_fn_t fn, int range, afe_aux_t aux)
         last = key;
     }
 }
+#endif
 
-/* ---- DC V on the real front end, the rest simulated (HAL_AFE_DCV_REAL) -------- */
+/* ---- the front end by afe_table.h (HAL_AFE_DCV_REAL) ---------------------------- */
 
 #if defined(HAL_AFE_DCV_REAL)
-/* The xdm1241-ui build with HAL_AFE_DCV_REAL: the functions confirmed on our
- * meter (afe_table.h: DC V, 2-wire ohms, continuity, diode) go to the real HY3131; the rest to lib/sim's
- * model, with both relays released. The driver holds one bus, so this bus
- * forwards each call to whichever side is selected. */
+/* The xdm1241-ui build: every function and range with a row in afe_table.h
+ * is measured by the HY3131. One without a row, or any after a failed pin
+ * check, is not measured: both relays released, no bus, no reading. */
 static bool real_ok;          /* passive pin check passed at boot */
-static bool use_real;
-
-static void hy_cs(bool a)    { if (use_real) afe_cs(a);    else sim_hy3131_io.cs(a); }
-static void hy_clk(bool l)   { if (use_real) afe_clk(l);   else sim_hy3131_io.clk(l); }
-static void hy_mosi(bool l)  { if (use_real) afe_mosi(l);  else sim_hy3131_io.mosi(l); }
-static bool hy_miso(void)    { return use_real ? afe_miso() : sim_hy3131_io.miso(); }
-static void hy_delay(void)   { if (use_real) afe_delay(); }
-
-static const hy3131_io_t hybrid_io = {
-    .cs = hy_cs, .clk = hy_clk, .mosi = hy_mosi, .miso = hy_miso, .delay = hy_delay,
-};
+static bool on_bus;           /* the driver has the HY3131's bus */
 
 /* With the real front end: capacitance on every range (0-4 counters, 5-6 charge slope). */
-static bool hybrid_range_avail(meas_fn_t fn, int range)
+static bool real_range_avail(meas_fn_t fn, int range)
 {
     if (real_ok && fn == MEAS_CAP) return range >= AFE_CAP_FIRST && range <= 6;
     /* DC current: only ranges with checked rows (all six since 2026-11-14). */
@@ -302,16 +289,15 @@ static bool hybrid_range_avail(meas_fn_t fn, int range)
 /* SPEED (B11): the R22 that replaces 0x16 in the AD1 rows. AD1OSR halves
  * per step, so each step halves the conversion time (datasheet). */
 static uint8_t afe_r22_rate = 0x16;
-static void hybrid_rate(int rate)
+static void real_rate(int rate)
 {
     static const uint8_t r22[4] = { 0x16, 0x15, 0x14, 0x12 };   /* 0x12: 15 ms, fast recording (B24) */
     afe_r22_rate = r22[rate < 0 ? 0 : rate > 3 ? 3 : rate];
-    sim_hy3131_set_rate(rate);              /* the functions still on the model */
 }
 
 /* Every function now has checked rows on the real meter (AC current since
  * 2026-11-16, its lower ranges only). Kept so a function can be withheld
- * again: one that would only show lib/sim's numbers must not be offered. */
+ * again: one without rows shows no reading. */
 /* B21: a positive voltage on the V jack above ~2.15 V adds to the current
  * reading while current is measured: the V input's clamp conducts, and its
  * current upsets the shunt measurement (it does not flow in the circuit: a
@@ -326,7 +312,7 @@ static double vi_leak(int irange, double volts)
     return 1.0928e-3 * (volts - 2.146);
 }
 
-static bool hybrid_fn_avail(meas_fn_t fn)
+static bool real_fn_avail(meas_fn_t fn)
 {
     (void)fn;
     return true;
@@ -334,7 +320,7 @@ static bool hybrid_fn_avail(meas_fn_t fn)
 
 static meas_cal_t cal;                         /* below: hal_load_calibration */
 
-static void hybrid_configure(meas_fn_t fn, int range, afe_aux_t aux)
+static void real_configure(meas_fn_t fn, int range, afe_aux_t aux)
 {
     _Static_assert(MEAS_DCV == 0 && MEAS_ACV == 1 && MEAS_DCI == 2 && MEAS_OHM2 == 4 && MEAS_CONT == 6 && MEAS_DIODE == 7 &&
                    MEAS_CAP == 8 && MEAS_FREQ == 9 && MEAS_TEMP == 10,
@@ -342,8 +328,11 @@ static void hybrid_configure(meas_fn_t fn, int range, afe_aux_t aux)
     const afe_row_t *row = 0;
     if (real_ok && (aux == AFE_AUX_NONE || aux == AFE_AUX_FAST || aux == AFE_AUX_CAP_CHARGE)) row = afe_row(fn, range);
     if (real_ok && (aux == AFE_AUX_CJ1 || aux == AFE_AUX_CJ2)) row = &AFE_TC;   /* type K's cold junction */
+    if (on_bus != (row != 0)) {
+        on_bus = row != 0;
+        hy3131_init(on_bus ? &afe_io : 0);            /* without a bus the driver reads and writes nothing */
+    }
     if (row) {
-        use_real = true;
         uint8_t r[sizeof row->r20];
         memcpy(r, row->r20, sizeof r);
         if (aux == AFE_AUX_FAST) r[0x22 - 0x20] = AFE_R22_FAST;   /* hunting: B10d */
@@ -359,28 +348,10 @@ static void hybrid_configure(meas_fn_t fn, int range, afe_aux_t aux)
         hy3131_write_burst(HY_R20, r, sizeof r);
         hal_afe_relays(row->pa8, row->pa13);
     } else {
-        if (use_real || !real_ok) hal_afe_relays_release();
-        use_real = false;
-        sim_hy3131_configure(fn, range, aux);
+        hal_afe_relays_release();
     }
 }
-
-static void hybrid_init(void)
-{
-    char st[6] = { 0 };
-    real_ok = hal_afe_probe_pins(st) != 0;
-    if (real_ok) hal_afe_probe_bus();
-}
 #endif
-
-bool hal_afe_dcv_real(void)
-{
-#if defined(HAL_AFE_DCV_REAL)
-    return real_ok;
-#else
-    return false;
-#endif
-}
 
 /* ---- the rest of platform_t --------------------------------------------------- */
 
@@ -945,18 +916,13 @@ static bool vi_avail(int irange, int vrange)
 
 static platform_t platform = {
 #if defined(HAL_AFE_DCV_REAL)
-    .afe_bus = &hybrid_io,
-    .afe_configure = hybrid_configure,
-    .range_avail = hybrid_range_avail,
-    .fn_avail = hybrid_fn_avail,
+    .afe_bus = &afe_io,                        /* NULL if the pin check fails: hal_afe_init */
+    .afe_configure = real_configure,
+    .range_avail = real_range_avail,
+    .fn_avail = real_fn_avail,
     .vi_avail = vi_avail,
     .vi_leak = vi_leak,
-    .afe_rate = hybrid_rate,
-#elif defined(HAL_SIM_AFE)
-    /* The xdm1241-ui build: the HY3131 is lib/sim's model, running on the
-     * chip. Nothing drives the real front end; readings are simulated. */
-    .afe_bus = &sim_hy3131_io,
-    .afe_configure = sim_hy3131_configure,
+    .afe_rate = real_rate,
 #else
     .afe_bus = &afe_io,
     .afe_configure = afe_configure,
@@ -1007,36 +973,13 @@ void hal_board_init(void)
 
 const platform_t *hal_platform(void) { return &platform; }
 
-bool hal_afe_simulated(void)
+void hal_afe_init(void)
 {
-#if defined(HAL_SIM_AFE)
-    return true;
-#else
-    return false;
-#endif
-}
-
-void hal_sim_init(void)
-{
-#if defined(HAL_SIM_AFE)
-    (void)afe_configure;                         /* the real ones, unused here */
-    (void)afe_io;
-    sim_hy3131_reset();
-    sim_hy3131_set_cj_gain(meas_cj_gain(cal.cj_g));
-    sim_hy3131_world()->noise_counts = 2.0;      /* the last digit moves: alive */
-#endif
 #if defined(HAL_AFE_DCV_REAL)
-    hybrid_init();
-#endif
-}
-
-void hal_sim_tick(uint32_t now_ms)
-{
-#if defined(HAL_SIM_AFE)
-    static uint32_t done;
-    while (done != now_ms) { sim_hy3131_tick_ms(); done++; }
-#else
-    (void)now_ms;
+    char st[6] = { 0 };
+    real_ok = hal_afe_probe_pins(st) != 0;
+    if (real_ok) hal_afe_probe_bus();
+    else platform.afe_bus = NULL;
 #endif
 }
 

@@ -1821,7 +1821,9 @@ void app_build_view(app_t *a)
 
     char b1[16], b2[16], b3[16];
     uint32_t now = a->p->millis();
-    if (a->high_a && now - a->high_a_since >= APP_HIGH_A_ON_MS) {      /* B19: before anything */
+    if (!a->p->afe_bus) {                 /* no reading will come: say why */
+        snprintf(v->sub, sizeof v->sub, "PIN CHECK FAILED");
+    } else if (a->high_a && now - a->high_a_since >= APP_HIGH_A_ON_MS) {      /* B19: before anything */
         snprintf(v->sub, sizeof v->sub, "Over 7 A for %lu s: remove the load",
                  (unsigned long)((now - a->high_a_since) / 1000u));
     } else if (a->high_a_rest) {

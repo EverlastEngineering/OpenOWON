@@ -938,16 +938,14 @@ int main(void)
 
     log_printf("pins: panel %s, HY3131 %s\n",
                hal_lcd_enabled() ? "ENABLED" : "off",
-               hal_afe_enabled() ? "ENABLED" : hal_afe_simulated() ? "SIMULATED" : "off");
+               hal_afe_enabled() ? "ENABLED" : "off");
 
-    bool run_app = hal_lcd_enabled() && (hal_afe_enabled() || hal_afe_simulated());
+    bool run_app = hal_lcd_enabled() && hal_afe_enabled();
     if (run_app) {
-        hal_sim_init();
+        hal_afe_init();
         hal_board_init();
         app_init(&app, hal_platform());
-        if (hal_afe_simulated())
-            log_printf("afe: DC V, ohms, continuity, diode %s; other functions simulated\n",
-                       hal_afe_dcv_real() ? "on the REAL HY3131" : "simulated (pin check failed or not built in)");
+        log_printf("afe: %s\n", hal_platform()->afe_bus ? "on the REAL HY3131" : "pin check FAILED: not measuring");
         log_puts("app running\n");
     } else if (hal_lcd_enabled()) {
         hal_panel_init();
@@ -979,16 +977,13 @@ int main(void)
     }
 
     uint32_t last = hal_millis();
-    uint32_t steps = 0, step_max = 0, sim_max = 0;     /* app timing, per second */
+    uint32_t steps = 0, step_max = 0;     /* app timing, per second */
     for (;;) {
         if (run_app) {
             uint32_t t0 = hal_millis();
-            hal_sim_tick(t0);
-            uint32_t t1 = hal_millis();
             app_step(&app);
-            uint32_t t2 = hal_millis();
-            if (t1 - t0 > sim_max) sim_max = t1 - t0;
-            if (t2 - t1 > step_max) step_max = t2 - t1;
+            uint32_t t1 = hal_millis();
+            if (t1 - t0 > step_max) step_max = t1 - t0;
             steps++;
         }
         else console_poll();
@@ -1001,9 +996,10 @@ int main(void)
             heartbeat++;
             if (run_app) {
                 static uint32_t sent_before, cells_before, drawn_before, skipped_before, samples_before;
-                log_printf("t=%lus steps=%lu step_max=%lums sim_max=%lums bands=%lu cells=%lu frames=%lu skipped=%lu samples=%lu\n",
+                /* sim_max: always 0, kept for programs that read this line */
+                log_printf("t=%lus steps=%lu step_max=%lums sim_max=0ms bands=%lu cells=%lu frames=%lu skipped=%lu samples=%lu\n",
                            (unsigned long)(now / 1000u), (unsigned long)steps,
-                           (unsigned long)step_max, (unsigned long)sim_max,
+                           (unsigned long)step_max,
                            (unsigned long)(app.bands_sent - sent_before),
                            (unsigned long)(app.cells_sent - cells_before),
                            (unsigned long)(app.frames_drawn - drawn_before),
@@ -1014,7 +1010,7 @@ int main(void)
                 cells_before = app.cells_sent;
                 drawn_before = app.frames_drawn;
                 skipped_before = app.frames_skipped;
-                steps = step_max = sim_max = 0;
+                steps = step_max = 0;
             } else {
                 log_printf("t=%lus heartbeat=%lu\n", (unsigned long)(now / 1000u),
                            (unsigned long)heartbeat);

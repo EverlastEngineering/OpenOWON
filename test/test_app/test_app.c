@@ -2058,6 +2058,50 @@ static void test_board_function_limits(void)
     sim_board_set_fn_avail(NULL);
 }
 
+/* A meter whose front end failed its pin check at boot has no bus
+ * (platform_t.afe_bus NULL): with an input connected, no function may give
+ * a reading, not even an overload or 0 Hz from a counter that never
+ * finishes, and the screen says why. Keys, menu and SCPI go on. */
+static unsigned configures;
+static void count_configure(meas_fn_t fn, int range, afe_aux_t aux)
+{
+    (void)fn; (void)range; (void)aux;
+    configures++;
+}
+
+static void test_failed_pin_check_measures_nothing(void)
+{
+    static platform_t p;
+    p = *sim_board_platform();
+    p.afe_bus = NULL;
+    p.afe_configure = count_configure;
+    configures = 0;
+    w->dcv = 1.0; w->acv = 1.0; w->ohm = 100.0; w->cap = 1e-6; w->freq = 1000.0;
+    app_init(&app, &p);
+    static const struct { const char *conf; meas_fn_t fn; } f[] = {
+        { "CONF:VOLT", MEAS_DCV }, { "CONF:VOLT:AC", MEAS_ACV }, { "CONF:CURR", MEAS_DCI },
+        { "CONF:CURR:AC", MEAS_ACI }, { "CONF:RES", MEAS_OHM2 }, { "CONF:CONT", MEAS_CONT },
+        { "CONF:DIOD", MEAS_DIODE }, { "CONF:CAP", MEAS_CAP }, { "CONF:FREQ", MEAS_FREQ },
+        { "CONF:TEMP", MEAS_TEMP },
+    };
+    for (size_t i = 0; i < sizeof f / sizeof f[0]; i++) {
+        ask(f[i].conf, 50);
+        TEST_ASSERT_EQUAL_INT(f[i].fn, app.fn);
+        sim_board_run(&app, 30000);                            /* past every timeout */
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("9.91E+37", ask("MEAS?", 50), f[i].conf);
+        TEST_ASSERT_EQUAL_STRING("-----", ask("MEAS:SHOW?", 50));
+        READS("-----");
+        TEST_ASSERT_EQUAL_STRING("PIN CHECK FAILED", app.view.sub);
+        TEST_ASSERT_FALSE(app.view.overload);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, app.samples);
+    TEST_ASSERT_EQUAL_UINT32(0, configures);
+    app_key(&app, KEY_V);
+    TEST_ASSERT_EQUAL_INT(MEAS_DCV, app.fn);
+    app_key(&app, KEY_UTILITY);
+    TEST_ASSERT_TRUE(app.menu_open);
+}
+
 /* AC waits for a fresh RMS sum (RMSF), not for AD2F, which the chip raises
  * at the AD2 rate: waiting on AD2F re-reads a stale sum (on the meter,
  * 2026-11-13). The model raises AD2F every ms and RMSF every 240 ms. */
@@ -5827,6 +5871,7 @@ int main(void)
     RUN_TEST(test_board_range_limits);
     RUN_TEST(test_board_aci_low_ranges);
     RUN_TEST(test_board_function_limits);
+    RUN_TEST(test_failed_pin_check_measures_nothing);
     RUN_TEST(test_speed_sets_the_conversion_rate);
     RUN_TEST(test_mini_views_under_the_reading);
     RUN_TEST(test_clock_calendar);
