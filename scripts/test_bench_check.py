@@ -40,6 +40,31 @@ class FakeMeter(bc.Meter):
         return ""
 
 
+class NumberMeter(FakeMeter):
+    """A meter that picks a range from the value, like the real one."""
+    def __init__(self):
+        super().__init__([])
+        self.errq = []
+        self.rng = "500 mV"
+
+    def send(self, cmd):
+        super().send(cmd)
+        if cmd.startswith("CONF:VOLT:DC"):
+            parts = cmd.split(None, 1)
+            arg = parts[1] if len(parts) > 1 else ""
+            try:
+                v = float(arg)
+            except ValueError:
+                self.errq.append("-224")
+                return
+            self.rng = "5 V" if v >= 2.5 else "500 mV"
+
+    def query(self, cmd):
+        if cmd == "SYST:ERR?":
+            return self.errq.pop(0) if self.errq else '0,"No error"'
+        return super().query(cmd)
+
+
 class ParseSI(unittest.TestCase):
     def test_values(self):
         self.assertAlmostEqual(bc.parse_si("1.497k"), 1497.0)
@@ -114,6 +139,19 @@ class Run(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rows = bc.run(FakeMeter(["1.0E+00"]), "scpi", 1, Path(d) / "r.csv", say=lambda *_: None)
         self.assertEqual([r[8] for r in rows], ["PASS"] * 4)
+
+    def test_scpi_number_check(self):
+        meter = NumberMeter()
+        with tempfile.TemporaryDirectory() as d:
+            rows = bc.run(meter, "scpi-num", 1, Path(d) / "r.csv", say=lambda *_: None)
+        verdicts = [r[8] for r in rows]
+        self.assertEqual(verdicts, ["PASS"] * len(verdicts), verdicts)
+        # one value spelled every way picks the same range
+        self.assertEqual(len({r[4] for r in rows[:7]}), 1)
+        # the rubbish is refused and changes nothing
+        self.assertEqual([r[4] for r in rows[7:]], [rows[0][4]] * 10)
+        # the meter is put back
+        self.assertIn("CONF:VOLT:DC", meter.sent)
 
 
 if __name__ == "__main__":

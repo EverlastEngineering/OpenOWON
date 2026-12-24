@@ -179,6 +179,23 @@ the factory page; `docs/settings-dump.md`). Ours: (`DOWNLOAD`, `HYREG`,
 `PROduce` is plausibly OWON's calibration-rig mode: the image contains the
 commands a meter would send to a source (`FUNC DC;:VOLT %f`, `OUTP ON`).
 
+### Numbers in arguments
+
+A command's numeric argument is read by the firmware's own parser: the image
+carries no newlib `strtod` (4 KB for one call site, and the image has to fit
+18 bootloader packs). It reads decimal numbers — `2.5`, `-1.2`, `1e-3`, `+5`,
+`500E-3` — and `INF` and `NAN`, and refuses the rest: a trailing unit, a
+missing exponent, two numbers in one argument. The value it returns is
+within an ULP or two of `strtod`'s.
+
+One difference from `strtod`: a hexadecimal float (`0x10`) is refused, where
+`strtod` would have read it as 16. SCPI has no hexadecimal numbers, so
+nothing that made sense before stops working.
+
+`./scripts/bench-check.py <port> scpi-num` checks this on the meter: one
+value spelled every way must pick the same range, and rubbish must be
+refused with an error and change nothing.
+
 ## Link mode (B42): the ESP32 front end
 
 An ESP32-C3 inside the meter, between the USB board and the main board
