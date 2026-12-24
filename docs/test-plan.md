@@ -271,7 +271,7 @@ in ~10 s. Both parts are unmeasured electrolytics: accuracy is still open.
 
 | Test | State |
 | --- | --- |
-| Session 0 | used every session; boot is "fast" (B39: not yet timed) |
+| Session 0 | used every session; boot is "fast" (B39: not yet timed). **2026-12-24: `scpi-num` run on the meter** (the space-stack build, the firmware's own number parser): 17 of 17 PASS — one value spelled seven ways picks the same range, ten rubbish arguments refused with -224 and the range unmoved, the meter put back where it was |
 | T-UI-FONT, T-UI-SPEED, T-UI-FEATURES | not run |
 | Model row (issue #4) | **done 2026-12-04**: in the STOCK theme (title case) Utility's Model row reads `XDM1241`, not `Xdm1241` (owner) |
 | T-BEEP-1/2/3 | T-BEEP-3 (continuity latency): owner's check by hand, "working great"; no timed measurement. **2026-12-04, after the issue #2 fix** (the beeper acts on samples read between bands of a frame, at every SPEED): owner by hand, "super fast ... in the 10s of ms"; the simulator's worst case is 10 ms. Still no timed measurement. T-BEEP-1/2 not run |
