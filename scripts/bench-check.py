@@ -12,7 +12,7 @@ the mean, spread and error against the reference, with a PASS/CHECK
 verdict at the step's provisional tolerance. Results are appended to a
 CSV (default results/bench-<date>.csv) so sessions build up a record.
 
-Checks: dcv, ohm, cont, diode, temp, cap, acv, freq, dci, beep, scpi.
+Checks: dcv, ohm, cont, diode, temp, cap, acv, freq, dci, beep, scpi, scpi-num.
 Functions the meter still simulates (docs/afe-table.md) are run anyway
 and marked SIM in the CSV: their numbers mean nothing yet.
 
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 ALLOWED = re.compile(
     r"^(\*IDN\?|SYST:ERR\?|MEAS[12]?\?|FUNC2?\?|RANGE2?\?|AUTO( ON| OFF)?\??|"
-    r"CONF:[A-Z:]+( [A-Z0-9.+\-E]+)?|RANGE [0-9]+|RATE [SMF]|"
+    r"CONF:[A-Z:]+( [A-Za-z0-9.+\-Ee ]+)?|RANGE [0-9]+|RATE [SMF]|"
     r"CONT:THRE [0-9]+|TEMP:RTD:(TYP|UNIT) [A-Z0-9]+|TEMP:TC:(EMF|CJUN)\?|"
     r"SYST:BEEP:(FREQ [0-9]+|VOL [0-9]+|STYL [A-Z]+|PLAY( [A-Z]+)?)|SYST:BEEP( ON| OFF)?)$")
 
@@ -190,6 +190,8 @@ def run(meter, check, n, out, ask=input, say=print, settle=2.0):
         return run_beep(meter, out, ask, say)
     if check == "scpi":
         return run_scpi(meter, out, say)
+    if check == "scpi-num":
+        return run_scpi_num(meter, out, say)
     plan = PLANS[check]
     real = check in REAL
     rows = []
@@ -252,6 +254,71 @@ def run_beep(meter, out, ask, say):
     return rows
 
 
+def run_scpi_num(meter, out, say):
+    """The SCPI number parser, end to end.
+
+    The image carries no newlib strtod (4 KB for one call site), so the
+    parser that reads a command's argument is ours. CONF:VOLT:DC takes an
+    SI value and picks the smallest range that holds it, so the number the
+    meter read shows up in RANGE?: every spelling of one value must pick
+    the same range, and rubbish must be refused with an error and change
+    nothing."""
+    rows = []
+    fn0 = meter.query("FUNC?")
+    rng0 = meter.query("RANGE?")
+    auto0 = meter.query("AUTO?")
+    say(f"  the meter was on {fn0} {rng0}, auto {auto0}")
+
+    def try_arg(arg):
+        """Send CONF:VOLT:DC <arg>; return (range, error code)."""
+        meter.send(f"CONF:VOLT:DC {arg}")
+        err = meter.query("SYST:ERR?")        # "0,\"No error\"" or "-224,\"...\""
+        rng = meter.query("RANGE?")
+        return rng, err
+
+    def record(arg, what, v, rng, err):
+        say(f"  {arg!r:14s} {what:28s} -> range {rng!r}, err {err!r}  {v}")
+        rows.append([dt.datetime.now().isoformat(timespec="seconds"), "scpi-num", f"CONF:VOLT:DC {arg}",
+                     "", rng, "", "", err, v, "REAL", 1])
+
+    # One value, spelled every way: the range must not move.
+    spellings = [("2.5", "plain"), ("2.5E0", "an exponent"), ("25E-1", "a negative exponent"),
+                 ("+2.5", "a plus sign"), (" 2.5 ", "spaces around it"),
+                 ("0.25E1", "a scaled exponent"), ("2.500", "a trailing zero")]
+    ref = None
+    for arg, what in spellings:
+        rng, err = try_arg(arg)
+        if ref is None:
+            ref = rng
+            v = "PASS" if err.startswith("0") else "CHECK"
+        else:
+            v = "PASS" if err.startswith("0") and rng == ref else "CHECK"
+        record(arg, what, v, rng, err)
+    say(f"  the range for 2.5 V is {ref!r}")
+
+    # Rubbish must be refused, and must not move the range.
+    # "2 5" and "2,5" are not in this list: the meter takes them as two
+    # arguments and uses the first, which is how it always behaved.
+    for arg in ["5V", "2.5.5", "1e", "1e+", "-", ".", "abc", "0x10", "V5", "e5"]:
+        rng, err = try_arg(arg)
+        v = "PASS" if not err.startswith("0") and rng == ref else "CHECK"
+        record(arg, "rubbish, must be refused", v, rng, err)
+
+    # Put the meter back where it was.
+    back = {"VOLT": "CONF:VOLT:DC", "VOLT AC": "CONF:VOLT:AC", "CURR": "CONF:CURR:DC",
+            "CURR AC": "CONF:CURR:AC", "RES": "CONF:RES", "FRES": "CONF:FRES",
+            "CONT": "CONF:CONT", "DIOD": "CONF:DIODE", "CAP": "CONF:CAP",
+            "FREQ": "CONF:FREQ", "TEMP": "CONF:TEMP"}
+    name = fn0.strip().strip('"')
+    if name in back:
+        meter.send(back[name])
+    if auto0.strip() == "1":
+        meter.send("AUTO ON")
+    say(f"  put back: {meter.query('FUNC?')} {meter.query('RANGE?')}, auto {meter.query('AUTO?')}")
+    write(out, rows)
+    return rows
+
+
 def run_scpi(meter, out, say):
     """No parts: identity and the error queue answer, readings arrive."""
     rows = []
@@ -285,7 +352,7 @@ def write(out, rows):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", nargs="?")
-    ap.add_argument("check", nargs="?", choices=sorted(list(PLANS) + ["beep", "scpi"]))
+    ap.add_argument("check", nargs="?", choices=sorted(list(PLANS) + ["beep", "scpi", "scpi-num"]))
     ap.add_argument("--out", default=str(ROOT / f"results/bench-{dt.date.today():%Y%m%d}.csv"))
     ap.add_argument("--readings", type=int, default=8)
     ap.add_argument("--list", action="store_true", help="print every step and exit")
@@ -296,6 +363,7 @@ def main(argv=None):
             for what, setup, hint, tol in plan:
                 print(f"   - {what}   [ref: {hint}; tol ±({tol[0]*100:g}% + {tol[1]:g})]")
         print("beep: loudness sweep, 1-5 kHz x 100/50/25%\nscpi: identity, errors, a reading")
+        print("scpi-num: the number parser: one value spelled every way, then rubbish")
         return 0
     if not a.port or not a.check:
         ap.error("give a port and a check, or --list")
