@@ -341,10 +341,10 @@ run 1500
 expect reading 2.4000
 send SYST:SETT f5_key,4   # BUZZ: the fifth button is the Buzz shortcut
 run 300
-expect key5 Off            # the fifth button is the Buzz shortcut
+expect key5 OFF            # the fifth button is the Buzz shortcut
 key F5
 run 300
-expect key1 Off
+expect key1 OFF
 expect key2 5.0V            # the default threshold
 expect key3 1V              # the default step
 expect key4 +               # the default sign
@@ -385,7 +385,7 @@ run 300
 expect key2 10.0V
 key F1                 # the alarm on
 run 300
-expect key1 On
+expect key1 ON
 key F5                 # Back
 run 300
 expect key5 +10.0V
