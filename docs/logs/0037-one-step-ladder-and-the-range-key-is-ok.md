@@ -71,10 +71,11 @@ The unit switch existed only to pick between the two ladders, and the
 ladder picked by the unit was the one the owner wanted anyway. With one
 ladder there is nothing for the switch to do.
 
-**0.1 V is not in the new ladder.** It is the owner's list of six, and it
-is noted here so it is not a surprise at the bench: the finest step is
-now 1 mV, which is finer than any volt reading the meter resolves (the
-meter reads to 0.1 V on its lowest range).
+**Nothing is lost.** The old volt decade was 0.1 V, 1 V, 10 V, 100 V and
+the old millivolt decade was 1 mV, 10 mV, 100 mV, 1 V; the two overlap
+at **1 V**, so there were six values in all. **100 mV is the 0.1 V step**,
+so the new ladder holds every value the two old ladders held:
+1 mV, 10 mV, 100 mV (= 0.1 V), 1 V, 10 V, 100 V.
 
 ### Why the RANGE key is OK
 
@@ -137,9 +138,9 @@ comment on the hint records the graph problem and points at the picture.
   migration. Byte 64 was the threshold's unit and is now unused, so it
   carries the marker: **2** means "written after this change", 0 or 1
   mean the old ladder. On load, a record in millivolts keeps its index
-  (the millivolt decade is the bottom of the new ladder) and a record in
-  volts moves up by two (0.1 V is not in the new ladder, so 0.1 V, 1 V,
-  10 V and 100 V become 1 V, 10 V and 100 V at indexes 3, 4 and 5). The
+  (the millivolt decade, 1 mV .. 1 V, is the bottom of the new ladder)
+  and a record in volts moves up by two (the volt decade, 0.1 V ..
+  100 V, is the top of it, and 0.1 V is the new ladder's 100 mV). The
   record's **length does not change**.
 - The **default** step is index **3** (1 V), as before.
 - `buzz_mv` is **gone** from the app's state: the unit follows the

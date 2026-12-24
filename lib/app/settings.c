@@ -218,7 +218,7 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
              * the volt decade (0.1 V .. 100 V), which overlapped at 1 V.
              * The new ladder is all six values, smallest first, so the
              * old index moves: in volts it was two places lower (0.1 V
-             * is not in the new ladder at all), in millivolts it is the
+             * is the new ladder's 100 mV), in millivolts it is the
              * same. */
             if (!b[64] && a->buzz_step < 4) a->buzz_step = (uint8_t)(a->buzz_step + 2);
         }
