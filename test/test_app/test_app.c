@@ -2186,7 +2186,7 @@ static void test_buzz_clear_is_back_and_buzz_is_an_f5_shortcut(void)
     /* The Buzz shortcut: the F5 softkey opens the submenu. */
     app.f5_key = F5_BUZZ;
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("BUZZ", app.view.key_label[4]);
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(app.buzz_menu);
     app_key(&app, KEY_F5);                   /* Back */
@@ -2397,21 +2397,21 @@ static void test_buzz_button_and_submenu(void)
     TEST_ASSERT_EQUAL_STRING("VIEW", app.view.key_label[2]);
     TEST_ASSERT_EQUAL_STRING("CLEAR", app.view.key_label[3]);   /* defect 0001: CLEAR is
                                                                 * the fourth softkey again */
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("BUZZ", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[4]);
 
     app_key(&app, KEY_F5);                       /* the Buzz button */
     TEST_ASSERT_TRUE(app.buzz_menu);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[0]);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[0]);
-    TEST_ASSERT_EQUAL_STRING("Thres", app.view.key_label[1]);
+    TEST_ASSERT_EQUAL_STRING("BUZZ", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("THRES", app.view.key_label[1]);
     TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[1]);       /* the default */
-    TEST_ASSERT_EQUAL_STRING("Step", app.view.key_label[2]);
+    TEST_ASSERT_EQUAL_STRING("STEP", app.view.key_label[2]);
     TEST_ASSERT_EQUAL_STRING("1V", app.view.key_value[2]);         /* the default */
-    TEST_ASSERT_EQUAL_STRING("Sign", app.view.key_label[3]);
+    TEST_ASSERT_EQUAL_STRING("SIGN", app.view.key_label[3]);
     TEST_ASSERT_EQUAL_STRING("+", app.view.key_value[3]);          /* the default */
-    TEST_ASSERT_EQUAL_STRING("Back", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
     TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.view.buzz_sel);
 
     app_key(&app, KEY_F5);                       /* Back */
@@ -2430,7 +2430,7 @@ static void test_buzz_shows_the_threshold(void)
     app.buzz_armed = true;
     app.buzz_either_sign = true;                  /* either sign */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Buzz", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("BUZZ", app.view.key_label[4]);
     TEST_ASSERT_EQUAL_STRING("\xC2\xB1" "10.5V", app.view.key_value[4]);
 
     app.buzz_either_sign = false;                 /* positive only */
@@ -2439,7 +2439,7 @@ static void test_buzz_shows_the_threshold(void)
 
     app.buzz_armed = false;
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[4]);
 }
 
 /* The submenu's rows: the threshold by the increment, the increment through
@@ -2582,7 +2582,7 @@ static void test_buzz_factory_defaults(void)
     TEST_ASSERT_EQUAL_STRING("5.0V", app.view.key_value[1]);
     TEST_ASSERT_EQUAL_STRING("1V", app.view.key_value[2]);
     TEST_ASSERT_EQUAL_STRING("+", app.view.key_value[3]);
-    TEST_ASSERT_EQUAL_STRING("Off", app.view.key_value[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
 }
 
 /* The alarm always stops: the hysteresis band is never wider than a quarter

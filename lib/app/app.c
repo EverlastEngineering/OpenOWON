@@ -2386,11 +2386,11 @@ void app_build_view(app_t *a)
          * it labels the keys itself and nothing else touches them. */
         char th[16];
         buzz_thresh_text(th, sizeof th, a->buzz_th_mv);
-        key(v, 0, "Buzz", a->buzz_armed ? "On" : "Off");
-        key(v, 1, "Thres", th);
-        key(v, 2, "Step", buzz_step_text(a));
-        key(v, 3, "Sign", a->buzz_either_sign ? "\xC2\xB1" : "+");
-        key(v, 4, "Back", 0);
+        key(v, 0, "BUZZ", a->buzz_armed ? "ON" : "OFF");
+        key(v, 1, "THRES", th);
+        key(v, 2, "STEP", buzz_step_text(a));
+        key(v, 3, "SIGN", a->buzz_either_sign ? "\xC2\xB1" : "+");
+        key(v, 4, "BACK", 0);
         return;
     } else {
         key(v, 0, "REL", a->rel ? "ON" : "OFF");
@@ -2422,7 +2422,7 @@ void app_build_view(app_t *a)
             if (a->fn == MEAS_DCV && !a->dual && !a->power) {
                 char tb[16];
                 buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv);
-                key(v, 4, "Buzz", "Off");
+                key(v, 4, "BUZZ", "OFF");
                 if (a->buzz_armed) {
                     /* The sign, then the threshold: copied with its length, so
                      * the compiler can see that it fits. */
