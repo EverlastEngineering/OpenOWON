@@ -319,8 +319,8 @@ Bit order was settled by rendering both ways; LSB-first produced regular
 horizontal striping, MSB-first produced a clean proportional face matching the
 manual screenshots. Proof sheet: `docs/fonts/font4-56x96.png`.
 
-Extracted to `lib/ui/stock_fonts.h`, which round-trips byte-identically
-against the firmware image.
+Extracted to `lib/ui/stock_fonts.h`, run-length coded; what is drawn from it
+matches the firmware image's bitmaps (test_ui checks every glyph).
 
 ### Fonts 0–3 — bases since resolved (see `.data` decompression below)
 
