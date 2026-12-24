@@ -3,7 +3,7 @@ CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=c11
 all: ../build/uidump
 	@mkdir -p ../build && cd .. && ./build/uidump
-../build/uidump: uidump.c ../lib/ui/ui.c ../lib/ui/ui.h
+../build/uidump: uidump.c ../lib/ui/ui.c ../lib/ui/ui.h ../lib/ui/label_font.h ../lib/ui/stock_fonts.h
 	@mkdir -p ../build
 	$(CC) $(CFLAGS) uidump.c ../lib/ui/ui.c -lm -o $@
 # The whole meter on the host: app + simulated HY3131 + simulated panel.

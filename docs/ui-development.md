@@ -66,8 +66,12 @@ Two kinds:
   image by `make setup` (`lib/ui/stock_fonts.h`, not committed). It holds 23
   glyphs only (`-.0123456789overladOpn `), so the stock fonts cannot do labels.
 - **Everything else** is Liberation Sans (Arial's metrics, so it matches the
-  manual's screens), anti-aliased, 4 bits per pixel (`lib/ui/label_font.h`,
-  committed with its licence `lib/ui/LICENSE-Liberation`, SIL OFL 1.1).
+  manual's screens), anti-aliased, **2 bits per pixel** (`lib/ui/label_font.h`,
+  committed with its licence `lib/ui/LICENSE-Liberation`, SIL OFL 1.1): four
+  pixels to a byte, the first pixel in the high bits, and the four levels
+  are 0, 5, 10 and 15 of the 0..15 the blender mixes with. It was 4 bits
+  per pixel (16 levels) until the 2-bit change; the pixels differ by at
+  most 4 of 15, and every pixel is within 5.
   `fb_text(f, x, y, s, scale, colour)`: scale 1 is 14 px (cap height 10),
   2 is 19 px regular (cap 13: values, menus), 3 is 19 px **bold** (soft-key
   labels and footer captions), 4 is 41 px (cap 28) for the unit under the
