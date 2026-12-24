@@ -2,6 +2,7 @@
 #include "scpi.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -270,14 +271,82 @@ bool scpi_parse_bool(const char *a, bool *out)
     return false;
 }
 
+/* A number for a command argument: [space][+|-]digits[.digits][e[+|-]digits],
+ * or INF or NAN. This is what strtod() does, but strtod() drags 4 KB of
+ * newlib into the image (strtod, __gethex) for this one call site, and the
+ * image has to fit 18 bootloader packs.
+ *
+ * The digits are kept as an exact integer and the exponent is applied
+ * through a table of exact powers of ten, so the value is within an ULP or
+ * two of strtod()'s (test_scpi compares both over a set of arguments). */
+static const double scpi_pow10[23] = {
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+    1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+};
+
+static double scpi_scale10(double m, int e)
+{
+    while (e > 22) { m *= 1e22; e -= 22; }
+    while (e < -22) { m /= 1e22; e += 22; }
+    return e >= 0 ? m * scpi_pow10[e] : m / scpi_pow10[-e];
+}
+
 bool scpi_parse_number(const char *a, double *out)
 {
-    if (!a || !*a) return false;
-    char *end;
-    double v = strtod(a, &end);
-    if (end == a) return false;
-    while (isspace((unsigned char)*end)) end++;
-    if (*end) return false;
-    *out = v;
+    if (!a) return false;
+    while (isspace((unsigned char)*a)) a++;
+    const char *p = a;
+    bool neg = false;
+    if (*p == '+' || *p == '-') { neg = (*p == '-'); p++; }
+
+    if (isalpha((unsigned char)*p)) {                    /* INF, NAN */
+        char w[4];
+        int n = 0;
+        while (n < 3 && isalpha((unsigned char)p[n])) { w[n] = (char)tolower((unsigned char)p[n]); n++; }
+        w[n] = 0;
+        double v;
+        if (!strcmp(w, "inf")) v = INFINITY;
+        else if (!strcmp(w, "nan")) v = NAN;
+        else return false;
+        p += n;
+        while (isspace((unsigned char)*p)) p++;
+        if (*p) return false;
+        *out = neg ? -v : v;
+        return true;
+    }
+
+    uint64_t mant = 0;                     /* the digits, as an exact integer */
+    int kept = 0, seen = 0, frac = 0;
+    while (isdigit((unsigned char)*p)) {
+        if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); kept++; }
+        seen++;
+        p++;
+    }
+    if (*p == '.') {
+        p++;
+        while (isdigit((unsigned char)*p)) {
+            if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); kept++; }
+            seen++;
+            frac++;
+            p++;
+        }
+    }
+    if (!seen) return false;
+    int exp = 0;
+    if (*p == 'e' || *p == 'E') {
+        p++;
+        bool eneg = false;
+        if (*p == '+' || *p == '-') { eneg = (*p == '-'); p++; }
+        if (!isdigit((unsigned char)*p)) return false;
+        while (isdigit((unsigned char)*p)) {
+            if (exp < 1000) exp = exp * 10 + (*p++ - '0');
+            else p++;                                    /* absurd exponents: inf or 0 */
+        }
+        if (eneg) exp = -exp;
+    }
+    while (isspace((unsigned char)*p)) p++;
+    if (*p) return false;
+    double v = scpi_scale10((double)mant, exp - frac);
+    *out = neg ? -v : v;
     return true;
 }

@@ -371,12 +371,18 @@ void trace_range(const trace_t *t, float *lo, float *hi)
 
 /* Minimal float -> text; avoids pulling printf into firmware builds. */
 /* Axis label with enough decimals to tell the two ends of the trace apart:
- * one more than the span needs, 0..6. */
+ * one more than the span needs, 0..6. The span's decimal exponent is found
+ * by scaling, not by log10f(): that would pull libm's logarithm into the
+ * image (about 1 KB) for a label. */
 static void snprint_f(char *out, size_t cap, float v, float span)
 {
     int dec = 3;
     if (span > 0.0f) {
-        dec = (int)ceilf(-log10f(span)) + 1;
+        int e = 0;                                  /* e = floor(log10(span)) */
+        float s = span;
+        while (s >= 10.0f) { s *= 0.1f; e++; }
+        while (s < 1.0f) { s *= 10.0f; e--; }
+        dec = 1 - e;                                /* ceil(-log10(span)) + 1 */
         if (dec < 0) dec = 0;
         if (dec > 6) dec = 6;
     }
