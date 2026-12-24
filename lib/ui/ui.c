@@ -490,6 +490,30 @@ int fb_stock_w(const char *s, int gap, int den, bool tab)
     return w / den;
 }
 
+/* One stock glyph, drawn from its run-length coding (scripts/extract-fonts.py,
+ * rle()): runs of 0s and 1s in turn, starting with 0s, down column 0, then
+ * column 1, ... Each run of 1s is a vertical line in every column it crosses.
+ * pad: columns (before the division by den) from x to the glyph's ink. */
+static void stock_glyph(fb_t *f, const stock_font_t *F, char ch, int gi, int x, int pad, int y, int den, rgb565_t c)
+{
+    const uint8_t *p = F->rle + F->off[gi], *end = F->rle + F->off[gi + 1];
+    const int left = F->met[gi].left, rows = F->colbytes * 8;
+    int sx = 0, row = 0;
+    for (int one = 0; p < end; p++, one ^= 1)
+        for (int n = *p; n; ) {
+            int k = rows - row < n ? rows - row : n;           /* to the foot of this column */
+            if (one) {
+                if (ch == 'O' && sx > STOCK_O_MIRROR / 2) return;   /* the mirror below draws the right half */
+                int y0 = y + row / den, h = (row + k - 1) / den - row / den + 1;
+                fb_vline(f, x + (pad + sx - left) / den, y0, h, c);
+                if (ch == 'O') fb_vline(f, x + (pad + STOCK_O_MIRROR - sx - left) / den, y0, h, c);
+            }
+            n -= k;
+            row += k;
+            if (row == rows) { row = 0; sx++; }
+        }
+}
+
 void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c)
 {
     if (den < 1) den = 1;
@@ -498,19 +522,9 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool 
     for (; *s; s++) {
         int gi = stock_index(*s);
         if (gi < 0) continue;
-        const uint8_t *bits = F->bits + (size_t)gi * F->cols * F->colbytes;
-        int left = F->met[gi].left, wide = stock_glyph_w(F, *s, gi);
-        int adv = stock_adv(F, *s, gi, tab), pad = (adv - wide) / 2;   /* centred in its cell */
-        if (x + adv < f->x0 || x >= f->x0 + f->w) wide = 0;           /* outside this strip (issue #78) */
-        for (int col = 0; col < wide; col++) {
-            int sx = left + col;
-            if (*s == 'O' && sx > STOCK_O_MIRROR / 2) sx = STOCK_O_MIRROR - sx;
-            for (int row = 0; row < F->rows; row++) {
-                /* column-major, MSB of each byte is the topmost pixel */
-                if (bits[sx * F->colbytes + (row >> 3)] & (0x80u >> (row & 7)))
-                    fb_px(f, x + (pad + col) / den, y + row / den, c);
-            }
-        }
+        int adv = stock_adv(F, *s, gi, tab), pad = (adv - stock_glyph_w(F, *s, gi)) / 2;   /* centred in its cell */
+        if (x + adv >= f->x0 && x < f->x0 + f->w)                      /* reaches this strip (issue #78) */
+            stock_glyph(f, F, *s, gi, x, pad, y, den, c);
         x += (adv + gap) / den;
     }
 }

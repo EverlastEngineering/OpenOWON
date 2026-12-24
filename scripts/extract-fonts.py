@@ -11,6 +11,12 @@ Layout, recovered from the renderer at 0x08006ABE:
 Bases are located by shape, not by address: glyph 0 is '-', so its ink must be
 a single contiguous band of rows near mid-height, and glyph 22 (space) must be
 entirely blank. That is specific enough to be unambiguous.
+
+The header stores each glyph's column-major bitstream run-length coded
+(rle()): bytes alternate between runs of 0 and 1 pixels, starting with 0;
+a run over 255 is 255, 0, the rest. The last run of 0s is left out.
+lib/ui/ui.c draws each run of 1s as lines. With STOCK_FONTS_RAW defined
+the header also holds the bitmaps as stored in the image, for the tests.
 """
 import argparse, struct, sys
 
@@ -57,6 +63,38 @@ def find_base(d, cols, rows, lo, hi):
             continue                                   # mid-height
         out.append((b, stride, cb, rs[0], rs[-1]))
     return out
+
+
+def rle(data):
+    """A glyph's bytes (column-major, MSB the topmost pixel) -> run lengths."""
+    bits = [(b >> (7 - k)) & 1 for b in data for k in range(8)]
+    while bits and bits[-1] == 0:
+        bits.pop()                                     # trailing 0s: the decoder starts from blank
+    runs, cur, n = [], 0, 0
+    for b in bits:
+        if b != cur:
+            runs.append(n); cur, n = b, 0
+        n += 1
+    if bits:
+        runs.append(n)
+    out = []
+    for r in runs:
+        while r > 255:
+            out += [255, 0]; r -= 255
+        out.append(r)
+    return bytes(out)
+
+
+def unrle(data, nbytes):
+    """rle()'s inverse, as ui.c does it."""
+    out, bit, one = bytearray(nbytes), 0, 0
+    for r in data:
+        if one:
+            for k in range(bit, bit + r):
+                out[k >> 3] |= 0x80 >> (k & 7)
+        bit += r
+        one ^= 1
+    return bytes(out)
 
 
 def ascii_art(d, b, gi, cols, rows, cb, step=1):
@@ -123,20 +161,37 @@ def main():
             f.write(f'#define STOCK_CHARSET "{CHARSET}"\n')
             f.write(f"#define STOCK_NGLYPH {NG}\n\n")
             f.write("typedef struct { uint8_t left, width; } stock_metric_t;\n")
+            f.write("/* rle: every glyph run-length coded (scripts/extract-fonts.py, rle()),\n"
+                    " * glyph i from rle[off[i]] to rle[off[i + 1]]; unpacked it is\n"
+                    " * cols x colbytes bytes, column-major, MSB the topmost pixel. */\n")
             f.write("typedef struct { uint8_t cols, rows, colbytes;"
-                    " const uint8_t *bits; const stock_metric_t *met;"
-                    " } stock_font_t;\n\n")
+                    " const uint8_t *rle; const uint16_t *off;"
+                    " const stock_metric_t *met; } stock_font_t;\n\n")
             for fid, (b, cols, rows, cb) in sorted(found.items()):
                 stride = cols * cb + 1
+                glyphs = [d[b + gi * stride:b + gi * stride + cols * cb] for gi in range(NG)]
+                packed, offs = bytearray(), []
+                for g in glyphs:
+                    offs.append(len(packed))
+                    r = rle(g)
+                    assert unrle(r, len(g)) == g
+                    packed += r
+                offs.append(len(packed))
                 f.write(f"/* font {fid}: {cols}x{rows}, from VA "
                         f"0x{base+b:08X} */\n")
+                f.write(f"static const uint8_t stock_font{fid}_rle[{len(packed)}] = {{\n")
+                for i in range(0, len(packed), 24):
+                    f.write("  " + ", ".join(f"{v}" for v in packed[i:i + 24]) + ",\n")
+                f.write("};\n")
+                f.write(f"static const uint16_t stock_font{fid}_off[{NG + 1}] = {{\n  "
+                        + ", ".join(str(o) for o in offs) + "\n};\n")
+                f.write("#ifdef STOCK_FONTS_RAW   /* as stored in the image: tests only */\n")
                 f.write(f"static const uint8_t stock_font{fid}_bits"
                         f"[{NG}][{cols*cb}] = {{\n")
-                for gi in range(NG):
-                    gb = b + gi * stride
-                    row = ", ".join(f"0x{d[gb+k]:02X}" for k in range(cols * cb))
+                for g in glyphs:
+                    row = ", ".join(f"0x{v:02X}" for v in g)
                     f.write(f"  {{ {row} }},\n")
-                f.write("};\n")
+                f.write("};\n#endif\n")
                 # Proportional metrics measured from the bitmaps: the stock
                 # advance table could not be decoded, so ink extents are used.
                 f.write(f"static const stock_metric_t stock_font{fid}_met"
@@ -152,7 +207,7 @@ def main():
             f.write("static const stock_font_t stock_fonts[] = {\n")
             for fid, (b, cols, rows, cb) in sorted(found.items()):
                 f.write(f"  {{ {cols}, {rows}, {cb}, "
-                        f"&stock_font{fid}_bits[0][0], "
+                        f"stock_font{fid}_rle, stock_font{fid}_off, "
                         f"stock_font{fid}_met }},\n")
             f.write("};\n#define STOCK_NFONT "
                     f"{len(found)}\n\n#endif\n")

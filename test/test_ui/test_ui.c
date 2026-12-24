@@ -1,6 +1,9 @@
 #include <unity.h>
 #include "ui.h"
+#define STOCK_FONTS_RAW          /* the plain bitmaps, to check the run-length coded ones against */
+#include "stock_fonts.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "qrcodegen.h"
 
@@ -336,6 +339,80 @@ static void test_stock_font_paints_within_bounds(void)
             TEST_ASSERT_EQUAL_HEX16(0, buf[y * SCR_W + x]);
 }
 
+/* The big digits as they were drawn from the plain bitmaps, bit by bit: what
+ * drawing from the run lengths must match. One glyph, its ink from column
+ * x + pad / den. */
+static void raw_stock_glyph(fb_t *b, int gi, int x, int pad, int y, int den, rgb565_t c)
+{
+    const stock_font_t *F = &stock_fonts[0];
+    bool o = STOCK_CHARSET[gi] == 'O';               /* wider than its bitmap: the left half, then its mirror */
+    for (int col = 0, left = F->met[gi].left; col < (o ? 60 : F->met[gi].width); col++) {
+        int sx = left + col;
+        if (o && sx > 67 / 2) sx = 67 - sx;
+        for (int row = 0; row < F->rows; row++)
+            if (stock_font4_bits[gi][sx * F->colbytes + (row >> 3)] & (0x80u >> (row & 7)))
+                fb_px(b, x + (pad + col) / den, y + row / den, c);
+    }
+}
+
+/* Every glyph, whole and half size, FIXED and STOCK widths, drawn whole and
+ * in strips at every position (wholly outside, one pixel in, across both
+ * edges), and in a band across its middle: the bitmap's pixels, no others. */
+static void test_stock_glyphs_match_their_bitmaps(void)
+{
+    enum { W = 90, H = 110, X = 12, Y = 7 };
+    static rgb565_t whole[W * H], strip[W * H];
+    static const struct { int w, y0, h; } strips[] = { { W, 0, H }, { 1, 0, H }, { 45, 0, H }, { 45, 40, 20 } };
+    for (int gi = 0; gi < STOCK_NGLYPH; gi++)
+        for (int mode = 0; mode < 4; mode++) {
+            const int den = 1 + (mode & 1);
+            const bool tab = mode & 2;
+            const char s[2] = { STOCK_CHARSET[gi], 0 };
+            const int ink = s[0] == 'O' ? 60 : stock_fonts[0].met[gi].width;
+            fb_t w;
+            fb_init(&w, whole, W, H);
+            fb_clear(&w, 0);
+            raw_stock_glyph(&w, gi, X, (fb_stock_w(s, 0, 1, tab) - ink) / 2, Y, den, 0xFFFF);
+            for (unsigned k = 0; k < sizeof strips / sizeof strips[0]; k++)
+                for (int sw = strips[k].w, y0 = strips[k].y0, x0 = 0; x0 + sw <= W; x0++) {
+                    fb_t b;
+                    fb_init_band(&b, strip, sw, strips[k].h, x0, y0);
+                    fb_clear(&b, 0);
+                    fb_stock_text(&b, X, Y, s, 6, den, tab, 0xFFFF);
+                    for (int r = 0; r < strips[k].h; r++)
+                        if (memcmp(&whole[(y0 + r) * W + x0], &strip[r * sw], (size_t)sw * sizeof strip[0])) {
+                            char at[64];
+                            snprintf(at, sizeof at, "'%s' 1/%d tab %d, strip %d+%d, row %d", s, den, tab, x0, sw, y0 + r);
+                            TEST_FAIL_MESSAGE(at);
+                        }
+                }
+        }
+}
+
+/* Drawn in the reading's vertical strips (app_render: as tall as the
+ * digits, 100 px wide), the big digits come out exactly as drawn whole:
+ * a glyph outside a strip is skipped. */
+static void test_stock_font_strips_match_whole(void)
+{
+    static rgb565_t whole[SCR_W * SCR_H], strip[100 * UI_READ_H];
+    for (int den = 1; den <= 2; den++)
+        for (int x = -30; x <= 60; x += 45) {
+            fb_t w;
+            fb_init(&w, whole, SCR_W, SCR_H);
+            fb_clear(&w, 0);
+            fb_stock_text(&w, x, UI_READ_Y, "-8.O1n", 6, den, true, 0xFFFF);
+            for (int x0 = 0; x0 < SCR_W; x0 += 100) {
+                int sw = SCR_W - x0 < 100 ? SCR_W - x0 : 100;
+                fb_t b;
+                fb_init_band(&b, strip, sw, UI_READ_H, x0, UI_READ_Y);
+                fb_clear(&b, 0);
+                fb_stock_text(&b, x, UI_READ_Y, "-8.O1n", 6, den, true, 0xFFFF);
+                for (int r = 0; r < UI_READ_H; r++)
+                    TEST_ASSERT_EQUAL_HEX16_ARRAY(&whole[(UI_READ_Y + r) * SCR_W + x0], &strip[r * sw], sw);
+            }
+        }
+}
+
 static void test_themes_are_distinct(void)
 {
     TEST_ASSERT_NOT_EQUAL(theme_stock.bg, theme_dark.bg);
@@ -466,6 +543,8 @@ int main(void)
     RUN_TEST(test_stock_tab_digits_equal_width);
     RUN_TEST(test_measure_point_does_not_move);
     RUN_TEST(test_measure_long_reading_fits);
+    RUN_TEST(test_stock_glyphs_match_their_bitmaps);
+    RUN_TEST(test_stock_font_strips_match_whole);
     RUN_TEST(test_themes_are_distinct);
     RUN_TEST(test_bench_theme_takes_the_pages_colours);
     RUN_TEST(test_hist_mean_line_in_theme_mean);
