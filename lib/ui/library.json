@@ -1,0 +1,8 @@
+{
+  "name": "ui",
+  "version": "1.0.0",
+  "description": "Framebuffer, themes and text drawing (lib/ui)",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "extraScript": "../../scripts/hot-o2.py" }
+}

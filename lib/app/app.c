@@ -18,6 +18,21 @@
 #define APP_COLD
 #endif
 
+/* The drawing path stays at -O2: the image is built at -Os (it must fit 18
+ * bootloader packs), but app_render drives the band loop and the frame hash
+ * (300 KB a frame), which are the hot parts. The attribute keeps the
+ * function at -O2 through LTO, which re-optimises the image at the link's
+ * -Os. */
+#ifdef APP_HOT_DRAW
+#if defined(__GNUC__) && !defined(__clang__)
+#define APP_HOT __attribute__((optimize("O2")))
+#else
+#define APP_HOT
+#endif
+#else
+#define APP_HOT
+#endif
+
 const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper,
                                                    &theme_synthwave, &theme_bench, &theme_studio,
                                                    &theme_phosphor };   /* append only: stored by index */
@@ -2351,7 +2366,7 @@ static void draw_bar_alone(app_t *a, bool gap)
  * Issue #78: the main reading's rows go in vertical strips instead, as
  * tall as the digits and as wide as the band buffer allows (100 px), so a
  * column of a digit is replaced in one blit: no top-new, bottom-old tear. */
-void app_render(app_t *a)
+void APP_HOT app_render(app_t *a)
 {
     const platform_t *p = a->p;
     int rows = p->band_rows;

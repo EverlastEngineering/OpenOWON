@@ -1,0 +1,8 @@
+{
+  "name": "display",
+  "version": "1.0.0",
+  "description": "Panel driver, 8-bit parallel bus (lib/display)",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "extraScript": "../../scripts/hot-o2.py" }
+}
