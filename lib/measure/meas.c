@@ -108,6 +108,7 @@ void meas_cal_defaults(meas_cal_t *cal)
             cal->coef[f][s] = 1000000;
             cal->zero[f][s] = 0;
         }
+    memset(cal->dropped, 0, sizeof cal->dropped);
     cal->cj_g = CJ_G_RAW_DEFAULT;
     cal->acc[0] = cal->acc[1] = MEAS_ACC_DEFAULT;
     cal->sysclk_hz = MEAS_SYSCLK_4M;
@@ -122,6 +123,7 @@ int meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len)
             cal->coef[f][s] = le32(rec + MEAS_CAL_COEF_OFF + o);
             cal->zero[f][s] = le32(rec + MEAS_CAL_ZERO_OFF + o);
         }
+    memset(cal->dropped, 0, sizeof cal->dropped);
     cal->cj_g = le32(rec + MEAS_CAL_CJG_OFF);
     for (int r = 1; r <= 2; r++) cal->acc[r - 1] = rec[MEAS_CAL_ACC_OFF + r * 2] & 0x7Fu;
     cal->sysclk_hz = rec[MEAS_CAL_CLK_OFF] == 1 ? MEAS_SYSCLK_4M9152 : MEAS_SYSCLK_4M;
@@ -164,17 +166,19 @@ const char *meas_record_serial(const uint8_t *rec, size_t len, char *out, size_t
     return model_field(rec + MEAS_REC_SERIAL_OFF, out, true) ? out : NULL;
 }
 
-/* 0x08005700 tail: cap ranges 4-6 clamp to 0.6-1.4; cap 0-3 are not clamped;
- * current functions allow up to 1.3; everything else 0.8-1.2. */
+/* V4.9.1, pool 0x0800FCF4: cap ranges 4-6 clamp to 0.4-1.4 (0.6 up to
+ * V4.7.0); current functions allow up to 1.6 (1.3 in V2.1.2); everything
+ * else 0.8-1.2. V2.1.2 (0x08005700 tail) doesn't clamp cap 0-3. A meter
+ * with 0.473 on 500 uF reads right with it (#17). */
 bool meas_cal_clamp(meas_fn_t fn, int range, int32_t *lo, int32_t *hi)
 {
     if (fn == MEAS_CAP) {
         if (range < 4) return false;
-        *lo = 600000; *hi = 1400000;
+        *lo = 400000; *hi = 1400000;
         return true;
     }
     *lo = 800000;
-    *hi = (fn == MEAS_DCI || fn == MEAS_ACI) ? 1300000 : 1200000;
+    *hi = (fn == MEAS_DCI || fn == MEAS_ACI) ? 1600000 : 1200000;
     return true;
 }
 
@@ -191,6 +195,7 @@ int meas_cal_nslots(meas_fn_t fn)
 bool meas_cal_slot_ok(const meas_cal_t *cal, meas_fn_t fn, int r)
 {
     int32_t lo = 600000, hi = 1400000;
+    if (cal->dropped[fn] >> r & 1u) return false;
     (void)meas_cal_clamp(fn, r, &lo, &hi);
     int32_t c = cal->coef[fn][r];
     return c >= lo && c <= hi;
@@ -202,6 +207,28 @@ int meas_cal_validate(const meas_cal_t *cal)
     for (int i = 0; i < MEAS_CAL_NOWNERS; i++)
         for (int r = 0; r < meas_cal_nslots(meas_cal_owners[i]); r++)
             if (!meas_cal_slot_ok(cal, meas_cal_owners[i], r)) bad++;
+    return bad;
+}
+
+int meas_cal_accept(meas_cal_t *cal)
+{
+    int bad = meas_cal_validate(cal), n = 0;
+    for (int i = 0; i < MEAS_CAL_NOWNERS; i++) n += meas_cal_nslots(meas_cal_owners[i]);
+    if (bad * 2 > n) {
+        uint32_t clk = cal->sysclk_hz;          /* the board's clock, not a calibration */
+        meas_cal_defaults(cal);
+        cal->sysclk_hz = clk;
+        return bad;
+    }
+    for (int i = 0; bad && i < MEAS_CAL_NOWNERS; i++) {
+        meas_fn_t f = meas_cal_owners[i];
+        for (int r = 0; r < meas_cal_nslots(f); r++) {
+            if (meas_cal_slot_ok(cal, f, r)) continue;
+            cal->coef[f][r] = 1000000;
+            cal->zero[f][r] = 0;
+            cal->dropped[f] |= (uint16_t)(1u << r);
+        }
+    }
     return bad;
 }
 

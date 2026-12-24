@@ -256,10 +256,71 @@ static void test_cal_clamps(void)
     TEST_ASSERT_TRUE(meas_cal_clamp(MEAS_DCV, 0, &lo, &hi));
     TEST_ASSERT_EQUAL_INT32(800000, lo);  TEST_ASSERT_EQUAL_INT32(1200000, hi);
     TEST_ASSERT_TRUE(meas_cal_clamp(MEAS_ACI, 2, &lo, &hi));
-    TEST_ASSERT_EQUAL_INT32(1300000, hi);
+    TEST_ASSERT_EQUAL_INT32(1600000, hi);
     TEST_ASSERT_TRUE(meas_cal_clamp(MEAS_CAP, 5, &lo, &hi));
-    TEST_ASSERT_EQUAL_INT32(600000, lo);  TEST_ASSERT_EQUAL_INT32(1400000, hi);
+    TEST_ASSERT_EQUAL_INT32(400000, lo);  TEST_ASSERT_EQUAL_INT32(1400000, hi);
     TEST_ASSERT_FALSE(meas_cal_clamp(MEAS_CAP, 2, &lo, &hi));
+}
+
+/* Issue #17: one odd slot must not take the rest of the factory calibration
+ * with it. The values are an XDM1241's, but for the odd ones. */
+static void odd_record(meas_cal_t *c)
+{
+    meas_cal_defaults(c);
+    c->coef[MEAS_DCV][2] = 1024000;  c->zero[MEAS_DCV][0] = -14841;
+    c->coef[MEAS_CAP][4] = 473301;   c->zero[MEAS_CAP][4] = 77;
+    c->acc[0] = 0x65;
+    c->sysclk_hz = MEAS_SYSCLK_4M9152;
+}
+
+static void test_cal_accept_takes_0_473(void)
+{
+    meas_cal_t c;
+    odd_record(&c);
+    TEST_ASSERT_EQUAL_INT(0, meas_cal_accept(&c));
+    TEST_ASSERT_EQUAL_INT32(473301, c.coef[MEAS_CAP][4]);
+    TEST_ASSERT_EQUAL_INT32(1024000, c.coef[MEAS_DCV][2]);
+}
+
+static void test_cal_accept_drops_only_the_odd_slot(void)
+{
+    meas_cal_t c;
+    odd_record(&c);
+    c.coef[MEAS_CAP][4] = 399999;
+    TEST_ASSERT_EQUAL_INT(1, meas_cal_accept(&c));
+    TEST_ASSERT_EQUAL_INT32(1000000, c.coef[MEAS_CAP][4]);
+    TEST_ASSERT_EQUAL_INT32(0, c.zero[MEAS_CAP][4]);
+    TEST_ASSERT_FALSE(meas_cal_slot_ok(&c, MEAS_CAP, 4));      /* still shown as BAD */
+    TEST_ASSERT_EQUAL_INT(1, meas_cal_validate(&c));
+    TEST_ASSERT_TRUE(meas_cal_slot_ok(&c, MEAS_CAP, 5));
+    TEST_ASSERT_EQUAL_INT32(1024000, c.coef[MEAS_DCV][2]);     /* the rest stays */
+    TEST_ASSERT_EQUAL_INT32(-14841, c.zero[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_UINT8(0x65, c.acc[0]);
+    TEST_ASSERT_EQUAL_UINT32(MEAS_SYSCLK_4M9152, c.sysclk_hz);
+}
+
+static void test_cal_accept_refuses_what_is_no_record(void)
+{
+    uint8_t blank[MEAS_CAL_RECORD_LEN];
+    memset(blank, 0xFF, sizeof blank);
+    meas_cal_t c, d;
+    memset(&c, 0, sizeof c);                                   /* the padding, for memcmp */
+    memset(&d, 0, sizeof d);
+    meas_cal_defaults(&d);
+    meas_cal_parse(&c, blank, sizeof blank);
+    TEST_ASSERT_EQUAL_INT(35, meas_cal_accept(&c));
+    TEST_ASSERT_EQUAL_INT(0, memcmp(&c, &d, sizeof c));
+    TEST_ASSERT_EQUAL_INT(0, meas_cal_validate(&c));           /* plain unity */
+    /* 17 of 35 odd: the rest is used; 18: none of it, but the board's clock */
+    for (int extra = 0; extra < 2; extra++) {
+        odd_record(&c);
+        for (int r = 0; r < 6; r++) c.coef[MEAS_DCI][r] = c.coef[MEAS_ACI][r] = 5;
+        for (int r = 0; r < 5 + extra; r++) c.coef[MEAS_OHM2][r] = 5;
+        TEST_ASSERT_EQUAL_INT(17 + extra, meas_cal_accept(&c));
+        TEST_ASSERT_EQUAL_INT32(extra ? 1000000 : 1024000, c.coef[MEAS_DCV][2]);
+        TEST_ASSERT_EQUAL_UINT8(extra ? MEAS_ACC_DEFAULT : 0x65, c.acc[0]);
+        TEST_ASSERT_EQUAL_UINT32(MEAS_SYSCLK_4M9152, c.sysclk_hz);
+    }
 }
 
 /* ---- 3. formulas ----------------------------------------------------------- */
@@ -501,6 +562,9 @@ int main(void)
     RUN_TEST(test_cal_validate);
     RUN_TEST(test_acv_r30_takes_factory_acc);
     RUN_TEST(test_cal_clamps);
+    RUN_TEST(test_cal_accept_takes_0_473);
+    RUN_TEST(test_cal_accept_drops_only_the_odd_slot);
+    RUN_TEST(test_cal_accept_refuses_what_is_no_record);
     RUN_TEST(test_dcv);
     RUN_TEST(test_dci);
     RUN_TEST(test_ac);

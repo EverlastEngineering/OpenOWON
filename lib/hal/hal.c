@@ -913,20 +913,13 @@ static rgb565_t   band[SCR_W * 20];
 
 int hal_load_calibration(void)
 {
-    meas_cal_t c;
-    meas_cal_parse(&c, (const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN);
+    meas_cal_parse(&cal, (const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN);
     meas_record_model((const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN, model, sizeof model);
     /* Issue #31 (0.2.2-rc1, R9): the serial *IDN? and SERIAL NUM show; NULL if blank. */
     platform.serial_number = meas_record_serial((const uint8_t *)FACTORY_RECORD_ADDR,
                                                 MEAS_CAL_RECORD_LEN, serial, sizeof serial);
-    int bad = meas_cal_validate(&c);
-    if (bad == 0) cal = c;
-    else {
-        meas_cal_defaults(&cal);
-        cal.sysclk_hz = c.sysclk_hz;            /* the board's clock, not a calibration */
-    }
-    cal_bad = bad;
-    return bad;
+    cal_bad = meas_cal_accept(&cal);
+    return cal_bad;
 }
 
 /* B21 power: a current range alternates only with a volts range that leaves

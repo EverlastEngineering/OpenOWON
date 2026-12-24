@@ -116,6 +116,11 @@ converts to int32 and stores it. It then clamps:
 | DCI / ACI (func 2, 3) | up to 1,300,000 |
 | capacitance ranges 4–6 | 600,000 – 1,400,000 |
 
+Later versions allow more. V4.7.0 and V4.9.1 let DCI / ACI go up to
+1,600,000, and V4.9.1 (constants at 0x0800FCF4) lets capacitance ranges 4–6
+go down to 400,000. One XDM1241 has 0.473301 on 500 µF (#17). OpenOWON uses
+V4.9.1's limits.
+
 `FUN_0800AABC` writes the `zero` table, including zeroing a slot.
 `FUN_0800BB90` is the calibration screen: it prints `zero` and `coef` as raw
 integers (`%07d`, `%08d` when negative) and `temp` / `G` for temperature.
