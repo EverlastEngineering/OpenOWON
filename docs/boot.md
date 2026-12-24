@@ -3,7 +3,7 @@
 | Range | Contents |
 | --- | --- |
 | 0x08000000-0x080027FF | OWON bootloader - **kept**; it initialises the panel |
-| 0x08002800-0x0802F7FF | our application (`linker/app.ld`): 18 of the bootloader's 10,240-byte packs, 184,320 bytes (180,780 used at 0.2.0); the linker fails past it. Code that isn't time-critical is built `-Os` in an `-O2` build, linked with `-flto` |
+| 0x08002800-0x0802F7FF | our application (`linker/app.ld`): 18 of the bootloader's 10,240-byte packs, 184,320 bytes (180,780 used at 0.2.0); the linker fails past it. Built `-Os` except the drawing code (`-O2`), linked with `-flto` |
 | 0x08030000-0x0803A7FF | our data log (`lib/datalog`, 21 pages, 10,668 readings) |
 | 0x0803A800-0x0803B7FF | user calibration (`lib/app/ucal`, two store pages, B31) |
 | 0x0803B800-0x0803C7FF | our settings (`lib/store`, two pages) |
