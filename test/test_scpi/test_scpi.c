@@ -1,6 +1,7 @@
 /* lib/scpi: the parser on its own, with a recording handler table. */
 #include <unity.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "scpi.h"
@@ -159,6 +160,61 @@ static void test_line_of_200_chars_is_accepted(void)
     TEST_ASSERT_EQUAL_INT(0, scpi_error_pop(&s));          /* not "too long" */
 }
 
+/* The parser replaces strtod() in the image (4 KB of newlib). It must agree
+ * with strtod() on what it accepts and on the value it returns. */
+static void test_parse_number_agrees_with_strtod(void)
+{
+    static const char *args[] = {
+        "0", "1", "-1", "+1", "2.5", "-2.5", "0.001", "500E-3", "5e3", "5E+3",
+        "1.5e-3", "-1.5E+3", "1000", "123456789", "0.000001", "3.14159265",
+        " 2.5 ", "\t-0.5", "1e0", "1e-0", "6.02214076e23", "0.1", "0.2", "0.3",
+        "12.3456789", "99999.99999", "1e-300", "1e300",
+    };
+    double v;
+    for (unsigned i = 0; i < sizeof args / sizeof args[0]; i++) {
+        char *end;
+        double want = strtod(args[i], &end);
+        TEST_ASSERT_TRUE(scpi_parse_number(args[i], &v));
+        /* The table of powers of ten rounds differently: a part in 10^12 is
+         * plenty for an argument (the meter's ranges are far coarser, and a
+         * lost digit would show up at 10^-6). */
+        double rel = want != 0.0 ? (v - want) / want : (v - want);
+        if (rel < 0) rel = -rel;
+        TEST_ASSERT_TRUE(rel < 1e-12);
+    }
+
+    /* What strtod() takes and this must not: a trailing unit, two numbers,
+     * an exponent with no digits, a lone sign. */
+    static const char *bad[] = { "5V", "2 5", "1e", "1e+", "-", "+", ".", "1.2.3", "abc", "" };
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        TEST_ASSERT_FALSE(scpi_parse_number(bad[i], &v));
+    }
+
+    /* INF and NAN, as SCPI writes them. */
+    TEST_ASSERT_TRUE(scpi_parse_number("INF", &v) && v > 1e300);
+    TEST_ASSERT_TRUE(scpi_parse_number("-inf", &v) && v < -1e300);
+    TEST_ASSERT_TRUE(scpi_parse_number("nan", &v) && v != v);
+    TEST_ASSERT_FALSE(scpi_parse_number("info", &v));
+
+    /* A spread of random arguments, against strtod(). */
+    unsigned seed = 12345;
+    for (int i = 0; i < 2000; i++) {
+        seed = seed * 1103515245u + 12345u;
+        unsigned r = seed >> 8;
+        char b[40];
+        int n = snprintf(b, sizeof b, "%s%u.%u%s%d",
+                         (r & 1) ? "-" : "", (r >> 1) % 100000u, (r >> 7) % 1000000u,
+                         (r & 4) ? "E" : "e", (int)((r >> 11) % 21) - 10);
+        char *end;
+        double want = strtod(b, &end);
+        TEST_ASSERT_TRUE(scpi_parse_number(b, &v));
+        double rel = want != 0.0 ? (v - want) / want : (v - want);
+        if (rel < 0) rel = -rel;
+        TEST_ASSERT_TRUE(rel < 1e-12);
+        (void)n;
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -168,6 +224,7 @@ int main(void)
     RUN_TEST(test_terminal_mode);
     RUN_TEST(test_overlong_line_is_an_error);
     RUN_TEST(test_error_queue_and_helpers);
+    RUN_TEST(test_parse_number_agrees_with_strtod);
     RUN_TEST(test_quoted_params_keep_commas_and_escapes);
     RUN_TEST(test_line_of_200_chars_is_accepted);
     return UNITY_END();
