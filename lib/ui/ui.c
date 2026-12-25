@@ -859,11 +859,15 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
 {
     const int w = SCR_W - RAIL_W;
     const int rowh = 26, head = 26, pad = 10;
-    int rows = n > 8 ? 8 : n;
+    int rows = n > 6 ? 6 : n;
     int bw = w - 60, bx = (w - bw) / 2;
     int bh = head + pad + rows * rowh + pad;
-    int by = (SCR_H - bh) / 2;
+    /* Below the reading, so the number stays visible; a long list moves up
+     * to fit (2026-12-25). */
+    int by = UI_READ_Y + UI_READ_H + 4;
+    if (by + bh > SCR_H - FOOT_H) by = SCR_H - FOOT_H - bh;
     if (by < BAR_H) by = BAR_H;
+    if (by + bh > SCR_H) by = SCR_H - bh;
     fb_rect(f, bx, by, bw, bh, th->bar);                 /* the box */
     fb_frame(f, bx, by, bw, bh, th->grid);
     fb_text(f, bx + 12, by + 6, title, 1, th->chrome_fg);

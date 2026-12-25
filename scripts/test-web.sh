@@ -662,10 +662,23 @@ page=$(mktemp -d)
 cp -R esp32/web/css esp32/web/js esp32/web/test "$page"/
 sed -e 's#"/css/#"css/#; s#"/js/#"js/#g; s#<script src="js/app.js"></script>#&<script src="test/layout.js"></script>#' esp32/web/index.html > "$page"/index.html
 bad=0; n=0
+# A profile of its own: with the default one, Chrome hands the request to
+# the browser that is already running and waits for it (it hung `make check`
+# for two hours on 2026-12-25). A watchdog, too, so a stuck Chrome cannot
+# hold the whole check up.
+probe() {   # the window size, the bars -> the page's answer
+  ( "$chrome" --headless --disable-gpu --hide-scrollbars --user-data-dir="$page/chrome" \
+      --window-size="$1" --virtual-time-budget=2000 \
+      --dump-dom "file://$page/index.html?bars=$2&theme=phosphor" > "$page/dom" 2>/dev/null ) &
+  pid=$!
+  ( sleep 30; kill "$pid" 2>/dev/null ) & watchdog=$!
+  wait "$pid" 2>/dev/null
+  kill "$watchdog" 2>/dev/null
+  sed -n 's/.*<pre id="probe">\([^<]*\).*/\1/p' "$page/dom"
+}
 for size in 1440,900 1920,1080 1280,720 1000,640 820,900 1440,520 390,844; do
   for bars in "" clock rel clock,rel; do
-    out=$("$chrome" --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=2000 \
-          --dump-dom "file://$page/index.html?bars=$bars&theme=phosphor" 2>/dev/null | sed -n 's/.*<pre id="probe">\([^<]*\).*/\1/p')
+    out=$(probe "$size" "$bars")
     n=$((n + 1))
     case "$out" in ok*) ;; *) echo "test-web layout $size bars=$bars: ${out:-FAIL no answer}"; bad=1 ;; esac
   done

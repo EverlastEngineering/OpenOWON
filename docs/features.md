@@ -74,10 +74,11 @@ menu to silence it). The colour theme is in the Utility menu.
 DC and AC current have a menu of their own. Press **F5** and the softkeys
 become the menu while **the reading stays on screen and keeps updating**:
 **Input** on the first key, three empty keys, and **Back** on the last.
-**F1** opens a small box with the two jacks - mA and A - and picks the one
-you want, so you can watch the number change as it does; the up and down
-arrows move between the keys, and left and right change the one under the
-cursor.
+**F1** opens a small box below the reading with the two jacks - mA and A.
+Press **F1** again to cycle to the next one (the number changes as you
+watch), the up and down arrows cycle too, and the **Range** key takes the
+highlighted one and closes the box. The softkeys are the way into the menu;
+the arrows do nothing while it is open.
 
 Other functions will get menus the same way: a page of rows, one engine for
 all of them, and the same box for any setting that is a list (docs/ui-panel-framework.md).

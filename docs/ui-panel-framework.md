@@ -138,6 +138,23 @@ the cursor. It moves the value as the cursor moves, so the effect is seen at
 once, and it works over a full page and over a rail alike (over the rail it
 sits on the measurement, which keeps showing).
 
+Its keys (2026-12-25, from using it):
+
+| Key | In the modal |
+| --- | --- |
+| the key that opened it | cycles to the next choice (and round at the ends) |
+| UP / DOWN | cycle back and on, round at the ends |
+| LEFT (the Range key) | take the highlighted choice and close |
+| F5 | close |
+
+The box sits **below the reading**, so the number stays visible while the
+choice is made; a list too long for the space moves up to fit. Its title is
+the label of the row that opened it ("INPUT"), so the box says what it is
+about.
+
+In a rail with no modal open, the arrows do nothing: the softkeys are the
+way in, and a row is only ever chosen by its own key.
+
 ## What it costs
 
 Measured on the `xdm1241-ui` image, on top of the merged stack (Bob's eight

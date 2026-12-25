@@ -255,8 +255,8 @@ static void panel_step(app_t *a, const panel_row_t *row, int dir)
         int idx = 0;
         for (int i = 0; i < n; i++) if (c[i].value == v) { idx = i; break; }
         idx += dir;
-        if (idx < 0) idx = 0;
-        if (idx >= n) idx = n - 1;
+        if (idx < 0) idx = n - 1;                /* a list wraps round */
+        if (idx >= n) idx = 0;
         row_set(a, row, c[idx].value);
         break;
     }
@@ -326,9 +326,17 @@ static void pick_move(app_t *a, int dir)
     int n = nchoices(c);
     if (n < 1) return;
     int idx = pick_index(a) + dir;
-    if (idx < 0) idx = 0;
-    if (idx >= n) idx = n - 1;
+    if (idx < 0) idx = n - 1;                    /* it wraps round */
+    if (idx >= n) idx = 0;
     row_set(a, row, c[idx].value);
+    a->dirty = true;
+}
+
+/* The modal closes: the highlighted choice is the value already, so this
+ * is "take it". */
+static void pick_close(app_t *a)
+{
+    a->panel_pick = 0;
     a->dirty = true;
 }
 
@@ -367,13 +375,17 @@ int panel_rail_cursor(const app_t *a)
 bool panel_key(struct app *a, app_key_t k)
 {
     a->dirty = true;
-    if (a->panel_pick) {                  /* the modal picker has the keys */
+    if (a->panel_pick) {
+        /* The modal picker: the key that opened it cycles the choices (press
+         * it again and it moves on), the arrows cycle them too, and the
+         * Range key (KEY_LEFT) takes the highlighted one and closes. */
         switch (k) {
-        case KEY_UP: case KEY_F1:   pick_move(a, -1); return true;
-        case KEY_DOWN: case KEY_F2: pick_move(a, +1); return true;
-        case KEY_RIGHT: case KEY_F3: pick_move(a, +1); return true;
-        case KEY_LEFT: case KEY_F4:  pick_move(a, -1); return true;
-        case KEY_F5: panel_back(a); return true;
+        case KEY_UP:   pick_move(a, -1); return true;
+        case KEY_DOWN: case KEY_RIGHT: pick_move(a, +1); return true;
+        case KEY_LEFT: pick_close(a); return true;     /* OK: take it */
+        case KEY_F5:   pick_close(a); return true;     /* and close */
+        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4:
+            pick_move(a, +1); return true;             /* cycle on */
         default: panel_close(a); return false;
         }
     }
@@ -388,22 +400,15 @@ bool panel_key(struct app *a, app_key_t k)
             a->panel_sel = (uint8_t)i;
             if (nchoices(row_choices(row)) > 1) {
                 a->panel_pick = (uint8_t)(i + 1);                /* the modal */
+                a->panel_owner = k;                              /* it cycles the choices */
             } else {
                 panel_step(a, row, +1);
             }
             return true;
         }
-        case KEY_UP:
-            if (pg->nrows) {
-                int n = pg->nrows < PANEL_RAIL_ROWS ? pg->nrows : PANEL_RAIL_ROWS;
-                a->panel_sel = (uint8_t)((a->panel_sel + n - 1) % n);
-            }
-            return true;
-        case KEY_DOWN:
-            if (pg->nrows) {
-                int n = pg->nrows < PANEL_RAIL_ROWS ? pg->nrows : PANEL_RAIL_ROWS;
-                a->panel_sel = (uint8_t)((a->panel_sel + 1) % n);
-            }
+        case KEY_UP: case KEY_DOWN:
+            /* The softkeys are the way into a rail: the arrows do nothing
+             * here, so a row is only ever chosen by its own key. */
             return true;
         case KEY_RIGHT: case KEY_LEFT: {
             const panel_row_t *row = current_row(a);
@@ -424,6 +429,7 @@ bool panel_key(struct app *a, app_key_t k)
         const panel_row_t *row = current_row(a);
         if (row && nchoices(row_choices(row)) > 1 && !a->panel_pick) {
             a->panel_pick = (uint8_t)(a->panel_sel + 1);
+            a->panel_owner = k;                                  /* it cycles the choices */
             a->dirty = true;
             return true;
         }
@@ -470,6 +476,7 @@ void panel_draw_picker(const app_t *a, fb_t *f, const theme_t *th)
     int n2 = panel_pick_count(a);
     const char *names[PANEL_MAXROWS];
     for (int i = 0; i < n2 && i < PANEL_MAXROWS; i++) names[i] = panel_pick_name(a, i);
-    screen_modal_pick(f, th, pg ? pg->title : "", names,
+    const panel_row_t *row = pick_row(a);
+    screen_modal_pick(f, th, row && row->label ? row->label : (pg ? pg->title : ""), names,
                       n2 > PANEL_MAXROWS ? PANEL_MAXROWS : n2, pick_index(a));
 }

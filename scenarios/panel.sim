@@ -14,13 +14,14 @@ key F5
 run 500
 shot build/sim-panel-dc-current.bmp
 
-# The INPUT row: F1 opens the modal with the two jacks, F2 picks the A one.
+# The INPUT row: F1 opens the modal with the two jacks, and F1 again cycles
+# to the A one. LEFT (the Range key) takes it and closes the modal.
 key F1
 run 500
 shot build/sim-panel-input-modal.bmp
-key F2
+key F1
 run 500
-key F5
+key LEFT
 run 500
 expect range AUTO 5 A
 set jack_a 1                                /* the lead moves to the A jack */
