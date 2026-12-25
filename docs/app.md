@@ -298,7 +298,10 @@ range, DC volts, DC current and ohms convert at R22 0x10 (OSR 256, ~4 ms)
 instead of 0x16 (OSR 16384, ~246 ms). The sample that settles the range
 is shown at once; the meter then reconfigures at full resolution, and the
 display keeps that first value until the full-resolution reading
-replaces it ~0.7 s later. **Ohms** settles over a time on its high ranges
+replaces it ~0.7 s later. Every set-up of the front end, here or after a
+key, also reads INTF: only a read clears it, and a done flag from before
+would count as one of the discards, so that the first reading came from the
+still-filling filter, at about a quarter of the input. **Ohms** settles over a time on its high ranges
 (on the meter: the reading decays from above, tau ~20 ms on 500 kΩ), so
 while hunting it acts only on a fast sample that agrees with one taken at
 least 40 ms earlier (0.5% + 0.2% of full scale).

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include "app.h"
+#include "hy3131.h"
 #include "readout.h"
 #include "sim_board.h"
 
@@ -207,6 +208,104 @@ static void test_no_flapping_at_boundaries(void)
         }
 }
 
+/* A done flag left in INTF from before a set-up must not count as one of
+ * the discards: the first reading is then a result of the still-filling
+ * filter, about a quarter of the input. The simulator models both (INTF is
+ * cleared only by a read; sim_hy3131_set_ad1_fill). */
+static void start_at(int speed, meas_fn_t fn)
+{
+    sim_board_init(NULL);
+    w = sim_hy3131_world();
+    app_init(&app, sim_board_platform());
+    app.rate = (uint8_t)speed;
+    app_apply_prefs(&app);
+    app_select(&app, fn);
+}
+
+/* After a key: a conversion ends while nothing polls the front end (a frame
+ * is being drawn), then the key sets it up again. (In AC V the AD1 is off:
+ * its flag is another one, and never counted here.) */
+static void test_old_flag_dropped_after_a_key(void)
+{
+    static const struct { const char *what; meas_fn_t from; app_key_t key; meas_fn_t to; double in; unsigned fill; } c[] = {
+        { "DC V, range up",   MEAS_DCV,  KEY_UP,   MEAS_DCV,  1.0,    ACQ_DISCARD },
+        { "DC V, range down", MEAS_DCV,  KEY_DOWN, MEAS_DCV,  0.3,    ACQ_DISCARD },
+        { "DC mA, range up",  MEAS_DCI,  KEY_UP,   MEAS_DCI,  0.02,   ACQ_DISCARD },
+        { "ohms, range up",   MEAS_OHM2, KEY_UP,   MEAS_OHM2, 1000.0, ACQ_DISCARD_OHM },
+        { "ohms to DC V",     MEAS_OHM2, KEY_V,    MEAS_DCV,  1.0,    ACQ_DISCARD },
+        { "DC V to ohms",     MEAS_DCV,  KEY_OHM,  MEAS_OHM2, 1000.0, ACQ_DISCARD_OHM },
+        { "AC V to DC V",     MEAS_ACV,  KEY_V,    MEAS_DCV,  1.0,    ACQ_DISCARD },
+    };
+    char msg[96];
+    for (int sp = APP_SPEED_LOW; sp <= APP_SPEED_HIGH; sp++)
+        for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+            start_at(sp, c[i].from);
+            app.autorange = false;
+            app.range[MEAS_DCV] = app.range[MEAS_DCI] = 2;      /* 5 V, 50 mA */
+            app.range[MEAS_OHM2] = app.range[MEAS_ACV] = 1;     /* 5 kohm, 5 V */
+            app_select(&app, c[i].from);
+            *input(c[i].to) = c[i].in;
+            sim_board_run(&app, 3000);
+            uint8_t flag = c[i].from == MEAS_ACV ? HY_F_RMS : HY_F_AD1;
+            for (int t = 0; t < 300 && !(sim_hy3131_reg(HY_INTF) & flag); t++) sim_hy3131_tick_ms();
+            TEST_ASSERT_TRUE_MESSAGE(sim_hy3131_reg(HY_INTF) & flag, c[i].what);
+            sim_hy3131_set_ad1_fill(c[i].fill, 0.25);
+            sim_board_press(c[i].key);
+            int seen = 0;
+            for (uint32_t t = 1; t <= 2000; t++) {
+                sim_board_run(&app, 1);
+                if (app.fn != c[i].to || !app.have) continue;
+                seen++;
+                snprintf(msg, sizeof msg, "SPEED %d, %s: shown %g at %u ms", sp, c[i].what, app.value, (unsigned)t);
+                TEST_ASSERT_TRUE_MESSAGE(!app.overload && fabs(app.value - c[i].in) <= 0.01 * c[i].in, msg);
+            }
+            TEST_ASSERT_TRUE_MESSAGE(seen > 0, c[i].what);
+        }
+}
+
+/* After a hunt: at SPEED LOW nothing polls the front end while the hunt's
+ * last look is drawn, and a fast conversion's flag waits. For 1 V the
+ * quarter sent the range down to 500 mV and back. Every value shown once
+ * the range is reached is the input's, and the range takes the fewest
+ * steps. (The simulator's input doesn't recharge on 5 V, so its first look
+ * is right.) */
+static void full_rate_after_hunt(int speed, double from, double to, int steps, uint32_t phase)
+{
+    start_at(speed, MEAS_DCV);
+    sim_board_set_panel_cost(1024);          /* ~150 ms a full frame, as on the meter */
+    w->dcv = from;
+    sim_board_run(&app, 6000 + phase);
+    sim_hy3131_set_ad1_fill(ACQ_DISCARD, 0.25);
+    w->dcv = to;
+    int changes = 0, r = app.range[MEAS_DCV];
+    double was = app.value;
+    char msg[128];
+    for (uint32_t t = 1; t <= 4000; t++) {
+        sim_board_run(&app, 1);
+        if (app.range[MEAS_DCV] != r) { changes++; r = app.range[MEAS_DCV]; }
+        if (app.value != was && !app.overload && changes == steps) {
+            snprintf(msg, sizeof msg, "SPEED %d, %g -> %g V, phase %u: shown %g V at %u ms", speed, from, to,
+                     (unsigned)phase, app.value, (unsigned)t);
+            TEST_ASSERT_TRUE_MESSAGE(fabs(app.value - to) <= 0.01 * to, msg);
+        }
+        was = app.value;
+    }
+    snprintf(msg, sizeof msg, "SPEED %d, %g -> %g V, phase %u: %d range changes", speed, from, to,
+             (unsigned)phase, changes);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(steps, changes, msg);
+}
+
+static void test_old_flag_dropped_after_a_hunt(void)
+{
+    static const struct { double from, to; int steps; } c[] = {
+        { 0.0, 1.0, 2 }, { 0.0, 4.0, 2 }, { 0.0, 0.3, 2 }, { 0.0, 20.0, 2 }, { 3.0, 0.3, 1 },
+    };
+    for (uint32_t k = 0; k < NPHASE; k++)
+        for (int sp = APP_SPEED_LOW; sp <= APP_SPEED_HIGH; sp++)
+            for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++)
+                full_rate_after_hunt(sp, c[i].from, c[i].to, c[i].steps, k * 21u);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -214,5 +313,7 @@ int main(void)
     RUN_TEST(test_ohms_down_not_guarded);
     RUN_TEST(test_ohms_probing_stays_fast);
     RUN_TEST(test_no_flapping_at_boundaries);
+    RUN_TEST(test_old_flag_dropped_after_a_key);
+    RUN_TEST(test_old_flag_dropped_after_a_hunt);
     return UNITY_END();
 }
