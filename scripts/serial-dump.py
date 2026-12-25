@@ -47,14 +47,14 @@ FORBIDDEN = re.compile(r"(DOWNLOAD|WTXT|VERSION|MODEL|RESTART|SOFTWARERESET|PROD
                        r"HYREG|KEYRANDOM|JPG|BMP|UARTCONTROL|PWM|CHANNUM|START|\bINT(ERNAL)?:)", re.I)
 
 # Mirror of lib/measure meas_cal_validate(): functions that own coef rows,
-# ranges in use, and stock's clamp limits (0x08005700).
+# ranges in use, and stock's clamp limits (V4.9.1, 0x0800FCF4).
 OWNERS = {0: 6, 1: 4, 2: 6, 3: 6, 4: 6, 8: 7}       # function: ranges checked
 
 
 def clamp(fn, rng):
     if fn == 8:
-        return (600000, 1400000) if rng >= 4 else None
-    return (800000, 1300000 if fn in (2, 3) else 1200000)
+        return (400000, 1400000) if rng >= 4 else None
+    return (800000, 1600000 if fn in (2, 3) else 1200000)
 
 
 def parse_record(rec):

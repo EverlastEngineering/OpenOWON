@@ -29,8 +29,8 @@ bool     hal_lcd_enabled(void);
 bool     hal_afe_enabled(void);
 
 /* Calibration from the factory record in flash (read-only). Returns the
- * meas_cal_validate() result: 0 means the record looked right and is in use;
- * otherwise unity calibration is in use. */
+ * number of implausible slots: 0 means the record looked right and is in use;
+ * otherwise those slots, or all of them, are at unity (meas_cal_accept()). */
 int      hal_load_calibration(void);
 
 const platform_t *hal_platform(void);

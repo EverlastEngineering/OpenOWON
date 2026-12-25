@@ -484,7 +484,7 @@ line between: display, measuring, sound, system.
 | Version, model, clock, serial number | information only. The model and serial number are read from the meter's factory record, as stock reads them (UNKNOWN and `-` if they can't be read) |
 | Serial number: show | FULL / LAST 4 / HIDDEN (default FULL), the row under the serial number: how much of it the menu (and the Link page) shows, for photos and screenshots. Display only: `*IDN?` still reports the whole number |
 | Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10% (Battery gauge above). NONE with the voltage on a meter with no cell. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |
-| Calibration | its status; **RIGHT opens the calibration page**: every factory slot by function and range, with its gain (as % from 1.000), its zero, any user correction on it (U), and BAD if the gain is implausible. ▲/▼ scroll, LEFT or EXIT go back |
+| Calibration | its status; **RIGHT opens the calibration page**: every factory slot by function and range, with its gain (as % from 1.000), its zero, any user correction on it (U), and BAD if the factory gain is implausible (that range then runs without it). ▲/▼ scroll, LEFT or EXIT go back |
 
 ## What the meter remembers
 

@@ -55,6 +55,7 @@ typedef struct {
     int32_t cj_g;                           /* record +0x56C */
     uint8_t acc[2];                         /* record +0x568, +0x56A: bits 6:0 */
     uint32_t sysclk_hz;                     /* the HY3131's clock, by record +0x86 */
+    uint16_t dropped[MEAS_NFUNC];           /* bit r: the record's slot r was implausible, unity here */
 } meas_cal_t;
 
 #define MEAS_CAL_RECORD_LEN   0x570u
@@ -112,14 +113,20 @@ int  meas_cal_parse(meas_cal_t *cal, const uint8_t *rec, size_t len);
  * r30. Without it the 5 V range reads low as the frequency rises (#11). */
 uint8_t meas_acv_r30(const meas_cal_t *cal, int range, uint8_t r30);
 
-/* The clamp stock's calibration routine enforces when it writes a coef
- * (0x08005700). Returns false where stock applies no clamp. */
+/* The clamp stock's calibration routine enforces when it writes a coef, as
+ * in V4.9.1 (constants at 0x0800FCF4): wider than V2.1.2's (0x08005700),
+ * so it takes both. Returns false where stock applies no clamp. */
 bool meas_cal_clamp(meas_fn_t fn, int range, int32_t *lo, int32_t *hi);
 
 /* Count coef slots that are actually used and fall outside their clamp
  * (or outside 600000..1400000 where stock has none). 0 means plausible.
  * A blank record (all 0xFF) fails every slot. */
 int  meas_cal_validate(const meas_cal_t *cal);
+/* Make a parsed record safe to use, and return its implausible slots. Those
+ * get unity gain and no offset, and still show as BAD; the rest stays. If
+ * more than half are implausible it isn't a calibration record (blank, or
+ * another layout): meas_cal_defaults() for all of it but the clock. */
+int  meas_cal_accept(meas_cal_t *cal);
 /* B32: the functions that own calibration slots, how many each has, and
  * whether one slot's gain is plausible (the test meas_cal_validate counts). */
 #define MEAS_CAL_NOWNERS 6

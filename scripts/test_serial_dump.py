@@ -71,6 +71,7 @@ class TestSerialDump(unittest.TestCase):
         coef, _, _ = sd.parse_record(record())
         coef[2][0] = 1250000                          # allowed for current
         coef[0][0] = 1250000                          # not for DCV
+        coef[8][4] = 473301                           # seen on an XDM1241 (#17)
         coef[8][2] = 1500000                          # cap 0-3: no stock clamp, generic bound
         bad = sd.validate(coef)
         self.assertEqual([(0, 0, 1250000), (8, 2, 1500000)], bad)

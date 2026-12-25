@@ -2539,6 +2539,20 @@ static void test_calibration_page(void)
     TEST_ASSERT_NOT_NULL(strstr(v, "U +0.012%"));
     app.ucal.slot[MEAS_DCV][2].g_ppm = 0;
 
+    /* #17: a slot that was dropped runs on unity and says BAD */
+    meas_cal_t odd;
+    meas_cal_defaults(&odd);
+    odd.coef[MEAS_CAP][4] = 100000;
+    TEST_ASSERT_EQUAL_INT(1, meas_cal_accept(&odd));
+    platform_t dropped = *app.p;
+    const platform_t *was = app.p;
+    dropped.cal = &odd;
+    app.p = &dropped;
+    app_cal_row(&app, 6 + 4 + 6 + 6 + 6 + 4, &fn, &r, l, sizeof l, v, sizeof v);
+    app.p = was;
+    TEST_ASSERT_EQUAL_INT(MEAS_CAP, fn);
+    TEST_ASSERT_EQUAL_STRING("G +0.00%  Z 0  BAD", v);
+
     menu_goto(MI_CAL);
     app_key(&app, KEY_RIGHT);
     TEST_ASSERT_TRUE(app.cal_page);

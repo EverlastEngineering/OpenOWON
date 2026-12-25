@@ -206,7 +206,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         int user = ucal_count(&a->ucal);           /* B31 */
         if (bad == 0 && user) snprintf(out, cap, "FACTORY + USER %d >", user);
         else if (bad == 0) snprintf(out, cap, "FACTORY >");
-        else if (bad > 0) snprintf(out, cap, "UNITY %d BAD >", bad);
+        else if (bad > 0) snprintf(out, cap, "%s %d BAD >", meas_cal_validate(p->cal) ? "FACTORY" : "UNITY", bad);
         else snprintf(out, cap, "UNKNOWN >");
         break;
     }

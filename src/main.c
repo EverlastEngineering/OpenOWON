@@ -934,7 +934,8 @@ int main(void)
 
     int bad = hal_load_calibration();
     if (bad == 0) log_puts("calibration: factory record OK, in use\n");
-    else log_printf("calibration: %d slots implausible, using unity gain\n", bad);
+    else log_printf("calibration: %d slots implausible, using unity gain%s\n", bad,
+                    meas_cal_validate(hal_platform()->cal) ? " there" : "");
 
     log_printf("pins: panel %s, HY3131 %s\n",
                hal_lcd_enabled() ? "ENABLED" : "off",

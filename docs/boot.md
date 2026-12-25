@@ -40,8 +40,8 @@
   **Not available on a readout-protected meter** (ours): a debugger there
   can't even let the core fetch code. The serial-installed build needs its
   console on the USART instead (backlog B7c).
-- **Calibration:** read (never written) from 0x0803F800 at boot; used only if
-  `meas_cal_validate()` returns 0.
+- **Calibration:** read (never written) from 0x0803F800 at boot; an
+  implausible slot gets unity gain, the rest is used (`meas_cal_accept()`).
 - **Flashing:** on a protected meter (ours), only over serial through OWON's
   bootloader (backlog B7). On an unprotected one, `scripts/flash.sh` writes at 0x08002800, checks the image's
   vector table was linked there, and refuses to reach 0x0803D800.
