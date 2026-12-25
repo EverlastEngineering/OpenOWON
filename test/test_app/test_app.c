@@ -38,12 +38,16 @@ void tearDown(void) {}
 /* The current functions have a panel of their own (docs/ui-panel-framework.md):
  * F5 opens it ("MORE"), F3 switches the INPUT row between the mA jack and the
  * A jack, F5 goes back. */
-static void pick_a_jack(app_t *a)
+static void pick_jack(app_t *a, int want)  /* 0: the mA jack, 1: the A jack */
 {
-    app_key(a, KEY_F5);                     /* MORE */
-    app_key(a, KEY_F1);                     /* INPUT: the A jack */
+    app_key(a, KEY_F5);                     /* MORE: the rail opens */
+    app_key(a, KEY_F1);                     /* INPUT: the modal with the jacks */
+    int cur = a->range[MEAS_DCI] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
+    if (cur != want) app_key(a, want ? KEY_F2 : KEY_F1);
+    app_key(a, KEY_F5);                     /* close the modal */
     app_key(a, KEY_F5);                     /* back to the measurement */
 }
+static void pick_a_jack(app_t *a) { pick_jack(a, 1); }
 
 /* ---- readout -------------------------------------------------------------- */
 
@@ -3058,8 +3062,10 @@ static void test_f5_keeps_its_own_jobs(void)
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);  /* the rail: the row */
     TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* and F5 goes back */
-    app_key(&app, KEY_F1);                                      /* INPUT: the A jack */
+    app_key(&app, KEY_F1);                                      /* INPUT: the modal */
+    app_key(&app, KEY_F2);                                      /* the A jack */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
+    app_key(&app, KEY_F5);                                      /* close the modal */
     app_key(&app, KEY_F5);                                      /* back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     app_select(&app, MEAS_ACV);
@@ -4854,7 +4860,10 @@ static void test_current_ranges_stay_on_one_jack(void)
 
     app_key(&app, KEY_F5);                                    /* MORE: the panel */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F1);                                    /* INPUT: the A jack */
+    app_key(&app, KEY_F1);                                    /* INPUT: the modal */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    app_key(&app, KEY_F2);                                    /* the A jack */
+    app_key(&app, KEY_F5);                                    /* close the modal */
     app_key(&app, KEY_F5);                                    /* back to the measurement */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);
@@ -4868,7 +4877,7 @@ static void test_current_ranges_stay_on_one_jack(void)
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);   /* stays on 5 A */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);   /* as stock: DOWN stays */
-    pick_a_jack(&app);                                        /* back to the mA jack */
+    pick_jack(&app, 0);                                       /* back to the mA jack */
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST - 1, app.range[MEAS_DCI]);
 }
 

@@ -14,9 +14,14 @@ key F5
 run 500
 shot build/sim-panel-dc-current.bmp
 
-# The INPUT row: F1 switches to the A jack (the rows are the softkeys).
+# The INPUT row: F1 opens the modal with the two jacks, F2 picks the A one.
 key F1
-run 2000
+run 500
+shot build/sim-panel-input-modal.bmp
+key F2
+run 500
+key F5
+run 500
 expect range AUTO 5 A
 set jack_a 1                                /* the lead moves to the A jack */
 run 2000

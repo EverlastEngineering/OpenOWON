@@ -31,12 +31,13 @@ void tearDown(void)
 
 /* ---- pages of our own ------------------------------------------------------ */
 
-static const char *const onoff[] = { "ON", "OFF", NULL };
-static const char *const sizes[] = { "SMALL", "MEDIUM", "LARGE", NULL };
+static const panel_choice_t onoff[] = { { "OFF", 0 }, { "ON", 1 }, { NULL, 0 } };
+static const panel_choice_t sizes[] = { { "SMALL", 0 }, { "MEDIUM", 1 }, { "LARGE", 2 }, { NULL, 0 } };
+static const panel_choice_t levels[] = { { "1 mV", 1 }, { "10 mV", 10 }, { "100 mV", 100 }, { NULL, 0 } };
 
 static const panel_row_t rows_a[] = {
-    { "ALARM", onoff, PANEL_BOOL, 0, 0, 1, 1, 0 },
-    { "SIZE", sizes, PANEL_ENUM, 1, 0, 2, 1, 0 },
+    { "ALARM", onoff, PANEL_CHOICE, 0, 0, 0, 0, 0 },
+    { "SIZE", sizes, PANEL_CHOICE, 1, 0, 0, 0, 0 },
     { "LEVEL", NULL, PANEL_NUM, 2, 0, 100, 5, 0 },
     { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, 2 },
 };
@@ -44,7 +45,11 @@ static const panel_row_t rows_b[] = {
     { "BACK PAGE", NULL, PANEL_PAGE, 0, 0, 0, 0, 1 },
 };
 static const panel_row_t rows_pick[] = {
-    { "PICK", sizes, PANEL_PICK, 3, 0, 2, 1, 0 },
+    { "PICK", sizes, PANEL_CHOICE, 3, 0, 0, 0, 0 },
+};
+
+static const panel_row_t rows_preset[] = {
+    { "PRESET", levels, PANEL_NUM, 4, 0, 100, 5, 0 },
 };
 
 static const panel_page_t test_pages[] = {
@@ -52,6 +57,7 @@ static const panel_page_t test_pages[] = {
     { "TEST PAGE", rows_a, 4, MEAS_DCV, PANEL_NEED_NONE },
     { "SUB PAGE", rows_b, 1, PANEL_ANY, PANEL_NEED_NONE },
     { "PICK PAGE", rows_pick, 1, MEAS_CAP, PANEL_NEED_NONE },
+    { "PRESET PAGE", rows_preset, 1, MEAS_CAP, PANEL_NEED_NONE },
 };
 
 static void use_test_pages(void)
@@ -87,20 +93,39 @@ static void test_the_cursor_moves_and_wraps(void)
     TEST_ASSERT_EQUAL_UINT8(3, app.panel_sel);
 }
 
-static void test_a_bool_row_flips_and_an_enum_row_steps(void)
+/* A row with choices opens the modal when it is pressed, and the modal
+ * moves the value as the cursor moves: the effect is seen at once. */
+static void test_a_choice_row_opens_the_modal_and_the_modal_moves_the_value(void)
 {
     use_test_pages();
     app_select(&app, MEAS_DCV);
     panel_open(&app, 1);
-    panel_key(&app, KEY_F3);                       /* ALARM: OFF -> ON */
+    panel_key(&app, KEY_F3);                       /* ALARM: the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    TEST_ASSERT_EQUAL_INT(2, panel_pick_count(&app));
+    TEST_ASSERT_EQUAL_STRING("OFF", panel_pick_name(&app, 0));
+    panel_key(&app, KEY_DOWN);                     /* ON */
     TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
-    panel_key(&app, KEY_F3);                       /* and back */
+    panel_key(&app, KEY_UP);                       /* back to OFF */
     TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
-    panel_key(&app, KEY_DOWN);                     /* SIZE */
-    panel_key(&app, KEY_F3);
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][1]);
-    panel_key(&app, KEY_F4);
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][1]);
+    panel_key(&app, KEY_F5);                       /* the modal closes */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
+}
+
+static void test_the_arrows_step_a_choice_row_without_the_modal(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_DCV);
+    panel_open(&app, 1);
+    panel_key(&app, KEY_F3);                       /* RIGHT: the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    panel_key(&app, KEY_DOWN);                     /* ON */
+    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    panel_key(&app, KEY_F5);                       /* close the modal */
+    panel_key(&app, KEY_F4);                       /* LEFT: one step back, OFF */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);    /* no modal */
+    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
 }
 
 static void test_a_number_row_steps_and_stops_at_its_ends(void)
@@ -136,7 +161,7 @@ static void test_a_row_opens_a_page_and_f5_comes_back(void)
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
 
-static void test_a_pick_row_opens_the_modal(void)
+static void test_a_row_with_presets_shows_them_in_the_modal(void)
 {
     use_test_pages();
     app_select(&app, MEAS_CAP);
@@ -152,12 +177,28 @@ static void test_a_pick_row_opens_the_modal(void)
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
 }
 
+/* A row with a number and a list of presets: the modal picks the number. */
+static void test_a_number_row_with_presets(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_CAP);
+    panel_open(&app, 4);
+    panel_key(&app, KEY_F3);
+    TEST_ASSERT_EQUAL_INT(3, panel_pick_count(&app));
+    TEST_ASSERT_EQUAL_STRING("100 mV", panel_pick_name(&app, 2));
+    panel_key(&app, KEY_DOWN);
+    panel_key(&app, KEY_DOWN);                     /* 100 mV */
+    TEST_ASSERT_EQUAL_INT16(100, app.pset[MEAS_CAP][4]);
+}
+
 static void test_a_setting_is_the_functions_own(void)
 {
     use_test_pages();
     app_select(&app, MEAS_DCV);
     panel_open(&app, 1);
-    panel_key(&app, KEY_F3);                       /* ALARM on, in DC volts */
+    panel_key(&app, KEY_F3);                       /* ALARM: the modal */
+    panel_key(&app, KEY_DOWN);                     /* ON */
+    panel_key(&app, KEY_F5);                       /* close it */
     TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
     app_select(&app, MEAS_CAP);
     TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_CAP][0]);   /* and off in capacitance */
@@ -192,8 +233,11 @@ static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)
     int ri = app.range[MEAS_DCI];
     app_key(&app, KEY_F5);                         /* MORE */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F1);                         /* INPUT: the other jack */
+    app_key(&app, KEY_F1);                         /* INPUT: the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    app_key(&app, KEY_F2);                         /* the A jack */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
+    app_key(&app, KEY_F5);                         /* close the modal */
     app_key(&app, KEY_F5);                         /* back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
 }
@@ -242,10 +286,12 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_a_page_opens_and_closes);
     RUN_TEST(test_the_cursor_moves_and_wraps);
-    RUN_TEST(test_a_bool_row_flips_and_an_enum_row_steps);
+    RUN_TEST(test_a_choice_row_opens_the_modal_and_the_modal_moves_the_value);
+    RUN_TEST(test_the_arrows_step_a_choice_row_without_the_modal);
     RUN_TEST(test_a_number_row_steps_and_stops_at_its_ends);
     RUN_TEST(test_a_row_opens_a_page_and_f5_comes_back);
-    RUN_TEST(test_a_pick_row_opens_the_modal);
+    RUN_TEST(test_a_row_with_presets_shows_them_in_the_modal);
+    RUN_TEST(test_a_number_row_with_presets);
     RUN_TEST(test_a_setting_is_the_functions_own);
     RUN_TEST(test_another_key_closes_the_panel_and_is_handled);
     RUN_TEST(test_the_current_functions_have_a_page);

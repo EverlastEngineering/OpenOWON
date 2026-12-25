@@ -1981,15 +1981,17 @@ void app_build_view(app_t *a)
          * on screen behind them (docs/ui-panel-framework.md). The rail owns
          * all four of them, so the screen's own keys are cleared. */
         int cur = panel_rail_cursor(a);
+        bool any = false;
         for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
             const char *lab = NULL;
             char val[16];
             if (panel_rail_row(a, i, &lab, val, sizeof val)) {
                 key(v, i, lab, val);
                 if (i == cur) v->key_sel |= 1u << i;
+                any = true;
             }
         }
-        key(v, 4, "BACK", 0);
+        if (!any) key(v, 4, "BACK", 0);    /* a page with no rows at all */
     }
     else if (a->screen == SCREEN_GRAPH) {
         uint32_t sec = app_span_seconds(a, a->span_idx);
@@ -2192,6 +2194,7 @@ static void draw_screen(const app_t *a, fb_t *f)
         int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
         fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
     }
+    if (a->panel_level) panel_draw_picker(a, f, th);   /* the modal over the measurement */
 }
 
 /* B48: a power-off notice goes over every screen, a band across the middle. */

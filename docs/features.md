@@ -74,15 +74,16 @@ menu to silence it). The colour theme is in the Utility menu.
 DC and AC current have a menu of their own. Press **F5** and the softkeys
 become the menu while **the reading stays on screen and keeps updating**:
 **Input** on the first key, three empty keys, and **Back** on the last.
-**F1** switches the jack (mA or A) and you can watch the number change as
-it does; the up and down arrows move between the keys, and left and right
-change the one under the cursor.
+**F1** opens a small box with the two jacks - mA and A - and picks the one
+you want, so you can watch the number change as it does; the up and down
+arrows move between the keys, and left and right change the one under the
+cursor.
+
+Other functions will get menus the same way: a page of rows, one engine for
+all of them, and the same box for any setting that is a list (docs/ui-panel-framework.md).
 
 The jack is on the range line anyway ("500 mA", "5 A"), so the menu is only
 needed to change it.
-
-Other functions will get menus the same way: a page of rows, one engine for
-all of them (docs/ui-panel-framework.md).
 
 <img src="screens/panel-dc-current.png" width="480" alt="The current functions' menu">
 
