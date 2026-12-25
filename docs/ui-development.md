@@ -65,6 +65,8 @@ Two kinds:
 - **The main reading** uses stock's 56x96 font (font 4), lifted from the
   image by `make setup` (`lib/ui/stock_fonts.h`, not committed). It holds 23
   glyphs only (`-.0123456789overladOpn `), so the stock fonts cannot do labels.
+  Stored run-length coded (3 KB instead of 15 KB) and drawn straight from
+  the runs, a vertical line at a time.
 - **Everything else** is Liberation Sans (Arial's metrics, so it matches the
   manual's screens), anti-aliased, 4 bits per pixel (`lib/ui/label_font.h`,
   committed with its licence `lib/ui/LICENSE-Liberation`, SIL OFL 1.1).
