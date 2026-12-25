@@ -214,8 +214,10 @@ other row of the submenu it leaves, as the **Back** softkey does.
 changes as they go.
 
 **mV or V.** The unit follows the value: under 1 V the threshold reads
-in millivolts ("12.0mV"), at 1 V and above in volts ("5.0V"). Nothing
-switches it — it is decided by what the threshold is.
+in millivolts ("12mV"), at 1 V and above in volts ("5.0V"). Nothing
+switches it — it is decided by what the threshold is. In millivolts
+there is no decimal point: the finest increment is 1 mV, so a tenth of
+a millivolt cannot be set.
 
 **What the threshold shows is the value it has.** In volts it is written
 to the millivolt: 90 mV reads "0.09V", not "0.0V". Stepping adds the

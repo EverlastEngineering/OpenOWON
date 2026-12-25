@@ -143,8 +143,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BEEPER:    snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
     case MI_THRESHOLD: snprintf(out, cap, "%u " "\xCE\xA9", a->cont_threshold); break;
     case MI_DIODE_TH:  snprintf(out, cap, "%u.%u V", a->diode_th_dv / 10u, a->diode_th_dv % 10u); break;
-    case MI_BUZZ_TH:   snprintf(out, cap, "%lu.%luV", (unsigned long)(a->buzz_th_mv / 1000u),
-                                 (unsigned long)((a->buzz_th_mv % 1000u) / 100u)); break;
+    case MI_BUZZ_TH:   app_buzz_thresh_text(out, cap, a->buzz_th_mv); break;
     case MI_BUZZ_STEP: snprintf(out, cap, "%s", app_buzz_step_text[a->buzz_step % APP_BUZZ_STEP_N]); break;
     case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", a->buzz_either_sign ? "\xC2\xB1" : "+"); break;
     /* The row asks when the armed state comes back; the value answers

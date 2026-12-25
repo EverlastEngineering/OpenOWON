@@ -49,3 +49,4 @@ taken. The plan the decisions belong to is in
 | 37 | One step ladder, and the Range key is OK | [0037](0037-one-step-ladder-and-the-range-key-is-ok.md) |
 | 38 | The Buzz alarm on every screen: the plan | [0038](0038-the-buzz-alarm-on-every-screen.md) |
 | 39 | A threshold of zero turns the alarm off | [0039](0039-a-threshold-of-zero-turns-the-alarm-off.md) |
+| 40 | The millivolt threshold has no decimal point | [0040](0040-the-millivolt-threshold-has-no-decimal-point.md) |

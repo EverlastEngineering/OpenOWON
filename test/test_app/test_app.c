@@ -2529,6 +2529,29 @@ static void test_buzz_zero_threshold_turns_the_alarm_off(void)
     TEST_ASSERT_FALSE(app.buzz_armed);
 }
 
+/* The millivolt threshold has no decimal point: the finest increment is
+ * 1 mV, so a tenth of a millivolt cannot be set (decision 0040). */
+static void test_buzz_millivolts_have_no_decimal_point(void)
+{
+    buzz_open();                                 /* the submenu */
+    app.buzz_th_mv = 12;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("12mV", app.view.key_value[1]);
+
+    /* The Buzz button on the measure screen reads the same. */
+    app_key(&app, KEY_F5);                        /* Back: out of the submenu */
+    app.f5_key = F5_BUZZ;
+    app.buzz_armed = true;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("+12mV", app.view.key_value[4]);
+
+    /* At 1 V and above the volts keep their decimals: there the finest
+     * increment is 1 mV and the value is written to the millivolt. */
+    app.buzz_th_mv = 1090;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("+1.09V", app.view.key_value[4]);
+}
+
 /* Defect 0001: adding a step adds it to the value the threshold has. It
  * used to snap the value to the increment's grid first, so 1200 mV with
  * a 1 V step went up to 2000 mV and 995 mV with a 10 mV step went down
@@ -2649,8 +2672,9 @@ static void test_buzz_threshold_precision(void)
     app.buzz_th_mv = 90;                             /* 90 mV */
     buzz_open();
     app_build_view(&app);
-    /* Under 1 V the threshold reads in millivolts (decision 0037). */
-    TEST_ASSERT_EQUAL_STRING("90.0mV", app.view.key_value[1]);
+    /* Under 1 V the threshold reads in millivolts (decision 0037), with
+     * no decimal point (decision 0040). */
+    TEST_ASSERT_EQUAL_STRING("90mV", app.view.key_value[1]);
 
     /* Up by 1 V: the 90 mV is carried over (decision 0036). The value
      * used to be snapped to the increment's grid, which dropped it; the
@@ -2665,13 +2689,13 @@ static void test_buzz_threshold_precision(void)
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32(90, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("90.0mV", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("90mV", app.view.key_value[1]);
 
     /* The threshold cannot go below zero. */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_UINT32(0, app.buzz_th_mv);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("0.0mV", app.view.key_value[1]);   /* under 1 V: mV */
+    TEST_ASSERT_EQUAL_STRING("0mV", app.view.key_value[1]);   /* under 1 V: mV */
 }
 
 /* The hint under the reading says what the arrows and the RANGE key will
@@ -2766,10 +2790,12 @@ static void test_buzz_hint_key_pictures(void)
  * switches it any more. */
 static void test_buzz_millivolts(void)
 {
-    app.buzz_th_mv = 12;                          /* 12.0 mV */
+    app.buzz_th_mv = 12;                          /* 12 mV */
     buzz_open();
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("12.0mV", app.view.key_value[1]);
+    /* No decimal point in millivolts: the finest increment is 1 mV, so a
+     * tenth of a millivolt cannot be set (decision 0040). */
+    TEST_ASSERT_EQUAL_STRING("12mV", app.view.key_value[1]);
 
     /* At 1 V and above it reads in volts. */
     app.buzz_th_mv = 5000;
@@ -2778,7 +2804,7 @@ static void test_buzz_millivolts(void)
 
     app.buzz_th_mv = 999;                         /* just under 1 V */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("999.0mV", app.view.key_value[1]);
+    TEST_ASSERT_EQUAL_STRING("999mV", app.view.key_value[1]);
 
     app.buzz_th_mv = 1000;                        /* exactly 1 V */
     app_build_view(&app);
@@ -7014,8 +7040,9 @@ int main(void)
     RUN_TEST(test_buzz_hint_key_pictures);
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
-    RUN_TEST(test_buzz_zero_threshold_turns_the_alarm_off);
     RUN_TEST(test_buzz_threshold_adds_the_step);
+    RUN_TEST(test_buzz_zero_threshold_turns_the_alarm_off);
+    RUN_TEST(test_buzz_millivolts_have_no_decimal_point);
     RUN_TEST(test_buzz_range_key);
     RUN_TEST(test_buzz_step_modal_range_closes_and_returns_the_focus);
     RUN_TEST(test_buzz_step_modal_and_hint_are_together);

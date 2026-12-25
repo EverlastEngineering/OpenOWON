@@ -612,12 +612,14 @@ potentiometer). ~10 min.
 4. **Thres**: pressing it selects the row; UP/DOWN change the threshold
    by the increment. **Pass:** the threshold moves by the step.
 5. The **unit follows the value**: a threshold of 12 mV reads
-   **12.0mV**, and one of 5 V reads **5.0V**, with nothing to switch.
+   **12mV**, and one of 5 V reads **5.0V**, with nothing to switch.
    Step the threshold down to below 1 V and watch the unit follow it:
-   1000 mV reads **1.0V** and 999 mV reads **999.0mV**. The **RANGE
-   key** leaves the submenu, as the **Back** softkey does. **Pass:** the
-   two readings, the unit following the value, and the RANGE key
-   leaving.
+   1000 mV reads **1.0V** and 999 mV reads **999mV**. In millivolts
+   there is no decimal point: the finest increment is 1 mV, so a tenth
+   of a millivolt cannot be set. The **RANGE key** leaves the submenu,
+   as the **Back** softkey does. **Pass:** the two readings, the unit
+   following the value, no decimal point in millivolts, and the RANGE
+   key leaving.
 6. There is **no hint** under the reading in the Buzz submenu: the
    space under the reading is empty (or shows the reading's own
    sub-line). It used to carry a hint of three lines, and it interfered

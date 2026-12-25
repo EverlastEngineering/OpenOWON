@@ -79,6 +79,9 @@ void buzz_key_pic(fb_t *f, const theme_t *th, int x, int y, int w, int h, int ki
  * which overlapped at 1 V, so there were six values in all. */
 extern const uint32_t app_buzz_step_mv[APP_BUZZ_STEP_N];
 extern const char *const app_buzz_step_text[APP_BUZZ_STEP_N];
+/* The threshold's text, in the unit its value calls for: "12mV" under
+ * 1 V, "5.0V" at 1 V and above (decisions 0037 and 0040). */
+void app_buzz_thresh_text(char *out, size_t cap, uint32_t mv);
 /* The Buzz submenu: the rows, in the order the owner drew them
  * (docs/logs/0016). */
 #define APP_BUZZ_ROWS         5     /* Buzz, Thres, Step, Sign, Back */

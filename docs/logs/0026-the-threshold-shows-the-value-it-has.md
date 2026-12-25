@@ -9,6 +9,13 @@
 to the millivolt: 90 mV reads `0.09V`, not `0.0V`. In millivolts it is
 exact: `90.0mV`.
 
+> **Superseded in part** by
+> [0040](0040-the-millivolt-threshold-has-no-decimal-point.md) (2026-12-23):
+> in millivolts the threshold is written **without a decimal point** —
+> `90mV`, not `90.0mV` — because the finest increment is 1 mV and a
+> tenth of a millivolt cannot be set. The rule in volts — the value is
+> written to the millivolt — is unchanged and still stands.
+
 **Stepping drops what the increment cannot show.** The threshold is first
 put on the increment's grid, then the step is added: 90 mV with a 1 V
 step goes up to 1.0 V, not to 1.09 V.

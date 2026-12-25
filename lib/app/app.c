@@ -142,7 +142,7 @@ static void buzz_modal_apply(app_t *a, uint8_t idx);
 static uint8_t buzz_modal_index(const app_t *a);
 static int buzz_modal_count(buzz_modal_kind_t k);
 static void buzz_view_set(app_t *a, uint8_t idx);
-static void buzz_thresh_text(char *out, size_t cap, uint32_t mv);
+void app_buzz_thresh_text(char *out, size_t cap, uint32_t mv);
 static const char *buzz_step_text(const app_t *a);
 static void buzz_button(app_t *a);
 
@@ -803,11 +803,14 @@ static const char *buzz_step_text(const app_t *a)
 }
 
 /* The threshold's text. The unit follows the value, not a setting: under
- * 1 V it reads in millivolts ("12.0mV"), at 1 V and above in volts
+ * 1 V it reads in millivolts ("12mV"), at 1 V and above in volts
  * ("5.0V"). The RANGE key no longer switches it (decision 0037). */
-static void buzz_thresh_text(char *out, size_t cap, uint32_t mv)
+void app_buzz_thresh_text(char *out, size_t cap, uint32_t mv)
 {
-    if (mv < 1000u) { snprintf(out, cap, "%lu.0mV", (unsigned long)mv); return; }
+    /* In millivolts there is no decimal point: the finest increment is
+     * 1 mV, so a tenth of a millivolt cannot be set and a decimal point
+     * would promise a precision the meter does not have (decision 0040). */
+    if (mv < 1000u) { snprintf(out, cap, "%lumV", (unsigned long)mv); return; }
     /* In volts it shows the value it really has, to the millivolt: 90 mV
      * reads "0.09V", not "0.0V" (docs/logs/0026). */
     unsigned long v = (unsigned long)(mv / 1000u), frac = (unsigned long)(mv % 1000u);
@@ -2389,7 +2392,7 @@ void app_build_view(app_t *a)
         /* B64: the Buzz submenu takes the whole column (docs/logs/0016), so
          * it labels the keys itself and nothing else touches them. */
         char th[16];
-        buzz_thresh_text(th, sizeof th, a->buzz_th_mv);
+        app_buzz_thresh_text(th, sizeof th, a->buzz_th_mv);
         key(v, 0, "BUZZ", a->buzz_armed ? "ON" : "OFF");
         key(v, 1, "THRES", th);
         key(v, 2, "STEP", buzz_step_text(a));
@@ -2425,7 +2428,7 @@ void app_build_view(app_t *a)
              * the slot stays empty, as the old button did. */
             if (a->fn == MEAS_DCV && !a->dual && !a->power) {
                 char tb[16];
-                buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv);
+                app_buzz_thresh_text(tb, sizeof tb, a->buzz_th_mv);
                 key(v, 4, "BUZZ", "OFF");
                 if (a->buzz_armed) {
                     /* The sign, then the threshold: copied with its length, so
