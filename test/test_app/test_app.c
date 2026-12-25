@@ -45,7 +45,7 @@ static void pick_jack(app_t *a, int want)  /* 0: the mA jack, 1: the A jack */
     int cur = a->range[MEAS_DCI] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
     if (cur != want) app_key(a, want ? KEY_F2 : KEY_F1);
     app_key(a, KEY_F5);                     /* close the modal */
-    app_key(a, KEY_F5);                     /* back to the measurement */
+    app_key(a, KEY_LEFT);                   /* the Range key: back to the measurement */
 }
 static void pick_a_jack(app_t *a) { pick_jack(a, 1); }
 
@@ -2915,8 +2915,8 @@ static void test_scpi_setting_list_parses(void)
         int bars = 0;
         for (char *p = e; *p; p++) bars += *p == '|';
         TEST_ASSERT_EQUAL_INT_MESSAGE(4, bars, e);
-        char name[24];
-        TEST_ASSERT_EQUAL_INT(1, sscanf(e, "%23[^|]", name));
+        char name[40];
+        TEST_ASSERT_EQUAL_INT(1, sscanf(e, "%39[^|]", name));
         TEST_ASSERT_NOT_NULL_MESSAGE(setreg_find(name), name);
     }
     TEST_ASSERT_EQUAL_INT(setreg_count(), n);
@@ -3017,7 +3017,8 @@ static void test_setreg_click_volume(void)
 static void test_f5_default_cycles_speed(void)
 {
     TEST_ASSERT_EQUAL_INT(F5_SPEED, app.f5_key);
-    app_select(&app, MEAS_DCV);
+    app_select(&app, MEAS_CONT);      /* a screen with no rail of its own */
+
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);
     app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(2, app.rate);
@@ -3033,19 +3034,27 @@ static void test_f5_shortcut_in_frequency(void)
 {
     app_select(&app, MEAS_FREQ);
     bool per = app.period;
-    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);                            /* the rail */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     TEST_ASSERT_TRUE(app.period == per);
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);              /* the shortcut is a row now */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
+    app_key(&app, KEY_F1);                             /* SPEED: the modal */
+    app_key(&app, KEY_F2);                             /* the next speed */
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
-    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[4]);
-    app_key(&app, KEY_FREQ);                                          /* SHOW: the Freq key */
+    TEST_ASSERT_EQUAL_STRING("MID", app.view.key_value[0]);
+    app_key(&app, KEY_LEFT);                           /* take it */
+    app_key(&app, KEY_LEFT);                           /* back to the measurement */
+    app_key(&app, KEY_FREQ);                           /* SHOW: the Freq key */
     TEST_ASSERT_TRUE(app.period != per);
     TEST_ASSERT_EQUAL_INT(MEAS_FREQ, app.fn);
     app.f5_key = F5_OFF;
     per = app.period;
     app_key(&app, KEY_F5);
     TEST_ASSERT_TRUE(app.period == per);
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
@@ -3061,19 +3070,28 @@ static void test_f5_keeps_its_own_jobs(void)
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);  /* the rail: the row */
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* and F5 goes back */
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);   /* and F5 opens the next */
     app_key(&app, KEY_F1);                                      /* INPUT: the modal */
     app_key(&app, KEY_F2);                                      /* the A jack */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
     app_key(&app, KEY_F5);                                      /* close the modal */
-    app_key(&app, KEY_F5);                                      /* back */
-    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
+    app_key(&app, KEY_F5);                                      /* the second level */
+    TEST_ASSERT_EQUAL_UINT8(2, app.panel_level);
+    app_key(&app, KEY_F5);                                      /* BACK */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
     app_select(&app, MEAS_ACV);
     app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);                 /* dBm */
     TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
     int ref = app.rref_idx;
-    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);                                            /* the rail */
+    app_key(&app, KEY_F5);                                            /* MORE: the second level */
+    app_key(&app, KEY_F3);                                            /* dB REF: the modal */
+    app_key(&app, KEY_F2);                                            /* the next impedance */
     TEST_ASSERT_EQUAL_INT((ref + 1) % MEAS_NRREF, app.rref_idx);
+    app_key(&app, KEY_LEFT);                                          /* take it */
+    app_key(&app, KEY_LEFT);                                          /* back to the rail */
+    app_key(&app, KEY_LEFT);                                          /* back to the measurement */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     app.math = MATH_OFF;
     app_select(&app, MEAS_DCV);
     app.screen = SCREEN_GRAPH;
@@ -3089,11 +3107,11 @@ static void test_f5_shortcut_in_temperature(void)
 {
     app_select(&app, MEAS_TEMP);
     int r = app.range[MEAS_TEMP];
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);                             /* SPEED */
+    app_key(&app, KEY_F5);                                            /* the rail */
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);                             /* the shortcut is a row now */
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);                   /* sensor untouched */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[0]);
     app_key(&app, KEY_TEMP);                                          /* TEMP: K -> PT100 -> PT1000 -> K */
     TEST_ASSERT_EQUAL_INT((r + 1) % 3, app.range[MEAS_TEMP]);
     app_key(&app, KEY_TEMP);
@@ -3102,7 +3120,7 @@ static void test_f5_shortcut_in_temperature(void)
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
     app.f5_key = F5_OFF;                                              /* OFF: no job here */
     app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
@@ -3110,21 +3128,20 @@ static void test_f5_shortcut_in_temperature(void)
 
 static void test_f5_beeper_and_theme(void)
 {
-    app.f5_key = F5_BEEPER;
     app_select(&app, MEAS_OHM2);
     bool b = app.beeper;
-    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);                            /* the rail */
+    app_key(&app, KEY_F5);                            /* MORE: the second level */
+    app_key(&app, KEY_F1);                            /* BEEPER: the modal */
+    app_key(&app, KEY_F2);                            /* ON */
     TEST_ASSERT_TRUE(app.beeper != b);
-    app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[4]);
-    app.f5_key = F5_THEME;
-    app_select(&app, MEAS_CAP);
-    int th = app.theme_idx;
-    app_key(&app, KEY_F5);
-    TEST_ASSERT_EQUAL_INT((th + 1) % APP_NTHEMES, app.theme_idx);
+    app_key(&app, KEY_LEFT);                          /* take it */
+    app_key(&app, KEY_LEFT);                          /* back to the rail */
+    app_key(&app, KEY_F2);                            /* THEME: the modal */
+    app_key(&app, KEY_F2);                            /* the next theme */
     TEST_ASSERT_EQUAL_PTR(app_themes[app.theme_idx], app.theme);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[1]);
 }
 
 /* ---- 0.2.0: saved readings (forum #329/#331) -------------------------------- */
@@ -3138,7 +3155,7 @@ static const char *srow(int i)
 
 static void test_saved_f5_is_the_shortcut_until_save_key(void)
 {
-    app_select(&app, MEAS_DCV);
+    app_select(&app, MEAS_CONT);     /* a screen with no rail of its own */
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.rate);
     TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
@@ -3273,9 +3290,10 @@ static void test_saved_without_storage(void)
 static void test_f5_off_does_nothing(void)
 {
     app.f5_key = F5_OFF;
-    app_select(&app, MEAS_DCV);
+    app_select(&app, MEAS_OHM2);     /* a screen with a rail */
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(0, app.rate);
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);     /* not even the rail */
     app_build_view(&app);
     TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
 }
@@ -4050,6 +4068,19 @@ static void test_math_key_cycles_stats_dbm_db(void)
     TEST_ASSERT_EQUAL_INT(MATH_OFF, app.math);
 }
 
+/* The dBm reference impedance, through the rail: F5 (the rail), F5 (the
+ * second level), F3 (the row), F2 (the next one), and back. */
+static void rref_next(void)
+{
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F5);
+    app_key(&app, KEY_F3);
+    app_key(&app, KEY_F2);
+    app_key(&app, KEY_LEFT);                          /* take it */
+    app_key(&app, KEY_LEFT);                          /* back to the rail */
+    app_key(&app, KEY_LEFT);                          /* back to the measurement */
+}
+
 static void test_dbm_and_db_in_the_big_digits(void)
 {
     app.db_ref_centi = 992;
@@ -4064,16 +4095,16 @@ static void test_dbm_and_db_in_the_big_digits(void)
     TEST_ASSERT_FALSE(app.view.bar);
     TEST_ASSERT_FALSE(app.view.hires);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 steps the impedance */
-    TEST_ASSERT_EQUAL_STRING("600", app.view.key_value[4]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);      /* F5 opens the rail */
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_value[4]);
 
     app_key(&app, KEY_MATH);                                      /* dB, against 9.92 dBm */
     sim_board_run(&app, 1000);
     READS("-9.92");
     TEST_ASSERT_EQUAL_STRING("dB", app.view.unit);
     TEST_ASSERT_EQUAL_STRING("0.7746 V AC   REF 9.92 dBm", app.view.sub);
-    TEST_ASSERT_EQUAL_STRING("REF", app.view.key_label[4]);       /* F5 still the impedance */
-    app_key(&app, KEY_F5);                                        /* 600 -> 800 ohm: -1.25 dB */
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);      /* F5 still the rail */
+    rref_next();                                                /* 600 -> 800 ohm: -1.25 dB */
     sim_board_run(&app, 1000);
     READS("-11.17");
 
@@ -4274,7 +4305,7 @@ static void test_rel_in_dbm_reads_0db_then_6db(void)
     sim_board_run(&app, 3000);
     READS("6.02");
     TEST_ASSERT_EQUAL_STRING("1.0000 V AC   REL -3.80 dBm", app.view.sub);   /* volts un-REL'd */
-    app_key(&app, KEY_F5);                                        /* the impedance: no change in a ratio */
+    rref_next();                                                /* the impedance: no change in a ratio */
     sim_board_run(&app, 1000);
     READS("6.02");
     app_key(&app, KEY_F1);                                        /* REL off: dBm again, at 800 ohm */
@@ -4864,7 +4895,7 @@ static void test_current_ranges_stay_on_one_jack(void)
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
     app_key(&app, KEY_F2);                                    /* the A jack */
     app_key(&app, KEY_F5);                                    /* close the modal */
-    app_key(&app, KEY_F5);                                    /* back to the measurement */
+    app_key(&app, KEY_LEFT);                                  /* the Range key: back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);
     w->jack_a = 1;                                            /* and move the lead */
@@ -5523,7 +5554,7 @@ static void test_slow_speeds_leave_continuity_and_diode_fast(void)
 static void test_f5_and_menu_step_through_five_speeds(void)
 {
     static const char *const cycle[] = { "MID", "HIGH", "ULO", "VLO", "LOW" };
-    app_select(&app, MEAS_DCV);
+    app_select(&app, MEAS_CONT);     /* a screen with no rail of its own */
     TEST_ASSERT_EQUAL_UINT8(APP_SPEED_LOW, app.rate);
     for (int i = 0; i < 5; i++) {
         app_key(&app, KEY_F5);
@@ -5995,6 +6026,114 @@ static void test_bar_setting_persists_and_scpi(void)
     TEST_ASSERT_EQUAL_UINT8(APP_BAR_CENTRE, app.bargraph);
 }
 
+/* ---- B64: the Buzz alarm --------------------------------------------------- */
+
+/* The threshold reads in the screen's own unit, from the plan's defaults
+ * (docs/logs/0038a, "The default thresholds"). */
+static void test_the_buzz_threshold_reads_in_the_screens_own_unit(void)
+{
+    char t[16];
+    app_select(&app, MEAS_DCV);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0V", t);
+    app_select(&app, MEAS_ACV);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0V", t);
+    app_select(&app, MEAS_DCI);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0mA", t);
+    app_select(&app, MEAS_OHM2);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("500Ohm", t);
+    app_select(&app, MEAS_CAP);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("5.0uF", t);
+    app_select(&app, MEAS_FREQ);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("1.0kHz", t);
+    app.period = true;                           /* the period screen: its own */
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0ms", t);
+    app.period = false;
+    app_select(&app, MEAS_TEMP);
+    buzz_threshold_text(&app, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING("100.0\xC2\xB0" "C", t);
+}
+
+/* The alarm sounds over the threshold, and the band below it keeps it from
+ * stuttering on the boundary (docs/logs/0007, 0024). */
+static void test_the_alarm_sounds_over_the_threshold(void)
+{
+    app_select(&app, MEAS_DCV);
+    buzz_set_threshold(&app, 5000);               /* 5.0 V */
+    buzz_set_armed(&app, true);
+    w->dcv = 5.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(buzz_over(&app));
+    w->dcv = 4.98;                                /* still in the band */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_TRUE(buzz_over(&app));
+    w->dcv = 4.0;                                 /* below the band */
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(buzz_over(&app));
+}
+
+/* A threshold of zero is no threshold: it disarms the screen (0039). */
+static void test_no_threshold_means_no_alarm(void)
+{
+    app_select(&app, MEAS_DCV);
+    buzz_set_threshold(&app, 5000);
+    buzz_set_armed(&app, true);
+    TEST_ASSERT_TRUE(buzz_armed(&app));
+    buzz_set_threshold(&app, 0);
+    TEST_ASSERT_FALSE(buzz_armed(&app));
+    w->dcv = 5.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_FALSE(buzz_over(&app));
+}
+
+/* The screens keep their own thresholds, steps and armed states, and the
+ * record carries them all (docs/logs/0038a, section 6). */
+static void test_the_alarm_comes_back_in_the_record(void)
+{
+    app_select(&app, MEAS_DCV);
+    buzz_set_threshold(&app, 1234);
+    buzz_set_step_index(&app, 4);
+    buzz_set_armed(&app, true);
+    app_select(&app, MEAS_OHM2);
+    buzz_set_threshold(&app, 7000);
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT16(SETTINGS_USED, n);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT32(1234, fresh.buzz_th[BUZZ_DCV]);
+    TEST_ASSERT_EQUAL_INT(4, fresh.buzz_step[BUZZ_DCV]);
+    TEST_ASSERT_TRUE(buzz_armed_at(&fresh, BUZZ_DCV));
+    TEST_ASSERT_EQUAL_INT32(7000, fresh.buzz_th[BUZZ_OHM]);
+    TEST_ASSERT_FALSE(buzz_armed_at(&fresh, BUZZ_OHM));   /* it was not armed */
+}
+
+/* The settings by name: one name per screen, in that screen's own unit. */
+static void test_the_alarm_settings_by_name(void)
+{
+    const sr_def_t *d = setreg_find("buzz_threshold_cap");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(5000, setreg_get(&app, d));       /* the plan's default */
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 6000));
+    TEST_ASSERT_EQUAL_INT32(6000, app.buzz_th[BUZZ_CAP]);
+    TEST_ASSERT_EQUAL_INT32(6000, buzz_threshold_at(&app, BUZZ_CAP));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 60000000));   /* over the top range */
+    TEST_ASSERT_EQUAL_INT32(50000000, app.buzz_th[BUZZ_CAP]);  /* clamped */
+    const sr_def_t *s = setreg_find("buzz_step_temp");
+    TEST_ASSERT_NOT_NULL(s);
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, s, 9));        /* over the ladder */
+    TEST_ASSERT_EQUAL_INT(3, app.buzz_step[BUZZ_TEMP]);
+    buzz_set_step_at(&app, BUZZ_TEMP, 9);                       /* the panel clamps it */
+    TEST_ASSERT_EQUAL_INT(4, app.buzz_step[BUZZ_TEMP]);         /* the temperature's ladder */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -6225,5 +6364,10 @@ int main(void)
     RUN_TEST(test_bar_freezes_in_hold);
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
+    RUN_TEST(test_the_buzz_threshold_reads_in_the_screens_own_unit);
+    RUN_TEST(test_the_alarm_sounds_over_the_threshold);
+    RUN_TEST(test_no_threshold_means_no_alarm);
+    RUN_TEST(test_the_alarm_comes_back_in_the_record);
+    RUN_TEST(test_the_alarm_settings_by_name);
     return UNITY_END();
 }

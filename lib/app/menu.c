@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "buzz.h"
 #include "power.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
@@ -56,6 +57,10 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_SERIAL]    = "SERIAL NUM",
     [MI_SERIAL_SHOW] = "  SHOW",
     [MI_CAL]       = "CALIBRATION",
+    [MI_BUZZ_TH]   = "BUZZ THRESHOLD",    /* B64 */
+    [MI_BUZZ_STEP] = "BUZZ STEP",         /* B64 */
+    [MI_BUZZ_SIGN] = "BUZZ SIGN",         /* B64 */
+    [MI_BUZZ_PWR]  = "BUZZ AT POWER UP",  /* B64 */
     [MI_BATTERY]   = "BATTERY",
 };
 
@@ -210,6 +215,22 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         else snprintf(out, cap, "UNKNOWN >");
         break;
     }
+    case MI_BUZZ_TH: {                         /* B64 */
+        char b[16];
+        buzz_threshold_text(a, b, sizeof b);
+        snprintf(out, cap, "%s", b);
+        break;
+    }
+    case MI_BUZZ_STEP: {                       /* B64 */
+        char b[16];
+        buzz_step_text(a, buzz_step_index(a), b, sizeof b);
+        snprintf(out, cap, "%s", b);
+        break;
+    }
+    case MI_BUZZ_SIGN:  snprintf(out, cap, "%s", buzz_either_sign(a) ? "\xC2\xB1" : "+"); break;
+    /* The row asks when the armed state comes back; the value answers
+     * what happens then (decision 0034). */
+    case MI_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "RECALL" : "NO RECALL"); break;
     case MI_BATTERY: {
         int mv = p->battery_mv ? p->battery_mv() : -1;
         if (mv < 0) snprintf(out, cap, "NOT MEASURED");
@@ -322,6 +343,13 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         a->menu_armed = false;
         app_factory_defaults(a);
         break;
+    case MI_BUZZ_TH: {                         /* B64: the increment is the step here too */
+        buzz_set_threshold(a, buzz_threshold(a) + dir * buzz_step_value(a));
+        break;
+    }
+    case MI_BUZZ_STEP: buzz_set_step_index(a, buzz_step_index(a) + dir); break;
+    case MI_BUZZ_SIGN: buzz_set_either_sign(a, dir > 0); break;
+    case MI_BUZZ_PWR:  a->buzz_powerup = (dir > 0); break;
     default:
         return;                          /* read-only */
     }
@@ -337,6 +365,12 @@ static void close_menu(app_t *a)
 
 bool menu_item_visible(const app_t *a, int item)
 {
+    /* B64: the threshold row is the screen on show's, so it is only there
+     * where there is an alarm. The other rows (the increment, the sign and
+     * the power-up row) live in the panel, not in this menu. */
+    if (item == MI_BUZZ_TH) return buzz_has_alarm(a);
+    if (item == MI_BUZZ_STEP || item == MI_BUZZ_SIGN || item == MI_BUZZ_PWR)
+        return false;
     if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
     if (item == MI_AUTO_OFF || item == MI_LOWBATT_OFF || item == MI_POWER_OFF) {
         if (!a->p || !a->p->power_off) return false;     /* B48: a board that can */

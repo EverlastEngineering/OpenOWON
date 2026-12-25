@@ -24,6 +24,8 @@ typedef struct {
     menu_item_t item;
     sr_type_t   type;
     int         min, max, step;
+    uint8_t     screen;     /* the Buzz screen the setting is about (0: the
+                             * one on show); the other settings leave it 0 */
 } sr_def_t;
 
 struct app;

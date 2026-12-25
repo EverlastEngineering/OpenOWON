@@ -5,7 +5,9 @@
 #include <string.h>
 
 #include "app.h"
+#include "buzz.h"
 #include "readout.h"
+#include "sound.h"
 #include "ui.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
@@ -14,6 +16,13 @@
 #pragma GCC optimize ("Os")
 #endif
 
+/* The name of the choice a value stands for. */
+static const char *choice_name(const panel_choice_t *c, int32_t v)
+{
+    if (c) for (int i = 0; c[i].name; i++) if (c[i].value == v) return c[i].name;
+    return NULL;
+}
+
 /* ---- the hooks ------------------------------------------------------------- */
 
 /* The jack the current functions measure on. */
@@ -21,27 +30,147 @@ static const panel_choice_t input_choices[] = {
     { "mA", 0 }, { "A", 1 }, { NULL, 0 }
 };
 
-const panel_choice_t *panel_hook_choices(uint8_t hook)
+/* The Buzz's increment ladder: the decades of the screen's base unit. Its
+ * names are made up as the screen is asked for them, so they are the same
+ * text the threshold reads. */
+static panel_choice_t buzz_step_choices[BUZZ_DECADES + 1];
+static char buzz_step_names[BUZZ_DECADES][16];
+
+/* The Buzz's threshold: the ladder's decades, the screen's ceiling, and the
+ * threshold as it is now, so the modal always shows where the value is
+ * (the default is not on the ladder). */
+static panel_choice_t buzz_th_choices[BUZZ_DECADES + 2];
+static char buzz_th_names[BUZZ_DECADES + 2][16];
+
+/* The ladder's decades, as counts of the screen's base unit. */
+static int32_t decade(int idx)
+{
+    int32_t v = 1;
+    for (int i = 0; i < idx; i++) v *= 10;
+    return v;
+}
+
+/* The speeds, in the order the F5 shortcut steps them (issue #70): ULO,
+ * VLO, LOW, MID, HIGH, so the modal cycles the way the shortcut did. */
+static const panel_choice_t speed_choices[] = {
+    { "ULO", APP_SPEED_ULO }, { "VLO", APP_SPEED_VLO }, { "LOW", APP_SPEED_LOW },
+    { "MID", APP_SPEED_MID }, { "HIGH", APP_SPEED_HIGH }, { NULL, 0 }
+};
+static const panel_choice_t onoff_choices[] = {
+    { "OFF", 0 }, { "ON", 1 }, { NULL, 0 }
+};
+
+/* The themes (app_themes). Their names are the themes' own. */
+static panel_choice_t theme_choices[APP_NTHEMES + 1];
+
+/* The dBm reference impedances (meas_dbm_rref). Their names are made up as
+ * they are asked for, so they are the text the menu shows. */
+static panel_choice_t rref_choices[MEAS_NRREF + 1];
+static char rref_names[MEAS_NRREF][12];
+
+/* The alarm's sign: the positive one only, or either sign. */
+static const panel_choice_t buzz_sign_choices[] = {
+    { "+", 0 }, { "\xC2\xB1", 1 }, { NULL, 0 }
+};
+
+/* The threshold's list: the ladder, the ceiling and the value as it is
+ * now, in order. The names are the threshold's own text, so the modal and
+ * the softkey say the same thing. */
+static const panel_choice_t *buzz_threshold_list(const app_t *a)
+{
+    int i = buzz_index(a);
+    if (i < 0) return NULL;
+    const buzz_screen_t *sc = &buzz_screens[i];
+    int32_t vals[BUZZ_DECADES + 2];
+    int n = 0;
+    for (int k = 0; k < sc->steps && k < BUZZ_DECADES; k++) vals[n++] = decade(k);
+    vals[n++] = sc->ceiling;                  /* the screen's top range */
+    int32_t cur = a->buzz_th[i];
+    if (cur > 0) {
+        int have = 0;
+        for (int k = 0; k < n; k++) if (vals[k] == cur) have = 1;
+        if (!have) {                          /* the value as it is now */
+            int at = n;
+            for (int k = 0; k < n; k++) if (vals[k] > cur) { at = k; break; }
+            for (int k = n; k > at; k--) vals[k] = vals[k - 1];
+            vals[at] = cur;
+            n++;
+        }
+    }
+    for (int k = 0; k < n; k++) {
+        buzz_count_text(a, vals[k], buzz_th_names[k], sizeof buzz_th_names[k]);
+        buzz_th_choices[k].name = buzz_th_names[k];
+        buzz_th_choices[k].value = vals[k];
+    }
+    buzz_th_choices[n].name = NULL;
+    return buzz_th_choices;
+}
+
+const panel_choice_t *panel_hook_choices(const app_t *a, uint8_t hook)
 {
     switch (hook) {
     case PANEL_H_INPUT: return input_choices;
+    case PANEL_H_BEEPER: return onoff_choices;
+    case PANEL_H_SPEED: return speed_choices;
+    case PANEL_H_BUZZ_ARMED: return onoff_choices;
+    case PANEL_H_BUZZ_PWR: return onoff_choices;
+    case PANEL_H_BUZZ_SIGN: return buzz_bipolar(a) ? buzz_sign_choices : NULL;
+    case PANEL_H_THEME: {
+        for (int i = 0; i < APP_NTHEMES; i++) {
+            theme_choices[i].name = app_themes[i]->name;
+            theme_choices[i].value = i;
+        }
+        theme_choices[APP_NTHEMES].name = NULL;
+        return theme_choices;
+    }
+    case PANEL_H_DBM_REF: {
+        for (int i = 0; i < MEAS_NRREF; i++) {
+            snprintf(rref_names[i], sizeof rref_names[i], "%u\xCE\xA9", meas_dbm_rref[i]);
+            rref_choices[i].name = rref_names[i];
+            rref_choices[i].value = i;
+        }
+        rref_choices[MEAS_NRREF].name = NULL;
+        return rref_choices;
+    }
+    case PANEL_H_BUZZ_TH: return buzz_threshold_list(a);
+    case PANEL_H_BUZZ_STEP: {
+        int sc = buzz_index(a);
+        const buzz_screen_t *s = buzz_screen(sc);
+        if (!s) return NULL;
+        for (int i = 0; i < s->steps && i < BUZZ_DECADES; i++) {
+            buzz_step_text_at(a, sc, i, buzz_step_names[i], sizeof buzz_step_names[i]);
+            buzz_step_choices[i].name = buzz_step_names[i];
+            buzz_step_choices[i].value = i;
+        }
+        buzz_step_choices[s->steps].name = NULL;
+        return buzz_step_choices;
+    }
     default: return NULL;
     }
 }
 
-int16_t panel_hook_value(const app_t *a, uint8_t hook)
+int32_t panel_hook_value(const app_t *a, uint8_t hook)
 {
     switch (hook) {
     case PANEL_H_INPUT:
         return a->range[a->fn] >= READOUT_CURRENT_A_FIRST ? 1 : 0;
     case PANEL_H_RANGE:
-        return (int16_t)a->range[a->fn];
+        return a->range[a->fn];
+    case PANEL_H_BUZZ_ARMED: return buzz_armed(a) ? 1 : 0;
+    case PANEL_H_BUZZ_TH: return buzz_threshold(a);
+    case PANEL_H_BUZZ_STEP: return buzz_step_index(a);
+    case PANEL_H_BUZZ_SIGN: return buzz_either_sign(a) ? 1 : 0;
+    case PANEL_H_BUZZ_PWR: return a->buzz_powerup ? 1 : 0;
+    case PANEL_H_SPEED: return a->rate;
+    case PANEL_H_BEEPER: return a->beeper ? 1 : 0;
+    case PANEL_H_DBM_REF: return a->rref_idx;
+    case PANEL_H_THEME: return a->theme_idx;
     default:
         return 0;
     }
 }
 
-void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
+void panel_hook_set(app_t *a, uint8_t hook, int32_t value)
 {
     switch (hook) {
     case PANEL_H_INPUT:                    /* the jack: mA <-> A */
@@ -50,32 +179,130 @@ void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
         a->range[a->fn] = value ? READOUT_CURRENT_A_FIRST : READOUT_CURRENT_A_FIRST - 1;
         app_restart(a);
         break;
+    case PANEL_H_BUZZ_ARMED: buzz_set_armed(a, value != 0); break;
+    case PANEL_H_BUZZ_TH: buzz_set_threshold(a, value); break;
+    case PANEL_H_BUZZ_STEP: buzz_set_step_index(a, (int)value); break;
+    case PANEL_H_BUZZ_SIGN: buzz_set_either_sign(a, value != 0); break;
+    case PANEL_H_BUZZ_PWR: a->buzz_powerup = (value != 0); break;
+    case PANEL_H_SPEED:
+        if (value < 0 || value >= APP_NSPEED) break;
+        a->rate = (uint8_t)value;
+        app_apply_prefs(a);
+        break;
+    case PANEL_H_BEEPER: a->beeper = value != 0; break;
+    case PANEL_H_DBM_REF:
+        if (value < 0 || value >= MEAS_NRREF) break;
+        if (value == a->rref_idx) break;
+        a->rref_idx = (uint8_t)value;
+        app_graph_reset(a);                   /* the dBm figures move */
+        break;
+    case PANEL_H_THEME:
+        a->theme_idx = (int)((uint32_t)value % APP_NTHEMES);
+        app_apply_prefs(a);                  /* the theme itself */
+        break;
     default:
         break;
     }
 }
 
+/* How much a press moves a hook's value by. */
+int32_t panel_hook_step(const app_t *a, uint8_t hook)
+{
+    switch (hook) {
+    case PANEL_H_BUZZ_TH: return buzz_step_value(a);   /* the ladder's decade */
+    default: return 1;
+    }
+}
+
+/* How a hook's value reads: not every value is a plain number. */
+void panel_hook_text(const app_t *a, uint8_t hook, char *out, size_t cap)
+{
+    out[0] = 0;
+    switch (hook) {
+    case PANEL_H_INPUT: {                        /* the jack */
+        const char *nm = choice_name(panel_hook_choices(a, hook), panel_hook_value(a, hook));
+        snprintf(out, cap, "%s", nm ? nm : "");
+        break;
+    }
+    case PANEL_H_BUZZ_TH: buzz_threshold_text(a, out, cap); break;
+    case PANEL_H_BUZZ_ARMED: snprintf(out, cap, "%s", buzz_armed(a) ? "ON" : "OFF"); break;
+    case PANEL_H_BUZZ_SIGN: snprintf(out, cap, "%s", buzz_either_sign(a) ? "\xC2\xB1" : "+"); break;
+    case PANEL_H_BUZZ_PWR:  snprintf(out, cap, "%s", a->buzz_powerup ? "ON" : "OFF"); break;
+    case PANEL_H_BUZZ_STEP: {
+        char b[16];
+        buzz_step_text(a, buzz_step_index(a), b, sizeof b);
+        snprintf(out, cap, "%s", b);
+        break;
+    }
+    case PANEL_H_SPEED: snprintf(out, cap, "%s", app_speed_name[a->rate % APP_NSPEED]); break;
+    case PANEL_H_BEEPER: snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
+    case PANEL_H_DBM_REF: snprintf(out, cap, "%u\xCE\xA9", meas_dbm_rref[a->rref_idx % MEAS_NRREF]); break;
+    case PANEL_H_THEME: snprintf(out, cap, "%s", a->theme->name); break;
+    default: break;
+    }
+}
+
 /* ---- the pages ------------------------------------------------------------- */
 
-/* The current functions' page: the jack to measure on. The A-jack ranges are
- * the ones from READOUT_CURRENT_A_FIRST up (readout.h).
- *
- * A rail page: the rows go in the softkeys and the reading stays on screen.
- * Three of the rows are empty for now: SPEED, BEEPER and THEME are the
- * meter's own state, and a row that changes them needs a hook of its own
- * (docs/ui-panel-framework.md, the open questions). */
+/* What every screen's rail offers: the speed, the theme, the alarm, a way
+ * out and the second level. A rail page: the rows go in the softkeys and
+ * the reading stays on screen (docs/ui-panel-framework.md). */
+static const panel_row_t main_rows[] = {
+    { "SPEED", NULL, PANEL_HOOK, PANEL_H_SPEED, 0, 0, 0, 0 },
+    { "THEME", NULL, PANEL_HOOK, PANEL_H_THEME, 0, 0, 0, 0 },
+    { "BUZZ", NULL, PANEL_PAGE, 0, 0, 0, 0, PANEL_PAGE_ALARM },
+    { "EXIT", NULL, PANEL_EXIT, 0, 0, 0, 0, 0 },
+    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PANEL_PAGE_SETTINGS },
+};
+
+/* The current functions' rail: the jack first, because it is the one that
+ * matters there, then the same rows as everybody else. The A-jack ranges
+ * are the ones from READOUT_CURRENT_A_FIRST up (readout.h). */
 static const panel_row_t current_rows[] = {
     { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
+    { "SPEED", NULL, PANEL_HOOK, PANEL_H_SPEED, 0, 0, 0, 0 },
+    { "THEME", NULL, PANEL_HOOK, PANEL_H_THEME, 0, 0, 0, 0 },
+    { "BUZZ", NULL, PANEL_PAGE, 0, 0, 0, 0, PANEL_PAGE_ALARM },
+    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, PANEL_PAGE_SETTINGS },
+};
+
+/* The Buzz alarm's own rail (B64): the alarm, its threshold, the increment
+ * and the sign. The reading stays on screen while the alarm is set up -
+ * which is the point of it. */
+static const panel_row_t alarm_rows[] = {
+    { "BUZZ", NULL, PANEL_HOOK, PANEL_H_BUZZ_ARMED, 0, 0, 0, 0 },
+    { "THRES", NULL, PANEL_HOOK, PANEL_H_BUZZ_TH, 0, 0, 0, 0 },
+    { "STEP", NULL, PANEL_HOOK, PANEL_H_BUZZ_STEP, 0, 0, 0, 0 },
+    { "SIGN", NULL, PANEL_HOOK, PANEL_H_BUZZ_SIGN, 0, 0, 0, 0 },
     { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
 };
 
+/* The second level: the meter's own settings, the ones that are not the
+ * function's. It is linked: it is opened by the MORE row of the rail
+ * below, not by F5 on the measurement screen. */
+static const panel_row_t settings_rows[] = {
+    { "BEEPER", NULL, PANEL_HOOK, PANEL_H_BEEPER, 0, 0, 0, 0 },
+    { "AT PWR", NULL, PANEL_HOOK, PANEL_H_BUZZ_PWR, 0, 0, 0, 0 },
+    { "dB REF", NULL, PANEL_HOOK, PANEL_H_DBM_REF, 0, 0, 0, 0 },
+    { "EXIT", NULL, PANEL_EXIT, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0 },
+};
+
+#define PAGE_OF(fn) (1u << (fn))
+/* The screens that have a rail of their own: everything but continuity and
+ * diode (which have nothing to set) and the current functions (which have
+ * the jack as their first row). */
+#define PAGE_RAIL_FNS (PAGE_OF(MEAS_DCV) | PAGE_OF(MEAS_ACV) | PAGE_OF(MEAS_OHM2) | \
+                       PAGE_OF(MEAS_OHM4) | PAGE_OF(MEAS_CAP) | PAGE_OF(MEAS_FREQ) | \
+                       PAGE_OF(MEAS_TEMP))
+
 static const panel_page_t default_pages[] = {
-    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },        /* 0: unused */
-    { "DC CURRENT", current_rows, 5, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
-    { "AC CURRENT", current_rows, 5, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
+    { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL, false },   /* 0: unused */
+    { "DC CURRENT", current_rows, 5, PAGE_OF(MEAS_DCI), PANEL_NEED_AJACK, PANEL_VIEW_RAIL, false },
+    { "AC CURRENT", current_rows, 5, PAGE_OF(MEAS_ACI), PANEL_NEED_AJACK, PANEL_VIEW_RAIL, false },
+    { "MORE", main_rows, 5, PAGE_RAIL_FNS, PANEL_NEED_NONE, PANEL_VIEW_RAIL, false },
+    { "BUZZ", alarm_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL, true },
+    { "SETTINGS", settings_rows, 5, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_RAIL, true },
 };
 const panel_page_t *panel_pages = default_pages;
 uint8_t panel_npages = (uint8_t)(sizeof(default_pages) / sizeof(default_pages[0]));
@@ -118,14 +345,14 @@ uint8_t panel_view(const app_t *a)
 
 uint8_t panel_page_for(const app_t *a)
 {
-    uint8_t fn = (uint8_t)a->fn;
-    uint8_t any = PANEL_NONE;
+    uint16_t fn = 1u << (unsigned)a->fn;
     for (uint8_t i = 1; i < panel_npages; i++) {
         const panel_page_t *pg = &panel_pages[i];
-        if (pg->owner == fn) return page_available(a, pg) ? i : PANEL_NONE;
-        if (pg->owner == PANEL_ANY && any == PANEL_NONE) any = i;
+        if (pg->linked) continue;        /* opened by a row, not by F5 */
+        if (!(pg->owner & fn)) continue;
+        return page_available(a, pg) ? i : PANEL_NONE;
     }
-    return any;                        /* the common page, or none */
+    return PANEL_NONE;                  /* no page: the screen keeps what it had */
 }
 
 /* ---- the rows -------------------------------------------------------------- */
@@ -138,41 +365,36 @@ static int nchoices(const panel_choice_t *c)
 }
 
 /* A row's choices: its own, or a hook's. */
-static const panel_choice_t *row_choices(const panel_row_t *row)
+static const panel_choice_t *row_choices(const app_t *a, const panel_row_t *row)
 {
-    return row->kind == PANEL_HOOK ? panel_hook_choices(row->slot) : row->choices;
+    return row->kind == PANEL_HOOK ? panel_hook_choices(a, row->slot) : row->choices;
 }
 
-static int16_t row_value(const app_t *a, const panel_row_t *row)
+static int32_t row_value(const app_t *a, const panel_row_t *row)
 {
     if (row->kind == PANEL_HOOK) return panel_hook_value(a, row->slot);
     return row->slot < PANEL_NSLOT ? a->pset[a->fn][row->slot] : 0;
 }
 
-static void row_set(app_t *a, const panel_row_t *row, int16_t v)
+static void row_set(app_t *a, const panel_row_t *row, int32_t v)
 {
     if (row->kind == PANEL_HOOK) panel_hook_set(a, row->slot, v);
     else if (row->slot < PANEL_NSLOT) a->pset[a->fn][row->slot] = v;
-}
-
-/* The name of the choice a value stands for. */
-static const char *choice_name(const panel_choice_t *c, int16_t v)
-{
-    if (c) for (int i = 0; c[i].name; i++) if (c[i].value == v) return c[i].name;
-    return NULL;
 }
 
 /* A row's value, as it is shown. */
 static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_t cap)
 {
     int16_t v = row_value(a, row);
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     const char *nm = choice_name(c, v);
     out[0] = 0;
     switch (row->kind) {
+    case PANEL_HOOK:
+        panel_hook_text(a, row->slot, out, cap);     /* it may not be a number */
+        break;
     case PANEL_CHOICE:
     case PANEL_NUM:
-    case PANEL_HOOK:
         if (nm) snprintf(out, cap, "%s", nm);
         else snprintf(out, cap, "%d", (int)v);
         break;
@@ -245,9 +467,9 @@ static void panel_move(struct app *a, int dir)
 static void panel_step(app_t *a, const panel_row_t *row, int dir)
 {
     if (!row) return;
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
-    int16_t v = row_value(a, row);
+    int32_t v = row_value(a, row);
     switch (row->kind) {
     case PANEL_CHOICE:
     case PANEL_HOOK: {
@@ -261,10 +483,13 @@ static void panel_step(app_t *a, const panel_row_t *row, int dir)
         break;
     }
     case PANEL_NUM: {
-        int nv = v + dir * (row->step ? row->step : 1);
-        if (nv < row->min) nv = row->min;
-        if (nv > row->max) nv = row->max;
-        row_set(a, row, (int16_t)nv);
+        int32_t step = row->kind == PANEL_HOOK ? panel_hook_step(a, row->slot) : (row->step ? row->step : 1);
+        int32_t nv = v + dir * step;
+        if (row->max > row->min) {              /* the row has a range */
+            if (nv < row->min) nv = row->min;
+            if (nv > row->max) nv = row->max;
+        }
+        row_set(a, row, nv);
         break;
     }
     case PANEL_PAGE:
@@ -293,14 +518,14 @@ static const panel_row_t *pick_row(const app_t *a)
 int panel_pick_count(const app_t *a)
 {
     const panel_row_t *row = pick_row(a);
-    return row ? nchoices(row_choices(row)) : 0;
+    return row ? nchoices(row_choices(a, row)) : 0;
 }
 
 const char *panel_pick_name(const app_t *a, int i)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return "";
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     if (!c || i < 0 || i >= nchoices(c)) return "";
     return c[i].name;
 }
@@ -310,9 +535,9 @@ static int pick_index(const app_t *a)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return 0;
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
-    int16_t v = row_value(a, row);
+    int32_t v = row_value(a, row);
     for (int i = 0; i < n; i++) if (c[i].value == v) return i;
     return 0;
 }
@@ -322,7 +547,7 @@ static void pick_move(app_t *a, int dir)
 {
     const panel_row_t *row = pick_row(a);
     if (!row) return;
-    const panel_choice_t *c = row_choices(row);
+    const panel_choice_t *c = row_choices(a, row);
     int n = nchoices(c);
     if (n < 1) return;
     int idx = pick_index(a) + dir;
@@ -340,6 +565,30 @@ static void pick_close(app_t *a)
     a->dirty = true;
 }
 
+/* A row the screen does not have: the sign row only means something on the
+ * screens that can read negative. */
+static bool row_hidden(const app_t *a, const panel_row_t *row)
+{
+    if (row->kind == PANEL_HOOK && row->slot == PANEL_H_BUZZ_SIGN)
+        return !buzz_bipolar(a);
+    return false;
+}
+
+/* The row on soft key i. The rail packs its rows, so a row the screen does
+ * not have leaves the last key empty rather than a hole in the middle. */
+static int rail_row(const app_t *a, int i)
+{
+    const panel_page_t *pg = current_page(a);
+    if (!pg || pg->view != PANEL_VIEW_RAIL || i < 0) return -1;
+    int n = 0;
+    for (int r = 0; r < pg->nrows; r++) {
+        if (row_hidden(a, &pg->rows[r])) continue;
+        if (n == i) return r;
+        n++;
+    }
+    return -1;
+}
+
 /* The rail: the row on soft key i. An empty row has no label and does
  * nothing (the softkey is drawn blank). */
 bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size_t cap)
@@ -348,19 +597,27 @@ bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size
     if (label) *label = NULL;
     if (value && cap) value[0] = 0;
     if (!pg || pg->view != PANEL_VIEW_RAIL) return false;
-    if (i < 0 || i >= pg->nrows || i >= PANEL_RAIL_ROWS) return false;
-    const panel_row_t *row = &pg->rows[i];
+    int r = rail_row(a, i);
+    if (r < 0 || r >= pg->nrows) return false;
+    const panel_row_t *row = &pg->rows[r];
     if (!row->label || !row->label[0]) return false;      /* an empty button */
     if (label) *label = row->label;
     if (value && cap) panel_value(a, row, value, cap);
     return true;
 }
 
+/* The soft key the selected row is on. */
 int panel_rail_cursor(const app_t *a)
 {
-    int c = a->panel_sel;
-    if (c < 0 || c >= PANEL_RAIL_ROWS) c = 0;
-    return c;
+    const panel_page_t *pg = current_page(a);
+    if (!pg || pg->view != PANEL_VIEW_RAIL) return 0;
+    int n = 0;
+    for (int r = 0; r < pg->nrows; r++) {
+        if (row_hidden(a, &pg->rows[r])) continue;
+        if (r == a->panel_sel) return n;
+        n++;
+    }
+    return 0;
 }
 
 /* Keys while a panel is open.
@@ -393,13 +650,13 @@ bool panel_key(struct app *a, app_key_t k)
     if (pg && pg->view == PANEL_VIEW_RAIL) {
         switch (k) {
         case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5: {
-            int i = k - KEY_F1;
-            if (i >= pg->nrows) return true;
-            const panel_row_t *row = &pg->rows[i];
+            int r = rail_row(a, k - KEY_F1);
+            if (r < 0) return true;                             /* no row on that key */
+            const panel_row_t *row = &pg->rows[r];
             if (!row->label || !row->label[0]) return true;     /* an empty key */
-            a->panel_sel = (uint8_t)i;
-            if (nchoices(row_choices(row)) > 1) {
-                a->panel_pick = (uint8_t)(i + 1);                /* the modal */
+            a->panel_sel = (uint8_t)r;
+            if (nchoices(row_choices(a, row)) > 1) {
+                a->panel_pick = (uint8_t)(r + 1);                /* the modal */
                 a->panel_owner = k;                              /* it cycles the choices */
             } else {
                 panel_step(a, row, +1);
@@ -410,24 +667,33 @@ bool panel_key(struct app *a, app_key_t k)
             /* The softkeys are the way into a rail: the arrows do nothing
              * here, so a row is only ever chosen by its own key. */
             return true;
-        case KEY_RIGHT: case KEY_LEFT: {
+        case KEY_RIGHT: {
             const panel_row_t *row = current_row(a);
-            panel_step(a, row, k == KEY_RIGHT ? +1 : -1);
+            panel_step(a, row, +1);
             return true;
         }
+        case KEY_LEFT:
+            /* The Range key goes back, as it did in the Buzz submenu
+             * (decision 0037): it is the way out of a rail. */
+            panel_back(a);
+            return true;
+        case KEY_UTILITY:                  /* out: the Utility menu takes over */
+            panel_close(a);
+            return false;
         default:
             panel_close(a);
             return false;                 /* leave and do its job */
         }
     }
     switch (k) {
+    case KEY_UTILITY: panel_close(a); return false;
     case KEY_UP: case KEY_F1:   panel_move(a, -1); return true;
     case KEY_DOWN: case KEY_F2: panel_move(a, +1); return true;
     case KEY_RIGHT: case KEY_F3: {
         /* A row with choices opens the modal (the whole list at once); a row
          * without them steps. LEFT always steps back one. */
         const panel_row_t *row = current_row(a);
-        if (row && nchoices(row_choices(row)) > 1 && !a->panel_pick) {
+        if (row && nchoices(row_choices(a, row)) > 1 && !a->panel_pick) {
             a->panel_pick = (uint8_t)(a->panel_sel + 1);
             a->panel_owner = k;                                  /* it cycles the choices */
             a->dirty = true;

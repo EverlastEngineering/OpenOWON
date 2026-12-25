@@ -258,7 +258,10 @@ run 300
 expect key3 NUM
 set jack_a 1
 key I
-key F5
+key F5                     # the rail
+key F1                     # INPUT: the modal
+key F1                     # the A jack
+key LEFT                   # take it
 set dci 0.45
 set dcv 4.10
 run 2000
@@ -289,6 +292,9 @@ expect menu dark
 key UTILITY
 key F5
 run 300
-key F5
+key F5                     # the rail
+key F1                     # INPUT: the modal
+key F1                     # the mA jack
+key LEFT                   # take it
 set jack_a 0
 run 300

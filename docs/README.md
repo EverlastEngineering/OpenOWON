@@ -23,7 +23,7 @@
 | [test-plan.md](test-plan.md) | **bench validation**: every function and feature against reference parts, pass limits, `bench-check.py` |
 | [bench.md](bench.md) | the debug-probe runbook, and what it found: our meter is readout-protected |
 | [ui-development.md](ui-development.md) | designing screens on the host |
-| [ui-panel-framework.md](ui-panel-framework.md) | the second level of menu: a page of rows per function |
+| [ui-panel-framework.md](ui-panel-framework.md) | the second level of menu: a page of rows per function, and the threshold alarm on it |
 | [power-controller.md](power-controller.md) | plan: our own ATtiny202 firmware (short-press power-on, battery, off-drain) |
 | [replacement-plan.md](replacement-plan.md) | milestones and acceptance criteria |
 | [wishlist.md](wishlist.md) | feasibility reasoning behind the backlog |

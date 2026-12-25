@@ -187,6 +187,13 @@ if (len >= 28 && b[27] >= 10 && b[27] <= 300) a->diode_threshold_mv = b[27] * 10
 An older, shorter record then still loads, and the new field keeps its
 default. Saving is debounced and power-safe; you don't call anything.
 
+The record has a **version** (`SETTINGS_VERSION`), and it is 2 since the
+threshold alarm (B64) came in: the reader takes version 1 as well, and
+reads the alarm's bytes only out of a version 2 record. A change that
+cannot be read back compatibly needs a new version and a branch in
+`settings_apply` for the old one - the alarm's 105-byte layout is in
+`docs/logs/0038a-the-buzz-alarm-on-every-screen.md`.
+
 ### 5. Put it on the screen
 
 For a preference, add a row to the Utility menu (`lib/app/menu.c`):

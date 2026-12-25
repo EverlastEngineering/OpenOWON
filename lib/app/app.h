@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "acquire.h"
+#include "buzz.h"
 #include "datalog.h"
 #include "savelist.h"
 #include "link.h"
@@ -320,7 +321,15 @@ typedef struct app {
     uint8_t   panel_sel;              /* the row under the cursor */
     uint8_t   panel_pick;             /* 0: none; else the row + 1 that opened the picker */
     app_key_t panel_owner;            /* the key that opened the picker: it cycles the choices */
-    int16_t   pset[MEAS_NFUNC][PANEL_NSLOT];   /* the functions' own settings */
+    /* The Buzz alarm (B64), per screen: the threshold in the screen's own
+     * base unit, the ladder's index, and the armed and sign bits. */
+    int32_t   buzz_th[BUZZ_NSCREEN];
+    uint8_t   buzz_step[BUZZ_NSCREEN];
+    uint16_t  buzz_armed_bits;
+    uint8_t   buzz_sign_bits;
+    bool      buzz_sounding;            /* the alarm is on: its hysteresis latch */
+    bool      buzz_powerup;             /* the armed state survives a power cycle */
+    int32_t   pset[MEAS_NFUNC][PANEL_NSLOT];   /* the functions' own settings */
     uint8_t   cal_sel;
 
     /* graph */
@@ -393,9 +402,13 @@ void app_sound(app_t *a, snd_event_t e);
  * -8 (a step is already running). Progress in a->cal_job. */
 int  app_ucal_start(app_t *a, bool gain, double target);
 void app_select(app_t *a, meas_fn_t fn);
+/* The value the digits show: REL subtracted, in SI. */
+double app_displayed(const app_t *a);
 /* Reconfigure the front end for the current function and range: the AFE, the
  * filter and the measurement window start again. */
 void app_restart(app_t *a);
+/* Clear the graph's history (the dBm reference moves the dBm figures). */
+void app_graph_reset(app_t *a);
 /* Does the board offer the A jack for the current functions? (On our meter AC
  * current has only the mA jack's lower ranges, 2026-11-16.) */
 bool app_jack_avail(const app_t *a);

@@ -1,0 +1,76 @@
+# The threshold alarm (B64): F5 opens the function's rail, its Buzz row
+# opens the alarm's own rail, and the alarm sounds when the reading is over
+# the threshold. Each expect is a check.
+
+set dcv 1.0
+run 1500
+expect reading 1.0000
+
+# F5: the function's rail, with the alarm's row on it.
+key F5
+run 500
+expect key3label BUZZ
+shot build/sim-72-buzz-rail.bmp
+
+# Buzz: the alarm's own rail, over the live reading.
+key F3
+run 500
+expect key1label BUZZ
+expect key2label THRES
+expect key3label STEP
+expect key4label SIGN
+expect key5label BACK
+expect key2 5.0V
+shot build/sim-73-buzz-alarm-rail.bmp
+
+# The threshold's modal: the ladder, the top range and the value as it is.
+key F2
+run 500
+shot build/sim-74-buzz-threshold-modal.bmp
+key LEFT
+run 500
+expect key2 5.0V
+
+# Arm the alarm: the BUZZ row's modal, OFF then ON.
+key F1
+run 500
+key F2
+run 500
+expect key1 ON
+key LEFT
+run 500
+
+# Below the threshold: quiet.
+set dcv 4.0
+run 1500
+expect beep off
+
+# Over it: the alarm sounds, and the reading is still there.
+set dcv 5.5
+run 1500
+expect reading 5.500
+expect beep on
+shot build/sim-75-buzz-alarm.bmp
+
+# The sign row: the positive side only by default, so a negative reading
+# does not set the alarm off.
+set dcv -5.5
+run 1500
+expect reading -5.500
+expect beep off
+
+# With the sign set to either side, it does.
+key F5
+run 500
+key F3
+run 500
+key F4
+run 500
+shot build/sim-76-buzz-sign-modal.bmp
+key F2
+run 500
+key LEFT
+run 500
+set dcv -5.5
+run 1500
+expect beep on

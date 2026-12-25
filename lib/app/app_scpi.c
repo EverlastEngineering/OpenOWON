@@ -13,6 +13,7 @@
  * run continuity (6) then diode (7), consistent with the swap users report.
  */
 #include "app.h"
+#include "buzz.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -1207,6 +1208,36 @@ static void h_link_wifi(scpi_t *s, const scpi_call_t *c)
     a->dirty = true;
 }
 
+/* ---- Buzz, the threshold alarm (B64) --------------------------------------- */
+
+/* Ours: the alarm's armed state and its threshold, on the screen on show.
+ * The other settings (the increment, the sign, the power-up row) are
+ * reached by name over SYST:SETT (setreg.c); on the panel they are in the
+ * alarm's own page. */
+static void h_buzz_state(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_reply(s, buzz_armed_at(a, BUZZ_DCV) ? "ON" : "OFF"); return; }
+    bool on;
+    if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
+    if (on && !buzz_threshold_at(a, BUZZ_DCV)) { scpi_error(s, SCPI_E_SETTINGS); return; }  /* no threshold */
+    buzz_set_armed_at(a, BUZZ_DCV, on);
+    a->dirty = true;
+}
+
+static void h_buzz_thr(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_replyf(s, "%.4f", buzz_threshold_at(a, BUZZ_DCV) / 1000.0); return; }
+    double v;
+    if (!c->argc || !scpi_parse_number(c->argv[0], &v) || v < 0 || v > 1000.0) {
+        scpi_error(s, SCPI_E_PARAM);
+        return;
+    }
+    buzz_set_threshold_at(a, BUZZ_DCV, (int32_t)lround(v * 1000.0));
+    a->dirty = true;
+}
+
 static const scpi_cmd_t cmds[] = {
     { "*IDN", h_idn }, { "*RST", h_rst }, { "*CLS", h_cls },
     { "SYSTem:ERRor[:NEXT]", h_err },
@@ -1231,6 +1262,7 @@ static const scpi_cmd_t cmds[] = {
     { "MEASure:POWer", h_meas_pow }, { "MEASure:ENERgy", h_meas_ener },
     { "MEASure:CHARge", h_meas_char }, { "MEASure:ENERgy:TIME", h_meas_etime },
     { "CALCulate:ENERgy:CLEar", h_ener_clear },
+    { "VOLTage:BUZZ[:STATe]", h_buzz_state }, { "VOLTage:BUZZ:THREshold", h_buzz_thr },
     { "CONFigure:VOLTage[:DC]", h_conf_vdc }, { "CONFigure:VOLTage:AC", h_conf_vac },
     { "CONFigure:CURRent[:DC]", h_conf_idc }, { "CONFigure:CURRent:AC", h_conf_iac },
     { "CONFigure:RESistance", h_conf_res }, { "CONFigure:FRESistance", h_conf_fres },

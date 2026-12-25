@@ -32,9 +32,15 @@ calibration is used as is and never modified.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
   input, PT1000 sensors, an extra DC volts digit (HI-RES), and a
   duty-cycle alarm for the 10 A input.
-- **A nicer meter to use:** eight colour themes, steady digits that don't
-  shift as the reading changes, an adjustable beeper with its own key-click
-  volume, an F5 shortcut key, and a backlight that dims without whining.
+- **A threshold alarm on every screen:** it sounds when the reading passes
+  a threshold you set. Each screen keeps its own threshold in its own
+  unit - DC and AC volts, DC and AC current, ohms, capacitance, frequency
+  (rate or period) and temperature - and the alarm follows the reading.
+- **A nicer meter to use:** a menu of its own on every function (F5 opens
+  it over the reading, and any setting that is a list opens a small box),
+  eight colour themes, steady digits that don't shift as the reading
+  changes, an adjustable beeper with its own key-click volume, and a
+  backlight that dims without whining.
   It switches itself off after an idle time or on an empty battery.
   Every setting is remembered.
 - **Standard SCPI remote control** over USB, compatible with stock's reply

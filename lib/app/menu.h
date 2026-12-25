@@ -66,6 +66,13 @@ typedef enum {
     MI_SERIAL,
     MI_SERIAL_SHOW,     /* issue #19: FULL, LAST 4, HIDDEN (EEVblog #342) */
     MI_CAL,
+    /* B64: the Buzz alarm, the screen on show (the other screens are a
+     * table change; docs/logs/0038a). The rows are only shown where the
+     * screen has an alarm. */
+    MI_BUZZ_TH,           /* the threshold */
+    MI_BUZZ_STEP,         /* the increment the arrows move it by */
+    MI_BUZZ_SIGN,         /* either sign, or the positive one only */
+    MI_BUZZ_PWR,          /* the armed state survives a power cycle */
     MI_BATTERY,
     MI_COUNT
 } menu_item_t;

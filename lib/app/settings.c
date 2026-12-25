@@ -50,6 +50,7 @@
 #include "settings.h"
 
 #include "app.h"
+#include "buzz.h"
 #include "store.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
@@ -62,7 +63,7 @@ _Static_assert(SETTINGS_MAX_LEN <= STORE_MAX_PAYLOAD, "a settings record must fi
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
-    if (cap < 56) return 0;
+    if (cap < SETTINGS_USED) return 0;
     b[0] = (uint8_t)a->fn;
     for (int f = 0; f < MEAS_NFUNC; f++) b[1 + f] = (uint8_t)a->range[f];
     b[12] = a->autorange;
@@ -109,12 +110,30 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    return 56;
+    /* B64: the Buzz alarm, every screen's own (docs/logs/0038a, section 6):
+     * the nine thresholds in the screens' own base units, the nine ladder
+     * indices, the armed bits, the sign bits and the power-up row. */
+    for (int i = 0; i < BUZZ_NSCREEN; i++) {
+        uint32_t th = (uint32_t)a->buzz_th[i];
+        b[56 + i * 4] = (uint8_t)th;
+        b[57 + i * 4] = (uint8_t)(th >> 8);
+        b[58 + i * 4] = (uint8_t)(th >> 16);
+        b[59 + i * 4] = (uint8_t)(th >> 24);
+    }
+    for (int i = 0; i < BUZZ_NSCREEN; i++) b[92 + i] = a->buzz_step[i];
+    b[101] = (uint8_t)a->buzz_armed_bits;
+    b[102] = (uint8_t)(a->buzz_armed_bits >> 8);
+    b[103] = a->buzz_sign_bits;
+    b[104] = (uint8_t)a->buzz_powerup;
+    return SETTINGS_USED;
 }
 
 void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
 {
-    if (version != SETTINGS_VERSION || len < 20) return;
+    /* Version 1 is the record before the Buzz: it is read, but the alarm's
+     * bytes are not there (docs/logs/0038a, section 7). */
+    if (version != SETTINGS_VERSION && version != 1) return;
+    if (len < 20) return;
     for (int f = 0; f < MEAS_NFUNC; f++)
         if (b[1 + f] < meas_nranges((meas_fn_t)f)) a->range[f] = b[1 + f];
     if (b[0] < MEAS_NFUNC) a->fn = b[0] == MEAS_OHM4 ? MEAS_OHM2 : (meas_fn_t)b[0];   /* no 4-wire */
@@ -178,5 +197,23 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 56) {
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
+    }
+    if (version >= 2 && len >= SETTINGS_USED) {        /* B64: the Buzz alarm */
+        for (int i = 0; i < BUZZ_NSCREEN; i++) {
+            uint32_t th = (uint32_t)b[56 + i * 4] | (uint32_t)b[57 + i * 4] << 8
+                        | (uint32_t)b[58 + i * 4] << 16 | (uint32_t)b[59 + i * 4] << 24;
+            if (th <= (uint32_t)buzz_screens[i].ceiling) a->buzz_th[i] = (int32_t)th;
+        }
+        for (int i = 0; i < BUZZ_NSCREEN; i++)
+            if (b[92 + i] < buzz_screens[i].steps) a->buzz_step[i] = b[92 + i];
+        a->buzz_armed_bits = (uint16_t)(b[101] | b[102] << 8);
+        a->buzz_sign_bits = b[103];
+        if (b[104] <= 1) a->buzz_powerup = b[104];
+        /* A screen with no threshold cannot be armed, and the sign only
+         * means something on the screens that can read negative. */
+        for (int i = 0; i < BUZZ_NSCREEN; i++) {
+            if (!a->buzz_th[i]) a->buzz_armed_bits &= (uint16_t)~(1u << i);
+            if (!buzz_screens[i].bipolar) a->buzz_sign_bits &= (uint8_t)~(1u << i);
+        }
     }
 }

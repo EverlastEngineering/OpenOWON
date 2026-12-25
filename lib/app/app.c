@@ -1,5 +1,6 @@
 /* The meter application. See app.h and docs/app.md. */
 #include "app.h"
+#include "buzz.h"
 #include "clock.h"
 
 #include <math.h>
@@ -64,6 +65,10 @@ static void stats_reset(app_t *a)
     a->st_sum = 0.0;
     a->st_n = 0;
 }
+
+/* The graph's history: the panel clears it too (the dBm reference moves the
+ * dBm figures), so it is not private to this file. */
+void app_graph_reset(app_t *a);
 
 static void graph_reset(app_t *a)
 {
@@ -175,6 +180,7 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
+    a->buzz_powerup = true;               /* B64: the armed state comes back */
 }
 
 /* F5 where it has no job of its own: the shortcut chosen in Utility -> F5 KEY.
@@ -219,6 +225,8 @@ void app_apply_prefs(app_t *a)
     a->dirty = true;
 }
 
+void app_graph_reset(app_t *a) { graph_reset(a); }
+
 void app_init(app_t *a, const platform_t *p)
 {
     memset(a, 0, sizeof *a);
@@ -228,6 +236,7 @@ void app_init(app_t *a, const platform_t *p)
     a->autorange = true;
     a->rg_k = a->rg_down_k = -1;         /* issue #32: no range left upwards yet */
     prefs_defaults(a);
+    buzz_defaults(a);
     a->fn = MEAS_DCV;
 
     /* Power-on settings, if this board persists them. */
@@ -238,6 +247,8 @@ void app_init(app_t *a, const platform_t *p)
         int n = store_load(&a->store, buf, sizeof buf, &ver);
         if (n > 0) settings_apply(a, buf, (size_t)n, ver);
     }
+    /* B64: the alarm comes back armed only if the user asked for that. */
+    if (!a->buzz_powerup) a->buzz_armed_bits = 0;
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
     stats_reset(a);
@@ -628,9 +639,11 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
 
+        else if (a->f5_key == F5_OFF) { }             /* the user turned F5 off */
         else if (panel_page_for(a) != PANEL_NONE) {
-            /* The function has a menu of its own, so F5 is "More": the
-             * panel framework (docs/ui-panel-framework.md). */
+            /* The function has a rail of its own, so F5 is "More": the
+             * panel framework (docs/ui-panel-framework.md). The screens
+             * without one keep the shortcut they always had. */
             panel_open(a, panel_page_for(a));
         }
         else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && app_jack_avail(a)) {   /* mA jack <-> A jack */
@@ -639,10 +652,6 @@ APP_COLD void app_key(app_t *a, app_key_t k)
             app_restart(a);
         }
         else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) { }    /* no A jack: F5 greyed */
-        else if (a->math == MATH_DBM) {
-            a->rref_idx = (a->rref_idx + 1) % MEAS_NRREF;
-            graph_reset(a);                                    /* the dBm figures move */
-        }
         else f5_shortcut(a);                                   /* F5 is free here */
         break;
     case KEY_MATH:   /* off -> STATS -> dBm -> dB -> off; dBm and dB in volts only (issue #28) */
@@ -675,9 +684,14 @@ static bool rel_volts(const app_t *a)
     return a->rel && !db_on(a);
 }
 
-static double displayed(const app_t *a)
+double app_displayed(const app_t *a)
 {
     return rel_volts(a) ? a->value - a->rel_value : a->value;
+}
+
+static double displayed(const app_t *a)
+{
+    return app_displayed(a);
 }
 
 /* Volts to what MATH shows: dBm into the reference impedance, or dB against
@@ -1427,6 +1441,7 @@ void app_step(app_t *a)
         a->last_update = now;
         update(a);
     }
+    buzz_alarm(a);                             /* B64: the alarm follows the digits */
     sound_out(a, p->millis());
     persist(a, now);
     /* Recording every 15 ms makes every sample a change; a frame costs
@@ -2026,7 +2041,8 @@ void app_build_view(app_t *a)
         key(v, 3, "-", 0);
         key(v, 4, "BACK", 0);
     }
-    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "MORE", 0);   /* the function's own menu */
+    else if (panel_page_for(a) != PANEL_NONE && a->f5_key != F5_OFF)
+        key(v, 4, "MORE", 0);                        /* the function's own rail */
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
         if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */

@@ -50,27 +50,37 @@ shot build/sim-34-beep-settings.bmp
 key UTILITY
 run 300
 
-# F5 KEY (0.2.0, forum #326): in DC volts F5 steps the speed, through ULO
-# and VLO since issue #70: LOW, MID, HIGH, ULO, VLO, LOW.
+# F5 (0.2.0, forum #326): the speed is a row of the function's rail now
+# (docs/ui-panel-framework.md). F5 opens the rail and its SPEED row steps
+# the speed, through ULO and VLO since issue #70: LOW, MID, HIGH, ULO,
+# VLO, LOW. The modal takes the choice with the Range key.
 run 300
-expect key5 LOW
+expect key5label MORE
 key F5
 run 300
-expect key5 MID
-key F5
-key F5
+expect key1label SPEED
+expect key1 LOW
+key F1                 # SPEED: the modal
+key F2                 # the next speed
 run 300
-expect key5 ULO
-key F5
+expect key1 MID
+key F1                 # HIGH
+key F1                 # ULO
 run 300
-expect key5 VLO
+expect key1 ULO
+key F1                 # VLO
+run 300
+expect key1 VLO
 # VLO: the mean of each second, at LOW's conversion rate
 set dcv 1.5
 run 2500
 expect reading 1.5000
-key F5
+key F1                 # LOW: it wraps round
 run 300
-expect key5 LOW
+expect key1 LOW
+key LEFT               # take it
+key LEFT               # back to the measurement
+run 300
 
 # CLICK VOLUME (0.2.0, forum #325): its own level, down to OFF.
 menu CLICK VOLUME
@@ -161,7 +171,10 @@ run 300
 expect status
 set jack_a 1
 key I
-key F5                     # the A jack
+key F5                     # the rail
+key F1                     # INPUT: the modal
+key F1                     # the A jack
+key LEFT                   # take it
 set dci 0.45
 set dcv 12.0
 run 2000
@@ -176,7 +189,10 @@ expect key5 POWER
 shot build/sim-39-power.bmp
 key F5
 run 300
-key F5                     # back to the mA jack
+key F5                     # the rail
+key F1                     # INPUT: the modal
+key F1                     # the mA jack
+key LEFT                   # take it
 set jack_a 0
 
 # Saved readings (0.2.0, forum #331): a list in mixed units. RECORD twice
@@ -297,7 +313,7 @@ run 1500
 expect reading 0.00
 expect unit dBm
 expect sub 0.7746 V AC   REF 600 Ω
-expect key5 600
+expect key5label MORE     # F5 opens the rail; the reference is in it
 shot build/sim-46-dbm.bmp
 key MATH                   # dB
 run 1500
