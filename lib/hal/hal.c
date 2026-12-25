@@ -66,17 +66,28 @@ static bool clock_72m_irc8m(void)
     return true;
 }
 
-void hal_early_init(void)
+/* noinline: scripts/test_boot_irq_emu.py finds its end by this symbol. */
+__attribute__((noinline)) void hal_early_init(void)
 {
     clock_ok = clock_72m_irc8m();
 
     /* Our own vector table. Stock leaves VTOR at the bootloader's table and
-     * relies on it forwarding; we do not. Must precede any interrupt. */
+     * relies on it forwarding; we do not. Must precede any interrupt:
+     * src/reset.S keeps them off from reset until here (the bootloader
+     * hands over with its own USART0 receive interrupt live). */
     __disable_irq();
     SCB->VTOR = (uint32_t)&_app_start;
     __DSB();
     __ISB();
     SysTick_Config(SystemCoreClock / 1000u);
+    /* The bootloader also leaves USART0's receive interrupt enabled. Bytes
+     * that arrived since reset (at a baud rate the clock change has since
+     * made wrong) would raise it the moment interrupts are on: in a build
+     * without the serial port that is the default handler, a hang. Off until
+     * serial_board_init() sets the port up again. */
+    USART_CTL0(USART0) &= ~USART_CTL0_RBNEIE;
+    NVIC_DisableIRQ(USART0_IRQn);
+    NVIC_ClearPendingIRQ(USART0_IRQn);
     __enable_irq();
     rtt_init();
 }
