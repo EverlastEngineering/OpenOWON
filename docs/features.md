@@ -80,6 +80,8 @@ back to the measurement. The jack is on the range line anyway ("500 mA",
 Other functions will get menus the same way: a page of rows, one engine for
 all of them (docs/ui-panel-framework.md).
 
+<img src="screens/panel-dc-current.png" width="480" alt="The current functions' menu">
+
 ### Other keys
 
 | Key | Does |

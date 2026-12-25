@@ -137,6 +137,8 @@ One real consumer: the **DC and AC current** functions get a page with the
 - While **SAVE KEY** is on, F5 still saves; the page is not reachable then
   (see the open questions).
 
+<img src="screens/panel-dc-current.png" width="480" alt="The DC current page">
+
 Everything else is unchanged: the Utility menu, the Buzz work, the other
 functions' F5.
 
