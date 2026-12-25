@@ -860,6 +860,13 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
     const int w = SCR_W - RAIL_W;
     const int rowh = 26, head = 26, pad = 10;
     int rows = n > 6 ? 6 : n;
+    /* A long list scrolls: the row under the cursor stays in view. */
+    int first = 0;
+    if (n > rows) {
+        first = sel - rows / 2;
+        if (first < 0) first = 0;
+        if (first > n - rows) first = n - rows;
+    }
     int bw = w - 60, bx = (w - bw) / 2;
     int bh = head + pad + rows * rowh + pad;
     /* Below the reading, so the number stays visible; a long list moves up
@@ -873,11 +880,12 @@ void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
     fb_text(f, bx + 12, by + 6, title, 1, th->chrome_fg);
     for (int i = 0; i < rows; i++) {
         int y = by + head + pad + i * rowh;
-        if (i == sel) {
+        const char *it = items[i + first] ? items[i + first] : "";
+        if (i + first == sel) {
             fb_rect(f, bx + 4, y - 4, bw - 8, rowh - 4, th->accent);
-            fb_text(f, bx + 12, y, items[i] ? items[i] : "", 2, th->bg);
+            fb_text(f, bx + 12, y, it, 2, th->bg);
         } else {
-            fb_text(f, bx + 12, y, items[i] ? items[i] : "", 2, th->fg);
+            fb_text(f, bx + 12, y, it, 2, th->fg);
         }
     }
 }

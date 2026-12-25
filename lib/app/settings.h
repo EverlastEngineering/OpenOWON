@@ -12,8 +12,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SETTINGS_VERSION        1
-#define SETTINGS_MAX_LEN      112    /* = STORE_MAX_PAYLOAD; 56 used (issues #19, #24, #28) */
+#define SETTINGS_VERSION        2      /* 2: the Buzz alarm's bytes (B64) */
+#define SETTINGS_MAX_LEN      112    /* = STORE_MAX_PAYLOAD; 105 used (issues #19, #24, #28, B64) */
+#define SETTINGS_USED         105    /* the bytes the record uses */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */

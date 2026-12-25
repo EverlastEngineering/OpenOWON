@@ -220,6 +220,9 @@ var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digit
               ['Power', ['auto_off', 'low_batt_off', 'power_off']],
               ['Measurement', ['speed', 'f5_key', 'cont_threshold', 'diode_threshold', 'temp_unit', 'cj_offset', 'rtd_leads', 'dbm_ref', 'db_ref']],
               ['Sound', ['beeper', 'beep_pitch', 'beep_volume', 'beep_style', 'beep_attack', 'beep_release', 'beep_glide', 'beep_pattern', 'click_len', 'click_volume']],
+              ['Alarm', ['buzz_threshold', 'buzz_threshold_acv', 'buzz_threshold_dci', 'buzz_threshold_aci', 'buzz_threshold_ohm', 'buzz_threshold_cap', 'buzz_threshold_freq', 'buzz_threshold_freq_period', 'buzz_threshold_temp',
+                         'buzz_step', 'buzz_step_acv', 'buzz_step_dci', 'buzz_step_aci', 'buzz_step_ohm', 'buzz_step_cap', 'buzz_step_freq', 'buzz_step_freq_period', 'buzz_step_temp',
+                         'buzz_sign', 'buzz_sign_dci', 'buzz_sign_temp', 'buzz_powerup']],
               ['System', ['wifi', 'wifi_setup', 'baud', 'terminal', 'defaults', 'version', 'model', 'clock', 'serial', 'serial_show', 'cal', 'battery']]];
 var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the meter', bargraph: 'Bar graph', fixed_digits: 'Fixed-width digits', hires: 'HI-RES: one more digit in DC volts (resolution, not accuracy)', batt_gauge: 'Battery gauge',
   speed: 'Speed', cont_threshold: 'Continuity threshold (Ω)', diode_threshold: 'Diode threshold (0.1 V)', temp_unit: 'Temperature unit',
@@ -228,7 +231,14 @@ var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the met
   beep_pattern: 'Pattern', click_len: 'Click length (ms)', click_volume: 'Click volume (%, 0 = off)', f5_key: 'F5 key (shortcut)', wifi: 'Wi-Fi', wifi_setup: 'Wi-Fi setup mode', baud: 'Baud (USB side)',
   terminal: 'Terminal mode', defaults: 'Load defaults', version: 'Firmware', model: 'Model', clock: 'Clock', serial: 'Serial number', serial_show: 'Serial number shows',
   cal: 'Calibration', battery: 'Battery', auto_off: 'Switch off after (no keys)', low_batt_off: 'Switch off on an empty battery',
-  power_off: 'Switch off now' };
+  power_off: 'Switch off now',
+  buzz_threshold: 'Buzz threshold (DC V, mV)', buzz_threshold_acv: 'Buzz threshold (AC V, mV)', buzz_threshold_dci: 'Buzz threshold (DC I, µA)',
+  buzz_threshold_aci: 'Buzz threshold (AC I, µA)', buzz_threshold_ohm: 'Buzz threshold (Ω)', buzz_threshold_cap: 'Buzz threshold (nF)',
+  buzz_threshold_freq: 'Buzz threshold (Hz)', buzz_threshold_freq_period: 'Buzz threshold (period, µs)', buzz_threshold_temp: 'Buzz threshold (0.1 °C)',
+  buzz_step: 'Buzz step (DC V)', buzz_step_acv: 'Buzz step (AC V)', buzz_step_dci: 'Buzz step (DC I)', buzz_step_aci: 'Buzz step (AC I)',
+  buzz_step_ohm: 'Buzz step (Ω)', buzz_step_cap: 'Buzz step (nF)', buzz_step_freq: 'Buzz step (Hz)', buzz_step_freq_period: 'Buzz step (period, µs)',
+  buzz_step_temp: 'Buzz step (0.1 °C)', buzz_sign: 'Buzz sign (DC V)', buzz_sign_dci: 'Buzz sign (DC I)', buzz_sign_temp: 'Buzz sign (temperature)',
+  buzz_powerup: 'Buzz stays armed across power cycles' };
 var esc = OO.esc;
 function renderSettings() {
   var by = {}; meter.settings.forEach(function (d) { by[d.name] = d; });

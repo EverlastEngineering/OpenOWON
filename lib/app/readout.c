@@ -149,7 +149,7 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
     return n < 0 ? 0u : (size_t)n;
 }
 
-static const char *prefix(int e)
+const char *readout_prefix(int e)
 {
     switch (e) {
     case -9: return "n";
@@ -160,6 +160,8 @@ static const char *prefix(int e)
     default: return "";
     }
 }
+
+static const char *prefix(int e) { return readout_prefix(e); }
 
 const char *readout_unit(meas_fn_t fn, int range, bool period)
 {

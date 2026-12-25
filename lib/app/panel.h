@@ -34,7 +34,7 @@
 struct app;
 
 /* One of a row's choices: a name to show and the value it stands for. */
-typedef struct { const char *name; int16_t value; } panel_choice_t;
+typedef struct { const char *name; int32_t value; } panel_choice_t;
 
 /* What a row is. */
 typedef enum {
@@ -53,8 +53,8 @@ typedef struct {
     const panel_choice_t *choices;  /* the choices: the modal's list (may be NULL) */
     uint8_t kind;               /* a panel_kind_t */
     uint8_t slot;               /* the setting slot, or the hook id */
-    int16_t min, max;           /* PANEL_NUM: the range */
-    int16_t step;               /* PANEL_NUM: the step per press */
+    int32_t min, max;           /* PANEL_NUM: the range */
+    int32_t step;               /* PANEL_NUM: the step per press */
     uint8_t page;               /* PANEL_PAGE: the page to open */
 } panel_row_t;
 
@@ -74,15 +74,17 @@ typedef enum {
     PANEL_NEED_AJACK         /* the A jack for the current functions */
 } panel_need_t;
 
-/* A page: a list of rows with a title. `owner` is the function the page
- * belongs to; PANEL_ANY is a page every function gets. */
+/* A page: a list of rows with a title. `owner` is the set of functions the
+ * page belongs to (a mask, so one page can serve several screens); a linked
+ * page is not offered by F5 on its own, it is opened by a row. */
 typedef struct {
     const char *title;
     const panel_row_t *rows;
     uint8_t nrows;
-    uint8_t owner;
+    uint16_t owner;            /* a mask of functions; PANEL_ANY is every one */
     uint8_t need;              /* a panel_need_t */
     uint8_t view;              /* a panel_view_t */
+    bool linked;               /* opened by a row, not by F5 */
 } panel_page_t;
 
 /* The rows whose value is the meter's own, not a setting. A hook says what
@@ -92,15 +94,39 @@ typedef struct {
 typedef enum {
     PANEL_H_NONE = 0,
     PANEL_H_INPUT,       /* the jack: mA or A (the current functions) */
-    PANEL_H_RANGE        /* the range, read-only */
+    PANEL_H_RANGE,       /* the range, read-only */
+    PANEL_H_BUZZ_ARMED,  /* the Buzz alarm: on or off */
+    PANEL_H_BUZZ_TH,     /* the Buzz threshold, in the screen's base unit */
+    PANEL_H_BUZZ_STEP,   /* the Buzz increment: an index into the ladder */
+    PANEL_H_BUZZ_SIGN,   /* the Buzz sign: the positive one, or either */
+    PANEL_H_BUZZ_PWR,    /* the armed state survives a power cycle */
+    PANEL_H_SPEED,       /* the conversion speed */
+    PANEL_H_BEEPER,      /* the beeper, on or off */
+    PANEL_H_DBM_REF,     /* the dBm reference impedance */
+    PANEL_H_THEME        /* the theme */
 } panel_hook_t;
 
 /* A hook's choices and its value. */
-const panel_choice_t *panel_hook_choices(uint8_t hook);
-int16_t panel_hook_value(const struct app *a, uint8_t hook);
-void panel_hook_set(struct app *a, uint8_t hook, int16_t value);
+const panel_choice_t *panel_hook_choices(const struct app *a, uint8_t hook);
+int32_t panel_hook_value(const struct app *a, uint8_t hook);
+void panel_hook_set(struct app *a, uint8_t hook, int32_t value);
+/* How much a press moves a hook's value by (it may be its own step). */
+int32_t panel_hook_step(const struct app *a, uint8_t hook);
+/* How a hook's value reads ("12mV", "mA"): it may not be a plain number. */
+void panel_hook_text(const struct app *a, uint8_t hook, char *out, size_t cap);
 
-#define PANEL_ANY   0xffu        /* a page every function gets */
+/* The pages that ship, by id. The table is a pointer, so a test can offer
+ * pages of its own, but the ids below are the ones the rows refer to. */
+enum {
+    PANEL_PAGE_NONE = 0,
+    PANEL_PAGE_DCI = 1,        /* the current functions: the input */
+    PANEL_PAGE_ACI = 2,
+    PANEL_PAGE_MAIN = 3,       /* what every screen's rail offers */
+    PANEL_PAGE_ALARM = 4,      /* the Buzz alarm's own rows */
+    PANEL_PAGE_SETTINGS = 5    /* the second level: the meter's own settings */
+};
+
+#define PANEL_ANY   0xffffu      /* a page every function gets */
 #define PANEL_NONE  0xffu        /* no such page */
 #define PANEL_NSLOT 8             /* settings a function may have */
 #define PANEL_STACK 3             /* how deep the pages nest */

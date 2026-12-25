@@ -64,27 +64,63 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | on DC and AC current, **More**: the function's own menu, with the input (mA or A) on it. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value, or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | **More** on every screen that has a menu of its own: the softkeys become the function's rail, and the reading stays on screen (see below). On continuity and diode, which have no menu, a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
 
 ### The function's own menu
 
-DC and AC current have a menu of their own. Press **F5** and the softkeys
-become the menu while **the reading stays on screen and keeps updating**:
-**Input** on the first key, three empty keys, and **Back** on the last.
-**F1** opens a small box below the reading with the two jacks - mA and A.
-Press **F1** again to cycle to the next one (the number changes as you
-watch), the up and down arrows cycle too, and the **Range** key takes the
-highlighted one and closes the box. The softkeys are the way into the menu;
-the arrows do nothing while it is open.
+Most functions have a menu of their own. Press **F5** and the softkeys
+become the menu while **the reading stays on screen and keeps updating**.
 
-Other functions will get menus the same way: a page of rows, one engine for
-all of them, and the same box for any setting that is a list (docs/ui-panel-framework.md).
+| screen | the softkeys |
+| --- | --- |
+| DC volts, AC volts, ohms, capacitance, frequency, temperature | **Speed**, **Theme**, **Buzz**, **Exit**, **More** |
+| DC current, AC current | **Input**, **Speed**, **Theme**, **Buzz**, **More** |
+| continuity, diode | none: F5 keeps the shortcut (Utility → F5 key) |
+
+**More** opens the second level: **Beeper**, **At Pwr**, **dB Ref**,
+**Exit**, **Back** - the meter's own settings, the ones that are not the
+function's. **Exit** closes the menu; the **Range** key goes back a level
+and, at the first level, closes it.
+
+**Input** (the current functions) opens a small box below the reading with
+the two jacks - mA and A. Press **Input** again to cycle to the next one
+(the number changes as you watch), the up and down arrows cycle too, and
+the **Range** key takes the highlighted one and closes the box. The
+softkeys are the way into the menu; the arrows do nothing while it is open.
 
 The jack is on the range line anyway ("500 mA", "5 A"), so the menu is only
 needed to change it.
+
+### The threshold alarm (Buzz)
+
+The alarm sounds when the reading passes a threshold you set. Every screen
+that has an alarm keeps **its own** threshold, in **its own** unit: DC and
+AC volts (5.0 V by default), DC and AC current (5.0 mA), ohms (500 Ω),
+capacitance (5.0 µF), frequency (1.0 kHz, or 100.0 ms in period mode) and
+temperature (100.0 °C).
+
+Press **F5** for the menu, then **Buzz**, and the alarm's own keys appear:
+**Buzz** (on or off), **Thres** (the threshold), **Step** (the increment
+the threshold moves by), **Sign** (the positive side only, or either side -
+only where the reading can go negative), and **Back**.
+
+**Thres** opens a box below the reading with the screen's own ladder -
+every decade of its base unit, from 1 mV to 100 V on DC volts - and the
+screen's top range, and the threshold as it is now. Pick one and the
+threshold is that value. **Step** picks the increment the threshold moves
+by, the same ladder.
+
+The alarm follows the reading: it sounds when the reading is over the
+threshold, and it stops a little below it (a band of one per cent, at
+least two counts), so a reading sitting on the threshold does not
+stutter. A threshold of zero is no threshold: the alarm comes off.
+
+The alarm's armed state and its threshold are remembered across a power
+cycle (Utility → **Buzz at power up**; the row is in the second level, as
+**At Pwr**).
 
 <img src="screens/panel-dc-current.png" width="480" alt="The current functions' menu">
 

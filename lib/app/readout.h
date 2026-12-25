@@ -76,6 +76,9 @@ size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double s
 
 /* Unit label for the range, e.g. "mV DC", "kOhm", "uF", "Hz", "C". */
 const char *readout_unit(meas_fn_t fn, int range, bool period);
+/* The SI prefix for an exponent ("m", "k", ""): the table the reading and the
+ * Buzz threshold share, so they cannot disagree about what "4.7k" means. */
+const char *readout_prefix(int exp);
 
 /* Short range label for the footer, e.g. "5 V", "500 kOhm". */
 size_t readout_range_label(char *out, size_t cap, meas_fn_t fn, int range);

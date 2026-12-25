@@ -124,12 +124,19 @@ A tree of rails falls out of this:
 ```
 Rail2 (DC volts)     SPEED  THEME  BUZZ  EXIT  MORE
   -> BuzzRail        BUZZ  THRES  STEP  SIGN  BACK
-  -> Rail3           SETTLE  LOGIC  (blank)  EXIT  (blank)
+  -> Rail3 (SETTINGS) BEEPER  AT PWR  dB REF  EXIT  BACK
+
+Rail2 (DC current)   INPUT  SPEED  THEME  BUZZ  MORE
 ```
 
 Each rail is a page; each page is a table; the soft keys are the rows in
 order; **MORE** is a row that opens a page, **BACK** goes back a level, and
 **EXIT** closes the panel.
+
+The rails **pack** their rows: a row the screen does not have (the sign row
+only means something where the reading can go negative) leaves the *last*
+key empty rather than a hole in the middle, so the keys a user reads are
+always the first ones.
 
 ### The picker (the modal)
 
@@ -150,7 +157,9 @@ Its keys (2026-12-25, from using it):
 The box sits **below the reading**, so the number stays visible while the
 choice is made; a list too long for the space moves up to fit. Its title is
 the label of the row that opened it ("INPUT"), so the box says what it is
-about.
+about. A list longer than the box holds **scrolls**: the row under the
+cursor stays in view, which is what the alarm's threshold list (the ladder,
+the top range and the value as it is now) and the dBm reference list need.
 
 In a rail with no modal open, the arrows do nothing: the softkeys are the
 way in, and a row is only ever chosen by its own key.
@@ -168,7 +177,7 @@ PRs and ours, 128,304 bytes):
 | the current functions' page (a title and five rows) | 168 |
 | a second function's page over the same rows | 48 (the title and the descriptor) |
 | a page with four generic rows | 176 (about 35 a row: a 20-byte descriptor and the label) |
-| **the whole branch: the engine, the rail mode and two pages** | **2,696** |
+| **the engine, the rail mode and two pages** | **2,696** |
 
 RAM: 220 bytes (176 for the settings - 11 functions x 8 slots x 2 - and 8
 for the state).
@@ -183,44 +192,74 @@ for a full page, **64** for a rail page, over the same rows. That is the
 scalability answer: ten functions with a menu of their own is about 600
 bytes of tables, not ten bespoke screens.
 
+**With the alarm on it**, the whole branch is **137,356 bytes** on the
+`xdm1241-ui` image (the merged stack is 128,304), so the framework and the
+threshold alarm together cost **9,052 bytes**, of which the alarm's own
+tables are about 500 (nine screens x a row of six fields) and its names
+over SCPI (22 of them) about 1,000. The rest is the engine and the pages.
+
 The engine is not free, and it should not have to be: it replaces the Buzz
 submenu and its two modals, which are written by hand.
 
 ## What ships in this branch
 
-One real consumer: the **DC and AC current** functions get a **rail** page
-with the **INPUT** row, the mA jack or the A jack.
+Two real consumers: the **threshold alarm** (B64) and the **DC and AC
+current** functions' input.
 
-- F5 on the current screens is now **More**, and the rail opens over the
-  measurement: the reading stays on screen and keeps updating, and the
-  softkeys become INPUT, (empty), (empty), (empty), BACK.
-- F1 switches the jack, and the number changes as you watch.
-- The jack is on screen without opening anything: the range line says
-  "500 mA" or "5 A".
+### The rails
+
+Every function with something to set gets a rail, and F5 is **More** on all
+of them:
+
+| screen | the rail (F1..F5) |
+| --- | --- |
+| DC volts, AC volts, ohms, capacitance, frequency, temperature | SPEED, THEME, BUZZ, EXIT, MORE |
+| DC current, AC current | INPUT, SPEED, THEME, BUZZ, MORE |
+| continuity, diode | none: they keep the old F5 (the shortcut) |
+
+- The rail opens **over the measurement**: the reading stays on screen and
+  keeps updating, and the softkeys become the rows.
+- **MORE** opens the second level (Rail3): BEEPER, AT PWR, dB REF, EXIT,
+  BACK - the meter's own settings, the ones that are not the function's.
+- **EXIT** closes the panel; the Range key (LEFT) goes back a level and,
+  at the first level, closes it.
 - A board with no A jack (the XDM1041's AC current) keeps the old F5, and
-  the page is not offered.
-- While **SAVE KEY** is on, F5 still saves; the page is not reachable then
+  the current functions' rail is not offered.
+- While **SAVE KEY** is on, F5 still saves; the rail is not reachable then
   (see the open questions).
+
+### The alarm
+
+The **threshold alarm** is the framework's second consumer, and it is the
+one that shows what the framework is for: the alarm's own rail (BUZZ,
+THRES, STEP, SIGN, BACK) is a table of five rows, and the threshold's
+ladder is a list in the modal, not a screen of its own.
+
+- Every screen with an alarm has one (DC and AC volts, DC and AC current,
+  ohms, capacitance, both frequency screens and temperature), each with its
+  own threshold in its own unit, its own ladder and its own armed state.
+- The threshold's modal lists the screen's ladder, the screen's top range
+  and the value as it is now, so the user picks a decade and sees where the
+  threshold is.
+- The sign row is only there where the reading can go negative; the rail
+  packs its rows, so the other screens show BUZZ, THRES, STEP, BACK.
 
 <img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
 
 <img src="screens/panel-input-modal.png" width="480" alt="The input's modal, over the live reading">
 
-
-Everything else is unchanged: the Utility menu, the Buzz work, the other
-functions' F5.
-
 ## Open questions
 
 These are the decisions the framework needs before more functions use it.
 
-1. **What happens to the F5 shortcut?** Today F5 is SPEED (by default),
-   BEEPER or THEME, chosen in Utility → F5 key. If F5 is "More" on a
-   function, the shortcut has nowhere to live. The natural answer is a
-   common page that every function's menu opens onto: SPEED, BEEPER and
-   THEME become rows of a page that is paid for once. The question is
-   whether the Utility → F5 key setting survives (as "which rows the common
-   page shows"?) or goes away.
+1. **What happens to the F5 shortcut?** **Answered (2026-12-25):** F5 is
+   "More" on every screen that has a rail, and the shortcut's three
+   settings became rows of that rail (SPEED, THEME, and the BEEPER in the
+   second level). The Utility → F5 key setting now chooses what F5 does
+   where there is **no** rail (continuity and diode), and OFF turns F5 off
+   everywhere - with no rail, because the rail is only reachable with F5.
+   The cost of that answer: on most screens the shortcut is now two
+   presses (F5, then the row) instead of one.
 2. **SAVE KEY and F5 both want the key.** The framework's answer so far:
    SAVE wins and the panel is unreachable while SAVE KEY is on. The better
    answer is a SAVE row in the page, but a row that appears and disappears
@@ -236,27 +275,23 @@ These are the decisions the framework needs before more functions use it.
    (only the ones that were changed are written) is needed if they are to
    survive.
 5. **How deep do the levels go?** The stack is three deep (a function's
-   page, a sub-page, a sub-sub-page). The Buzz submenu wants two levels of
-   its own (the submenu, and the modal over it). Is three enough?
-6. **The Buzz feature's bespoke screens.** Its submenu, its step ladder and
-   its view-modes modal are hand-written. Moving them onto the framework
-   would save their flash (they are the same shape as the picker and the
-   page) and would make the alarm's settings per function for free. That is
-   the framework's first real test, and it is the other agent's work: it
-   should be done as one change, not two.
-7. **The rail's empty rows.** SPEED, BEEPER and THEME are the meter's own
-   state, so each needs a hook (a case in a switch) to act on it, and each
-   hook costs code. The alternative is a row kind that names a field in the
-   app (the speed is a byte, the theme an index, the beeper a flag), which
-   would make all three rows free. This is the same question as (1), seen
-   from the rail.
-8. **The common page's rows are hooks.** SPEED, BEEPER and THEME are the
-   meter's own state, so each is a hook, and each costs code. The cheaper
-   way is for the common page's rows to *be* the settings they change (the
-   speed is already a byte in the app; the theme an index; the beeper a
-   flag) - but then the page would need a way to name a field in the app
-   rather than a slot in `pset`. A third row kind, "a named app field",
-   would cover all three at once.
+   rail, the alarm's rail, and the second level). The alarm wanted two
+   levels of its own (the submenu, and the modal over it), and it has
+   them: the modal is not a level. Three is enough for what ships; a
+   fourth would cost the same code and a little more stack.
+6. **The Buzz feature's bespoke screens.** **Answered (2026-12-25):** the
+   alarm is now on the framework - its submenu is a rail, its step ladder
+   is a list in the modal, and its settings are per screen (the plan is
+   docs/logs/0038a-the-buzz-alarm-on-every-screen.md). Its threshold is a
+   count in the screen's own base unit, so the comparison is one multiply
+   and one compare.
+7. **The rail's empty rows.** **Answered (2026-12-25):** the rows that are
+   the meter's own state (SPEED, THEME, BEEPER, the dB reference) are
+   hooks, and each costs a case in a switch. The rows that are a setting
+   of the function's own cost nothing but their table entry.
+8. **The common page's rows are hooks.** The same answer as (7): four
+   hooks (SPEED, THEME, BEEPER, the dB reference) cost four cases in a
+   switch, and every further screen that wants one of them costs nothing.
 
 ## What the open features ask of it
 
