@@ -106,6 +106,17 @@ int readout_autorange(meas_fn_t fn, int range, double si, bool overload)
 }
 
 
+bool readout_fits(meas_fn_t fn, int range, double si, int extra, double margin)
+{
+    int dec = 5 - int_digits(meas_fullscale(fn, range));
+    if (dec < 0) dec = 0;
+    dec += extra;
+    int ints = READOUT_FIELD_CHARS - 1 - (dec ? dec + 1 : 0);   /* the sign always counted */
+    if (ints < 1) return false;
+    double v = fabs(si) / meas_pow10(meas_unit_exp(fn, range));
+    return v < margin * meas_pow10(ints) - 0.5 * meas_pow10(-dec);   /* as printed, rounded */
+}
+
 size_t readout_value_ex(char *out, size_t cap, meas_fn_t fn, int range, double si,
                         bool overload, int extra)
 {

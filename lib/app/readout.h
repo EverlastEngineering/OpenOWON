@@ -49,6 +49,18 @@ void   readout_range_span(meas_fn_t fn, int range, int *lo, int *hi);
 /* Nominal full scale of a range, SI (5 V on the 5 V range). */
 double readout_fullscale(meas_fn_t fn, int range);
 
+/* Characters the main reading's field holds in the big font, sign and
+ * point included: "-999.999" is 367 pixels of the 376 (tabular digits),
+ * nine characters are 394 or more. */
+#define READOUT_FIELD_CHARS 8
+
+/* Whether si, formatted on `range` with `extra` digits (HI-RES), fits the
+ * reading's field with a sign, its magnitude under `margin` (1.0: up to
+ * the limit) of the largest that does. A REL difference can be far beyond
+ * the range the input selected (REL taken at 4 V, input now 0 V: -4 V on
+ * the 50 mV range). */
+bool   readout_fits(meas_fn_t fn, int range, double si, int extra, double margin);
+
 /* Display text for the main reading, in the range's own unit, at stock's
  * 5.5-digit resolution (50.000 mV, 500.00 mV, 5.0000 V, ... 1000.0 V).
  * For MEAS_FREQ pass the unit code (meas_freq_code) as range, and si in Hz,

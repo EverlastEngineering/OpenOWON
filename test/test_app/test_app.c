@@ -509,6 +509,131 @@ static void test_rel_hold_stats(void)
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "MAX 3"));
 }
 
+/* REL taken at 4 V, the input back near 0: autoranging picks 50 mV, and
+ * the difference (-4 V) formatted on 50 mV was "-3999.300" mV: nine
+ * characters, 397 pixels wide where the reading has 376, so the minus sign
+ * ran off the left of the screen and it read as positive. It is shown on
+ * the next range whose format fits, sign included: 500 mV. */
+static void test_rel_difference_on_its_range(void)
+{
+    const int field = SCR_W - RAIL_W - 12;
+    app_select(&app, MEAS_DCV);
+    w->dcv = 4.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                                        /* REL */
+    sim_board_run(&app, 500);
+    TEST_ASSERT_TRUE(app.rel);
+    w->dcv = 0.0007;
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);               /* the input's range: 50 mV */
+    TEST_ASSERT_EQUAL_STRING("-3999.30", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING("mV DC", app.view.unit);
+    TEST_ASSERT_TRUE(fb_stock_w(app.view.reading, 6, 1, false) <= field);
+    TEST_ASSERT_TRUE(fb_stock_w(app.view.reading, 6, 1, true) <= field);
+    /* MEAS:SHOW? pads by the range the difference is shown on, as the
+     * display: 500 mV, whose three integer digits it already has. */
+    TEST_ASSERT_EQUAL_STRING("-3999.30mVDC", ask("MEAS:SHOW?", 5));
+    w->dcv = 4.0123;                                              /* fits the input's range (5 V): as before */
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_STRING("0.0123", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING("V DC", app.view.unit);
+    app_key(&app, KEY_F1);                                        /* REL off */
+}
+
+/* MEAS:SHOW? pads the integer part by the range the difference is shown on:
+ * REL at 20 kOhm, then 100 Ohm in (500 Ohm range, three integer digits) is
+ * "-19.9000" kOhm on 5 kOhm's format (one), not "-019.9000". */
+static void test_rel_difference_show_pads_as_displayed(void)
+{
+    app_select(&app, MEAS_OHM2);
+    w->ohm = 20000.0;
+    sim_board_run(&app, 6000);
+    app_key(&app, KEY_F1);                                        /* REL */
+    sim_board_run(&app, 500);
+    w->ohm = 100.0;
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_OHM2]);              /* the input's range: 500 Ohm */
+    TEST_ASSERT_EQUAL_STRING("-19.9000", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING("-19.9000K\xa6\xb8", ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_F1);                                        /* REL off */
+}
+
+/* The reading's field holds eight characters of the big font, sign and
+ * point included, in either digit style, whatever the digits; nine wide
+ * ones never fit (READOUT_FIELD_CHARS). */
+static void test_reading_field_holds_eight_characters(void)
+{
+    const int field = SCR_W - RAIL_W - 12;
+    static const char *const fit[] = { "-888.888", "-000.000", "-8888.88", "-8.88888", "-88888.8" };
+    for (unsigned i = 0; i < sizeof fit / sizeof fit[0]; i++) {
+        TEST_ASSERT_TRUE_MESSAGE(fb_stock_w(fit[i], 6, 1, false) <= field, fit[i]);
+        TEST_ASSERT_TRUE_MESSAGE(fb_stock_w(fit[i], 6, 1, true) <= field, fit[i]);
+    }
+    TEST_ASSERT_TRUE(fb_stock_w("-8888.888", 6, 1, false) > field);   /* nine wide digits never fit */
+    TEST_ASSERT_TRUE(fb_stock_w("-8888.888", 6, 1, true) > field);
+    TEST_ASSERT_EQUAL_INT(8, READOUT_FIELD_CHARS);
+}
+
+/* A difference past the input's full scale keeps the input's format while
+ * it fits: REL at -20 mV, the input at 37 mV (50 mV range), 57 mV shows
+ * with 50 mV's three decimals, as on main (not 500 mV's two). */
+static void test_rel_difference_keeps_the_input_format_while_it_fits(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = -0.020;
+    sim_board_run(&app, 3000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);
+    app_key(&app, KEY_F1);                                        /* REL */
+    sim_board_run(&app, 500);
+    w->dcv = 0.037;
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_STRING("57.000", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING("mV DC", app.view.unit);
+    TEST_ASSERT_EQUAL_STRING("57.000mVDC", ask("MEAS:SHOW?", 5));
+    w->dcv = -0.037;                                              /* -17 mV */
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_STRING("-17.000", app.view.reading);
+    app_key(&app, KEY_F1);                                        /* REL off */
+}
+
+/* At the fit limit (here 1000 mV on the 50 mV range: "-999.999" is the
+ * widest that fits) a difference dithering across it keeps one format:
+ * past it, 500 mV's (two decimals); back to 50 mV's three only once it is
+ * 5% inside. */
+static int decimals(const char *r) { const char *d = strchr(r, '.'); return d ? (int)strlen(d + 1) : 0; }
+static void test_rel_difference_at_the_fit_limit_does_not_flip(void)
+{
+    app_select(&app, MEAS_DCV);
+    w->dcv = -0.960;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_F1);                                        /* REL at -0.96 V */
+    sim_board_run(&app, 500);
+    w->dcv = 0.0399;                                              /* 999.9 mV */
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);
+    TEST_ASSERT_EQUAL_STRING("999.900", app.view.reading);
+    int flips = 0, dec = decimals(app.view.reading);
+    for (int i = 0; i < 20; i++) {
+        w->dcv = i % 2 ? 0.0399 : 0.0401;                          /* 999.9 / 1000.1 mV */
+        for (int k = 0; k < 10; k++) {
+            sim_board_run(&app, 100);
+            if (decimals(app.view.reading) != dec) { flips++; dec = decimals(app.view.reading); }
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(1, flips);                              /* onto 500 mV's format once, and it stays */
+    TEST_ASSERT_EQUAL_STRING("999.90", app.view.reading);
+    TEST_ASSERT_EQUAL_STRING("mV DC", app.view.unit);
+    w->dcv = 0.0;                                                 /* 960 mV: not yet 5% inside */
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_STRING("960.00", app.view.reading);
+    w->dcv = -0.020;                                              /* 940 mV: clearly inside */
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_STRING("940.000", app.view.reading);
+    app_key(&app, KEY_F1);                                        /* REL off */
+}
+
 /* Issue #69 (forum #361): the STATS line keeps its digits. "%.6g" dropped a
  * trailing zero (9.99860 read "9.9986"), the line got shorter and the draw
  * switched it to the large font; from one reading to the next it changed
@@ -5852,6 +5977,11 @@ int main(void)
     RUN_TEST(test_frequency_on_a_4m9_clock);
     RUN_TEST(test_temperature);
     RUN_TEST(test_rel_hold_stats);
+    RUN_TEST(test_rel_difference_on_its_range);
+    RUN_TEST(test_rel_difference_show_pads_as_displayed);
+    RUN_TEST(test_reading_field_holds_eight_characters);
+    RUN_TEST(test_rel_difference_keeps_the_input_format_while_it_fits);
+    RUN_TEST(test_rel_difference_at_the_fit_limit_does_not_flip);
     RUN_TEST(test_stats_line_keeps_its_width);
     RUN_TEST(test_noise_is_averaged);
     RUN_TEST(test_sim_noise_is_normal);

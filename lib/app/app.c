@@ -214,6 +214,7 @@ void app_apply_prefs(app_t *a)
 void app_init(app_t *a, const platform_t *p)
 {
     memset(a, 0, sizeof *a);
+    a->rel_code = -1;
     a->p = p;
     for (int f = 0; f < MEAS_NFUNC; f++) a->range[f] = start_range[f];
     a->autorange = true;
@@ -1714,6 +1715,27 @@ static void power_notice(const app_t *a, char *out, size_t cap)
     }
 }
 
+/* Issue #24: HI-RES's extra digit, DC volts on 5 V and up at LOW's rate. */
+static int hires_extra(const app_t *a, int code)
+{
+    return a->hires && a->fn == MEAS_DCV && code >= 2 && app_ad1_rate(a) == APP_SPEED_LOW;
+}
+
+/* REL: the range whose format shows the difference. The input's own, as
+ * before, for as long as the difference fits the reading's field, sign
+ * included; past that, the next range up that it fits. Back down only
+ * once it fits with 5% to spare, so a difference dithering at the limit
+ * keeps one format. */
+static int rel_code(app_t *a, int r, double shown)
+{
+    if (a->fn == MEAS_TEMP || a->fn == MEAS_FREQ || a->fn == MEAS_CONT || a->fn == MEAS_DIODE) return r;
+    int n = meas_nranges(a->fn), prev = a->rel_code;
+    if (prev < r || prev >= n) prev = r;
+    for (int c = r; c < n; c++)
+        if (readout_fits(a->fn, c, shown, hires_extra(a, c), c < prev ? 0.95 : 1.0)) return c;
+    return n > 0 ? n - 1 : r;
+}
+
 void app_build_view(app_t *a)
 {
     app_view_t *v = &a->view;
@@ -1747,6 +1769,8 @@ void app_build_view(app_t *a)
     } else if (a->fn == MEAS_TEMP) {
         shown = meas_temp_unit(d, a->temp_unit);
     }
+    if (rel_volts(a) && !over) a->rel_code = (int8_t)(code = rel_code(a, code, shown));   /* fit the difference */
+    else if (!rel_volts(a)) a->rel_code = -1;
 
     if (!a->have && !(a->autohold && a->ah_holding))   /* a held reading outlives a ranging restart */
         snprintf(v->reading, sizeof v->reading, "-----");
@@ -1756,7 +1780,7 @@ void app_build_view(app_t *a)
          * LOW's rate: issue #70). There the noise measured on our meter is
          * 1-2 counts of the extra digit; on 50 and 500 mV it is ~6, so they
          * stay as stock (docs/measurement.md). */
-        v->hires = a->hires && a->fn == MEAS_DCV && code >= 2 && app_ad1_rate(a) == APP_SPEED_LOW && !over;
+        v->hires = hires_extra(a, code) && !over;
         readout_value_ex(v->reading, sizeof v->reading, a->fn, code, shown, over, v->hires);
         if (low) snprintf(v->reading, sizeof v->reading, "LOW");    /* issue #71: not a number */
         v->low = low;

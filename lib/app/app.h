@@ -218,6 +218,7 @@ typedef struct app {
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
     bool      rel;
+    int8_t    rel_code;               /* REL: the range the difference was last formatted on (-1: none) */
     double    rel_value;
     app_math_t math;
     int       rref_idx;               /* dBm reference impedance */
