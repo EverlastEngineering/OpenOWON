@@ -123,6 +123,7 @@ typedef struct {
     char key_label[UI_NKEYS][12];
     char key_value[UI_NKEYS][12];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
+    uint8_t key_sel;                  /* bit i: soft key i is under the cursor */
     bool overload;
     bool hires;               /* the reading's last digit is HI-RES's extra one (issue #24) */
     bool low;                 /* AC below 1% of the range: reading is "LOW", drawn as a word (issue #71) */

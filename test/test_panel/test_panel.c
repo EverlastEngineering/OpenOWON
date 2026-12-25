@@ -192,10 +192,49 @@ static void test_f5_opens_the_panel_and_the_input_row_picks_the_jack(void)
     int ri = app.range[MEAS_DCI];
     app_key(&app, KEY_F5);                         /* MORE */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F3);                         /* INPUT: the other jack */
+    app_key(&app, KEY_F1);                         /* INPUT: the other jack */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
     app_key(&app, KEY_F5);                         /* back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
+}
+
+/* The rail: the rows are the softkeys, and the measurement stays on screen. */
+static void test_the_rail_puts_the_rows_in_the_softkeys(void)
+{
+    app_select(&app, MEAS_DCI);
+    app_key(&app, KEY_F5);                         /* MORE */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[1]);   /* not yet: SPEED */
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[2]);   /* not yet: BEEPER */
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[3]);   /* not yet: THEME */
+    TEST_ASSERT_EQUAL_STRING("mA", app.view.key_value[0]);
+    TEST_ASSERT_TRUE(app.view.key_sel & 1u);              /* the cursor is on it */
+}
+
+static void test_the_rail_keeps_the_measurement_on_screen(void)
+{
+    app_select(&app, MEAS_DCI);
+    app_key(&app, KEY_F5);                         /* MORE: a rail page */
+    TEST_ASSERT_EQUAL_UINT8(PANEL_VIEW_RAIL, panel_view(&app));
+    app_build_view(&app);
+    TEST_ASSERT_TRUE(app.view.reading[0] != 0);           /* the reading is still there */
+}
+
+static void test_the_arrows_move_the_rail_cursor(void)
+{
+    app_select(&app, MEAS_DCI);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+    app_key(&app, KEY_DOWN);
+    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);
+    app_key(&app, KEY_DOWN);                       /* it stops at the last row */
+    TEST_ASSERT_EQUAL_INT(3, panel_rail_cursor(&app));
 }
 
 int main(void)
@@ -211,5 +250,8 @@ int main(void)
     RUN_TEST(test_another_key_closes_the_panel_and_is_handled);
     RUN_TEST(test_the_current_functions_have_a_page);
     RUN_TEST(test_f5_opens_the_panel_and_the_input_row_picks_the_jack);
+    RUN_TEST(test_the_rail_puts_the_rows_in_the_softkeys);
+    RUN_TEST(test_the_rail_keeps_the_measurement_on_screen);
+    RUN_TEST(test_the_arrows_move_the_rail_cursor);
     return UNITY_END();
 }

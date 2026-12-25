@@ -1976,7 +1976,22 @@ void app_build_view(app_t *a)
         saved_view(a, v);
         return;
     }
-    if (a->screen == SCREEN_GRAPH) {
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) {
+        /* A rail page: the rows are the softkeys, and the measurement stays
+         * on screen behind them (docs/ui-panel-framework.md). The rail owns
+         * all four of them, so the screen's own keys are cleared. */
+        int cur = panel_rail_cursor(a);
+        for (int i = 0; i < PANEL_RAIL_ROWS; i++) {
+            const char *lab = NULL;
+            char val[16];
+            if (panel_rail_row(a, i, &lab, val, sizeof val)) {
+                key(v, i, lab, val);
+                if (i == cur) v->key_sel |= 1u << i;
+            }
+        }
+        key(v, 4, "BACK", 0);
+    }
+    else if (a->screen == SCREEN_GRAPH) {
         uint32_t sec = app_span_seconds(a, a->span_idx);
         if (sec < 120) snprintf(b1, sizeof b1, "%lu s", (unsigned long)sec);
         else snprintf(b1, sizeof b1, "%lu min", (unsigned long)((sec + 30) / 60));
@@ -1988,14 +2003,21 @@ void app_build_view(app_t *a)
         key(v, 1, "RANGE", ranged ? (a->autorange ? "AUTO" : "MAN") : "-");
     }
     static const char *const mini_name[3] = { "NUM", "NUM+G", "NUM+H" };
-    key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
-    key(v, 3, "CLEAR", "");
-    if (a->screen == SCREEN_GRAPH) { }
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) {
+        /* the rail owns the softkeys: the screen's own VIEW and CLEAR are
+         * not drawn (docs/ui-panel-framework.md) */
+    }
+    else {
+        key(v, 2, "VIEW", a->screen != SCREEN_GRAPH ? mini_name[a->mini % 3] : a->graph_hist ? "HISTO" : "GRAPH");
+        key(v, 3, "CLEAR", "");
+    }
+    if (a->panel_level && panel_view(a) == PANEL_VIEW_RAIL) { }
+    else if (a->screen == SCREEN_GRAPH) { }
     else if (a->save_key) {                                    /* forum #331: F5 saves */
         snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
         key(v, 4, "SAVE", b1);
     }
-    else if (a->panel_level) {                                 /* the panel owns the keys */
+    else if (a->panel_level) {                                 /* a full page owns the keys */
         key(v, 0, "UP", 0);
         key(v, 1, "DOWN", 0);
         key(v, 2, "+", 0);
@@ -2057,9 +2079,10 @@ static void draw_screen(const app_t *a, fb_t *f)
         keys[i].label = v->key_label[i][0] ? v->key_label[i] : 0;
         keys[i].value = v->key_value[i][0] ? v->key_value[i] : 0;
         keys[i].off = (v->key_off >> i) & 1u;
+        keys[i].sel = (v->key_sel >> i) & 1u;
     }
-    if (a->panel_level) {             /* the panel: a page over the screen */
-        panel_draw(a, f, th, keys, UI_NKEYS);
+    if (a->panel_level && panel_view(a) != PANEL_VIEW_RAIL) {
+        panel_draw(a, f, th, keys, UI_NKEYS);   /* a full page over the screen */
         return;
     }
     if (a->menu_open && a->wifi_page) {  /* B42 */

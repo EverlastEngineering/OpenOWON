@@ -14,8 +14,8 @@ key F5
 run 500
 shot build/sim-panel-dc-current.bmp
 
-# The INPUT row: F3 switches to the A jack.
-key F3
+# The INPUT row: F1 switches to the A jack (the rows are the softkeys).
+key F1
 run 2000
 expect range AUTO 5 A
 set jack_a 1                                /* the lead moves to the A jack */

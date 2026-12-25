@@ -15,15 +15,23 @@
 #endif
 
 /* The current functions' page: the jack to measure on. The A-jack ranges are
- * the ones from READOUT_CURRENT_A_FIRST up (readout.h). */
+ * the ones from READOUT_CURRENT_A_FIRST up (readout.h).
+ *
+ * A rail page: the rows go in the softkeys and the reading stays on screen.
+ * Three of the four softkeys are empty for now: SPEED, BEEPER and THEME are
+ * the meter's own state, and a row that changes them needs a hook of its
+ * own (docs/ui-panel-framework.md, the open questions). */
 static const panel_row_t current_rows[] = {
     { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0 },
 };
 
 static const panel_page_t default_pages[] = {
     { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE },        /* 0: unused */
-    { "DC CURRENT", current_rows, 1, MEAS_DCI, PANEL_NEED_AJACK },
-    { "AC CURRENT", current_rows, 1, MEAS_ACI, PANEL_NEED_AJACK },
+    { "DC CURRENT", current_rows, 4, MEAS_DCI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
+    { "AC CURRENT", current_rows, 4, MEAS_ACI, PANEL_NEED_AJACK, PANEL_VIEW_RAIL },
 };
 const panel_page_t *panel_pages = default_pages;
 uint8_t panel_npages = (uint8_t)(sizeof(default_pages) / sizeof(default_pages[0]));
@@ -48,6 +56,12 @@ static bool page_available(const app_t *a, const panel_page_t *pg)
     case PANEL_NEED_AJACK: return app_jack_avail(a);
     default: return true;
     }
+}
+
+uint8_t panel_view(const app_t *a)
+{
+    const panel_page_t *pg = current_page(a);
+    return pg ? pg->view : PANEL_VIEW_FULL;
 }
 
 uint8_t panel_page_for(const app_t *a)
@@ -112,6 +126,29 @@ static void panel_value(const app_t *a, const panel_row_t *row, char *out, size_
     case PANEL_PAGE: snprintf(out, cap, ">"); break;     /* opens a page */
     default: break;
     }
+}
+
+/* The rail: the row on soft key i. An empty row has no label and does
+ * nothing (the softkey is drawn blank). */
+bool panel_rail_row(const app_t *a, int i, const char **label, char *value, size_t cap)
+{
+    const panel_page_t *pg = current_page(a);
+    if (label) *label = NULL;
+    if (value && cap) value[0] = 0;
+    if (!pg || pg->view != PANEL_VIEW_RAIL) return false;
+    if (i < 0 || i >= pg->nrows || i >= PANEL_RAIL_ROWS) return false;
+    const panel_row_t *row = &pg->rows[i];
+    if (!row->label || !row->label[0]) return false;      /* an empty button */
+    if (label) *label = row->label;
+    if (value && cap) panel_value(a, row, value, cap);
+    return true;
+}
+
+int panel_rail_cursor(const app_t *a)
+{
+    int c = a->panel_sel;
+    if (c < 0 || c >= PANEL_RAIL_ROWS) c = 0;
+    return c;
 }
 
 /* ---- the panel ------------------------------------------------------------- */
@@ -245,10 +282,44 @@ const char *panel_pick_name(const app_t *a, int i)
 }
 
 /* Keys while a panel is open. F1/F2 pick a row, F3/F4 change it, F5 goes
- * back; any other key closes the panel and does its usual job. */
+ * back; any other key closes the panel and does its usual job.
+ *
+ * A rail page is different: the softkeys *are* the rows, so F1..F4 act on
+ * their own row, and the arrows are the cursor (LEFT/RIGHT change the row
+ * under it). The Buzz submenu did this by hand (docs/ui-panel-framework.md). */
 bool panel_key(struct app *a, app_key_t k)
 {
     a->dirty = true;
+    if (panel_view(a) == PANEL_VIEW_RAIL && !a->panel_pick) {
+        const panel_page_t *pg = current_page(a);
+        switch (k) {
+        case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4:
+            if (!pg) return true;
+            a->panel_sel = (uint8_t)(k - KEY_F1);
+            panel_adjust(a, +1);
+            return true;
+        case KEY_F5:
+            panel_back(a);
+            return true;
+        case KEY_UP:
+            if (pg && pg->nrows) {
+                int n = pg->nrows < PANEL_RAIL_ROWS ? pg->nrows : PANEL_RAIL_ROWS;
+                a->panel_sel = (uint8_t)((a->panel_sel + n - 1) % n);
+            }
+            return true;
+        case KEY_DOWN:
+            if (pg && pg->nrows) {
+                int n = pg->nrows < PANEL_RAIL_ROWS ? pg->nrows : PANEL_RAIL_ROWS;
+                a->panel_sel = (uint8_t)((a->panel_sel + 1) % n);
+            }
+            return true;
+        case KEY_RIGHT: panel_adjust(a, +1); return true;
+        case KEY_LEFT:  panel_adjust(a, -1); return true;
+        default:
+            panel_close(a);
+            return false;                 /* leave and do its job */
+        }
+    }
     if (a->panel_pick) {                  /* the modal picker has the keys */
         const panel_page_t *pg = current_page(a);
         int n = panel_pick_count(a);

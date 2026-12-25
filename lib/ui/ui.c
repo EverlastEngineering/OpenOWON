@@ -423,7 +423,7 @@ static void rail(fb_t *f, const theme_t *th, const softkey_t *k, int n)
         int ls = fb_text_w(k[i].label, 3) <= bw - 6 ? 3 : 1;
         int ly = k[i].value ? by + 5 : by + bh / 2 - fb_text_h(ls) / 2;
         fb_text(f, x + (RAIL_W - fb_text_w(k[i].label, ls)) / 2, ly, k[i].label, ls,
-                k[i].off ? th->dim : th->label);
+                k[i].sel ? th->accent : k[i].off ? th->dim : th->label);
         if (k[i].value) {
             const int vx = bx + 4, vy = by + 23, vw = bw - 8, vh = bh - 27;
             int vs = fb_text_w(k[i].value, 2) <= vw - 4 ? 2 : 1;

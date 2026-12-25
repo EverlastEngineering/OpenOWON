@@ -128,8 +128,9 @@ void  trace_range(const trace_t *t, float *lo, float *hi);
 #define UI_NKEYS 5
 
 /* off: the key does nothing just now (e.g. settings while recording): drawn
- * greyed, in th->dim. */
-typedef struct { const char *label, *value; bool off; } softkey_t;
+ * greyed, in th->dim. sel: the key is the one under the cursor (a rail
+ * menu): drawn in the accent. */
+typedef struct { const char *label, *value; bool off, sel; } softkey_t;
 
 /* Bar graph under the reading (B37): frac is the reading over the range's
  * full scale (clamped to +-1.1). Ticks every 10% (longer at 50%); past full
