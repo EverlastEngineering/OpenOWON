@@ -20,6 +20,7 @@
 #include "meas.h"
 #include "meas_temp.h"
 #include "menu.h"
+#include "panel.h"
 #include "platform.h"
 #include "power.h"
 #include "sound.h"
@@ -309,6 +310,15 @@ typedef struct app {
     int       menu_sel;
     bool      menu_armed;             /* LOAD DEFAULTS waits for a second press */
     bool      cal_page;               /* B32: the calibration page, from Utility -> CALIBRATION */
+
+    /* The panel framework (docs/ui-panel-framework.md): a second level of
+     * menu for the function being measured. level 0 is closed; the stack
+     * holds the pages of the open levels. */
+    uint8_t   panel_level;
+    uint8_t   panel_stack[PANEL_STACK];
+    uint8_t   panel_sel;              /* the row under the cursor */
+    uint8_t   panel_pick;             /* 0: none; else the row + 1 that opened the picker */
+    int16_t   pset[MEAS_NFUNC][PANEL_NSLOT];   /* the functions' own settings */
     uint8_t   cal_sel;
 
     /* graph */
@@ -381,6 +391,12 @@ void app_sound(app_t *a, snd_event_t e);
  * -8 (a step is already running). Progress in a->cal_job. */
 int  app_ucal_start(app_t *a, bool gain, double target);
 void app_select(app_t *a, meas_fn_t fn);
+/* Reconfigure the front end for the current function and range: the AFE, the
+ * filter and the measurement window start again. */
+void app_restart(app_t *a);
+/* Does the board offer the A jack for the current functions? (On our meter AC
+ * current has only the mA jack's lower ranges, 2026-11-16.) */
+bool app_jack_avail(const app_t *a);
 /* B32: the calibration page's rows: every factory slot, its gain and zero,
  * the user correction on it, and BAD if implausible. */
 int  app_cal_rows(void);

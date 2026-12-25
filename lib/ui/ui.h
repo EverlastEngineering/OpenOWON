@@ -176,6 +176,11 @@ void screen_menu(fb_t *f, const theme_t *th, const char *title,
 void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before);
+/* A modal over the screen: a box with a header and a list of choices, the
+ * one under the cursor highlighted. The panel framework's picker
+ * (docs/ui-panel-framework.md). */
+void screen_modal_pick(fb_t *f, const theme_t *th, const char *title,
+                       const char *const *items, int n, int sel);
 int  screen_menu_rows(void);     /* rows visible at once */
 /* B42: a QR code, size x size modules (21..41), bit y*size+x of `bits` set
  * for a dark module (byte i/8, bit i%8), module_px pixels a module, black

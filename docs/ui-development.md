@@ -1,5 +1,10 @@
 # Building UI features
 
+> A menu of a function's own (a second level, opened with F5) is the panel
+> framework: [ui-panel-framework.md](ui-panel-framework.md). Read that before
+> writing a submenu or a modal - the engine exists so that neither has to be
+> written again.
+
 Covers the three goals: **theming**, a **graphing mode**, and a **power-on
 defaults screen**. All three are the same problem underneath, and most of the
 work does not need the meter.

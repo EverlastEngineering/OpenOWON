@@ -64,10 +64,21 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
+| F5 | on DC and AC current, **More**: the function's own menu, with the input (mA or A) on it. Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value, or the dBm reference impedance (while MATH shows dBm or dB). Elsewhere (volts, ohms, continuity, diode, capacitance, frequency, temperature) a shortcut you choose in Utility → **F5 key**: **Speed** by default (low → mid → high → ULO → VLO → low), labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
+
+### The function's own menu
+
+DC and AC current have a menu of their own. Press **F5** and a page opens
+over the measurement, with one row: **Input**, the mA jack or the A jack.
+**F1** and **F2** pick a row, **F3** and **F4** change it, and **F5** goes
+back to the measurement. The jack is on the range line anyway ("500 mA",
+"5 A"), so the page is only needed to change it.
+
+Other functions will get menus the same way: a page of rows, one engine for
+all of them (docs/ui-panel-framework.md).
 
 ### Other keys
 
