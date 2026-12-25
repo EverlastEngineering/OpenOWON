@@ -195,6 +195,11 @@ The submenu takes the column, so REL, RANGE, VIEW and the F5 shortcut
 wait until you leave it. The threshold is edited live: there is no OK and
 no Cancel, and **Back** is both.
 
+**A threshold of zero turns the alarm off.** There is nothing to sound
+at zero, so the alarm comes off with it and the **Buzz** row reads
+**Off**. You can always turn the alarm off again: step the threshold
+down to zero, or press **Buzz** while it is armed.
+
 Buzz is for plain DC volts, so the **Buzz** button only appears there:
 in AC volts, in the dual display and in power mode the fifth button
 keeps its usual job, and the alarm stays silent.

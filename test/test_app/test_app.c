@@ -2501,6 +2501,34 @@ static void test_buzz_submenu_edits(void)
     TEST_ASSERT_EQUAL_INT(BUZZ_ROW_THRESH, app.buzz_row);
 }
 
+/* A threshold of zero turns the alarm off, so the Buzz row can always be
+ * turned off again (decision 0039). It used to read ON with nothing to
+ * sound, and F1 could not clear it. */
+static void test_buzz_zero_threshold_turns_the_alarm_off(void)
+{
+    app.buzz_th_mv = 1000;                        /* 1 V */
+    app.buzz_step = 3;                            /* 1 V */
+    app.buzz_armed = true;
+
+    buzz_open();                                 /* the submenu */
+    app_key(&app, KEY_DOWN);                      /* the threshold down by 1 V */
+    TEST_ASSERT_EQUAL_UINT32(0, app.buzz_th_mv);
+    TEST_ASSERT_FALSE_MESSAGE(app.buzz_armed, "a threshold of zero left the alarm armed");
+
+    /* The row reads OFF, and F1 still works: the alarm can be turned on
+     * and off again. */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+
+    /* The threshold can be set again, and the alarm armed with it. */
+    app_key(&app, KEY_UP);
+    TEST_ASSERT_EQUAL_UINT32(1000, app.buzz_th_mv);
+    app_key(&app, KEY_F1);                        /* the Buzz row */
+    TEST_ASSERT_TRUE(app.buzz_armed);
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_FALSE(app.buzz_armed);
+}
+
 /* Defect 0001: adding a step adds it to the value the threshold has. It
  * used to snap the value to the increment's grid first, so 1200 mV with
  * a 1 V step went up to 2000 mV and 995 mV with a 10 mV step went down
@@ -6986,6 +7014,7 @@ int main(void)
     RUN_TEST(test_buzz_hint_key_pictures);
     RUN_TEST(test_buzz_shows_the_threshold);
     RUN_TEST(test_buzz_submenu_edits);
+    RUN_TEST(test_buzz_zero_threshold_turns_the_alarm_off);
     RUN_TEST(test_buzz_threshold_adds_the_step);
     RUN_TEST(test_buzz_range_key);
     RUN_TEST(test_buzz_step_modal_range_closes_and_returns_the_focus);

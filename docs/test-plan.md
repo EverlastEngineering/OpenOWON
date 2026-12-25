@@ -624,6 +624,10 @@ potentiometer). ~10 min.
    with the little graph and the little histogram. **Pass:** no hint.
 7. **Buzz** (F1): the alarm goes on, and the value reads the threshold
    with its sign, not **On**. **Pass:** both.
+7b. **A threshold of zero turns the alarm off.** Step the threshold down
+   to zero: the **Buzz** row reads **Off** and the alarm is silent.
+   There is nothing to sound at zero, so the alarm comes off with it.
+   **Pass:** the row reads Off and the alarm is silent.
 8. **Back**: the measure screen is back, and the Buzz button shows the
    threshold with its sign: **+5.0V** by default (the sign rule starts
    at the positive side). **Pass:** both.

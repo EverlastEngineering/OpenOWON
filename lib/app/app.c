@@ -829,6 +829,10 @@ static void buzz_thresh_move(app_t *a, int dir)
     if (v < 0) v = 0;
     if (v > (int64_t)APP_BUZZ_TH_MAX_MV) v = (int64_t)APP_BUZZ_TH_MAX_MV;
     a->buzz_th_mv = (uint32_t)v;
+    /* A threshold of zero is no threshold: the alarm comes off with it
+     * (decision 0039). Otherwise the Buzz row would read ON with nothing
+     * to sound, and F1 could not turn it off. */
+    if (!a->buzz_th_mv) a->buzz_armed = false;
     a->dirty = true;
 }
 

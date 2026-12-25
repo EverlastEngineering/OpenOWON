@@ -82,75 +82,9 @@ Each file has the same shape:
 
 ## The list
 
-| # | Defect | Severity | Status |
-| --- | --- | --- | --- |
-| 3 | [F5 is blank on the other screens](0003-f5-is-blank-on-the-other-screens.md) | major | planned (0038) |
-
-Defect **1** — Clear was moved off F4 and the Buzz button took its place
-— was **fixed on 2026-12-23** (decision
-[0030](../logs/0030-clear-is-f4-again-and-buzz-is-an-f5-shortcut.md)):
-CLEAR is F4 again and Buzz is one of the F5 shortcuts. Its file is
-gone, as the rule says.
-
-Defect **2** — the graph and histogram screens had no CLEAR, and F4
-there opened the Buzz submenu invisibly — was **fixed on 2026-12-23**
-(decision [0031](../logs/0031-the-graph-screens-have-a-clear-button.md)):
-the button is on the screen and F4 claims it. Its file is gone too.
-
-Defect **3** — the VIEW modal vanished when the view changed to the
-graph or the histogram, but stayed live and kept taking the keys — was
-**fixed on 2026-12-23** (decision
-[0032](../logs/0032-the-view-modal-stays-up-and-visible-on-every-view.md)):
-the modal stays up, it is drawn on every screen it can be on, and the
-rule is the same for every view. Its file is gone too.
-
-Defect **4** — the RANGE key closed the STEP modal without changing the
-unit, so it took two presses to do the one thing it is there for — was
-**fixed on 2026-12-23** (decision
-[0033](../logs/0033-in-the-buzz-submenu-the-range-key-is-the-unit.md)):
-in the Buzz submenu the RANGE key is the unit with the modal up, the
-modal stays up and its ladder changes with the unit, and the hint and
-the modal are shown together. Its file is gone too.
-
-Defect **5** — the BUZZ AT POWER UP row read **ON**, which says the
-option is enabled and not what is enabled — was **fixed on 2026-12-23**
-(decision
-[0034](../logs/0034-buzz-at-power-up-reads-recall.md)): the row's value
-reads **RECALL** or **NO RECALL**, and the Link page's label says the
-same. Its file is gone too.
-
-The owner renumbered the defects from 1 on 2026-12-23, so the numbers
-below are the new ones.
-
-Defect **1** — adding a step **rounded** the threshold instead of
-adding to it, so 1200 mV with a 1 V step went up to 2000 mV — was
-**fixed on 2026-12-23** (decision
-[0036](../logs/0036-the-threshold-adds-the-increment.md)): the increment
-is added to the value the threshold has, in the submenu and in the
-Utility menu alike. Its file is gone.
-
-Defect **2** — the increment list was two lists of four that overlapped
-by two, and the RANGE key changed the list's unit instead of closing it —
-was **fixed on 2026-12-23** (decision
-[0037](../logs/0037-one-step-ladder-and-the-range-key-is-ok.md)): one list
-of six, the RANGE key is **OK** (it closes the list and the selection
-goes back to Thres, and it leaves the submenu from any other row), and
-the threshold's unit follows its value. Its file is gone.
-
-Defect **3** — with Buzz as the F5 shortcut, the fifth button is blank
-on every screen but DC volts — is **planned, not fixed** (decision
-[0038](../logs/0038-the-buzz-alarm-on-every-screen.md)): the threshold
-becomes per function, in that function's own unit; the ladder is one
-table of six decades; the threshold's text uses the reading's own
-formatter; the alarm compares in the same unit; and the settings record
-grows from 65 to 96 bytes of 112. Three points are still the owner's to
-decide. Its file stays, because the code is not touched until the plan
-is agreed.
-
-Defect **4** — the graph showed through the hint's text on the Num+Graph
-and Num+Histogram screens — was **not fixed**: it was **superseded by
-defect 2**, which takes the hint off those screens. The hint's code
-stays, so the effect is recorded where the owner asked for it: in a
-comment on the hint, with a pointer to the picture in
-[`docs/screens/buzz/hint-over-graph.png`](../screens/buzz/hint-over-graph.png).
-Its file is gone too.
+**There is no list here.** The folder's files are the list: one file per
+open defect, numbered in the order the defects were filed, and read in
+order. A defect that is still open has its file here; a defect that is
+fixed has its file deleted, and the decision log in
+[`docs/logs/`](../logs/README.md) is what says what was wrong, what the
+fix was and why.
