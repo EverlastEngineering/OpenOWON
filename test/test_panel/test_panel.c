@@ -266,19 +266,51 @@ static void test_the_rail_keeps_the_measurement_on_screen(void)
     TEST_ASSERT_TRUE(app.view.reading[0] != 0);           /* the reading is still there */
 }
 
-static void test_the_arrows_move_the_rail_cursor(void)
+/* In a rail the softkeys are the way in: the arrows do nothing, so a row is
+ * only ever chosen by its own key. */
+static void test_the_arrows_do_nothing_in_a_rail(void)
 {
     app_select(&app, MEAS_DCI);
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     app_key(&app, KEY_DOWN);
-    TEST_ASSERT_EQUAL_INT(1, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_INT(0, panel_rail_cursor(&app));
-    app_key(&app, KEY_DOWN);
-    app_key(&app, KEY_DOWN);
-    app_key(&app, KEY_DOWN);                       /* it stops at the last row */
-    TEST_ASSERT_EQUAL_INT(3, panel_rail_cursor(&app));
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* and the rail is still open */
+}
+
+/* The key that opened the modal cycles the choices when it is pressed
+ * again, and the arrows cycle them too - round the ends. */
+static void test_the_owner_key_cycles_and_the_arrows_wrap(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_DCV);
+    panel_open(&app, 1);
+    panel_key(&app, KEY_F3);                       /* the modal opens */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
+    panel_key(&app, KEY_F3);                       /* the same key: it cycles */
+    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);   /* OFF -> ON */
+    panel_key(&app, KEY_F3);
+    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);   /* and on round */
+    panel_key(&app, KEY_UP);                       /* back: it wraps to ON */
+    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    panel_key(&app, KEY_DOWN);                     /* and on round again */
+    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
+}
+
+/* The Range key takes the highlighted choice and closes the modal. */
+static void test_the_range_key_takes_the_choice_and_closes(void)
+{
+    use_test_pages();
+    app_select(&app, MEAS_DCV);
+    panel_open(&app, 1);
+    panel_key(&app, KEY_F3);                       /* the modal opens */
+    panel_key(&app, KEY_DOWN);                     /* ON */
+    panel_key(&app, KEY_LEFT);                     /* the Range key: take it */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
+    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
 }
 
 int main(void)
@@ -298,6 +330,8 @@ int main(void)
     RUN_TEST(test_f5_opens_the_panel_and_the_input_row_picks_the_jack);
     RUN_TEST(test_the_rail_puts_the_rows_in_the_softkeys);
     RUN_TEST(test_the_rail_keeps_the_measurement_on_screen);
-    RUN_TEST(test_the_arrows_move_the_rail_cursor);
+    RUN_TEST(test_the_arrows_do_nothing_in_a_rail);
+    RUN_TEST(test_the_owner_key_cycles_and_the_arrows_wrap);
+    RUN_TEST(test_the_range_key_takes_the_choice_and_closes);
     return UNITY_END();
 }
