@@ -43,7 +43,11 @@
 #else
 #define HAL_LCD_ENABLED       HAL_V3_CONFIRMED_LCD
 #endif
+#if defined(HAL_AFE_DCV_REAL)
+#define HAL_AFE_ENABLED       1   /* xdm1241-ui: the rows in afe_table.h, checked on our meter */
+#else
 #define HAL_AFE_ENABLED       HAL_V3_CONFIRMED_AFE
+#endif
 /* B33: the GD32's RTC on the 32.768 kHz crystal (LXTAL), kept by the CR1220
  * cell (owners report it keeps time with the mains off, EEVblog #156).
  * Started without blocking: if the crystal never comes up, the clock reads

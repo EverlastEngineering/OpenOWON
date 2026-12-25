@@ -72,7 +72,7 @@ portable: $(FONTS_H)            ## compile the on-meter layers for Cortex-M4, -W
 	    -c $$f -o build/portable/$$(basename $$f .c).o || exit 1; done
 	@echo "portable layers build clean for Cortex-M4"
 
-fw-all: $(FONTS_H)              ## build the target images (pin-free, serial console, panel test, UI with simulated AFE, dumper, bench)
+fw-all: $(FONTS_H)              ## build the target images (pin-free, serial console, panel test, UI, dumper, bench)
 	pio run -e xdm1241 -e xdm1241-serial -e xdm1241-panel -e xdm1241-ui -e xdm1241-dumper -e xdm1241-bench
 
 test-scripts:        ## tests for the analysis and bench scripts

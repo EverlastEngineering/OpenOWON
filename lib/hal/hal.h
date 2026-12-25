@@ -52,13 +52,10 @@ void hal_beep(bool on);
 void hal_tone(uint16_t hz, uint8_t level);   /* B57: pitch, drive 0-100 (0 = off) */
 void hal_backlight(uint8_t pct);             /* PA11 PWM duty, 0-100 (HAL_BACKLIGHT_ENABLED) */
 
-/* Simulated front end (HAL_SIM_AFE, the xdm1241-ui build): lib/sim's HY3131
- * model stands in for the chip. init after hal_load_calibration; tick with
- * hal_millis() from the main loop. */
-bool hal_afe_simulated(void);
-bool hal_afe_dcv_real(void);    /* DC V on the real HY3131 (HAL_AFE_DCV_REAL, pin check passed) */
-void hal_sim_init(void);
-void hal_sim_tick(uint32_t now_ms);
+/* The passive pin check (HAL_AFE_DCV_REAL, the xdm1241-ui build), before
+ * app_init. If it fails, hal_platform()->afe_bus is NULL from then on: the
+ * app runs, measures nothing and says so. */
+void hal_afe_init(void);
 
 /* Front-end probe (HAL_AFE_PROBE, xdm1241-panel): read-only bring-up.
  * probe_pins reads CS, CK, MISO, MOSI, PA8 with pull-up then pull-down,

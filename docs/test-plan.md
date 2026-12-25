@@ -69,7 +69,7 @@ no volts range above 500 mV does; the cross-range check stands instead.
 
 ## AC current card (~25 min, panel build): run 2026-11-16, results below
 
-AC current is withheld on the meter (`hybrid_fn_avail`): its rows are
+AC current is withheld on the meter (`real_fn_avail`): its rows are
 emulated from v2.1.2 (`src/afe_provisional.h`) and unchecked. DC current's
 emulated rows worked unchanged on our board; AC volts' needed one change,
 R26 0x88 → 0x80 (bandwidth). So each range is read twice, as emulated and
@@ -134,8 +134,8 @@ across it for I = V / R while the meter reads it on the mA jack, then on
 the A jack.
 
 **Then:** the passing rows go into `afe_table.h` as `AFE_ACI`, `afe_row()`
-returns them, and `hybrid_fn_avail` offers AC current, on the mA jack only
-unless step 5 passed (`hybrid_range_avail`).
+returns them, and `real_fn_avail` offers AC current, on the mA jack only
+unless step 5 passed (`real_range_avail`).
 
 ## Bench session 2026-11-16 (evening): the V lead and DC current, results
 
@@ -307,7 +307,7 @@ Physical testing is paused; resume at [Order of play](#order-of-play).
   them in capacitance mode.
 - **One change at a time.** A test that fails is repeated once before
   anything is changed; record both runs.
-- Functions still simulated on the meter (`docs/afe-table.md`) are tested
+- Functions without a row in the app yet (`docs/afe-table.md`) are tested
   through the panel build's `DIAG:` commands first. Only when a row passes
   there does it go into `afe_table.h`, and then the app is tested with
   `bench-check.py`.
