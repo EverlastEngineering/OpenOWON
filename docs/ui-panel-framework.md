@@ -91,6 +91,32 @@ The keys are the Utility menu's, so the meter's two menus feel the same:
 
 The rail shows `Up`, `Down`, `+`, `-`, `Back` while a panel is open.
 
+### How a page is shown
+
+A page is shown in one of two ways, and the page says which:
+
+| | The screen | The rows |
+| --- | --- | --- |
+| `PANEL_VIEW_FULL` | the page replaces the measurement | a list of rows with a cursor |
+| `PANEL_VIEW_RAIL` | **the measurement stays**, and keeps updating | the softkeys: F1..F4, and F5 goes back |
+
+The rail is the one to use when the point of the menu is to change something
+*while watching the reading*: the output is live behind the buttons, so you
+can step a setting and see the number move. It is also what the Buzz
+submenu does by hand today (BUZZ / THRES / STEP / SIGN / BACK in the
+softkeys, the reading still on screen), so the framework does not have to
+invent a new idea - it has to make that idea reusable.
+
+The rail's keys are its rows: F1..F4 act on their own row (change it by
+one), and the arrows are the cursor (UP/DOWN move it, LEFT/RIGHT change the
+row under it). F5 goes back. A row with no label is an empty button: the
+softkey is drawn blank and does nothing, which is how a row is reserved
+before it is written.
+
+A rail page holds four rows; a full page holds as many as fit on the
+screen (about twelve). So the choice is: a short menu of things you adjust
+while measuring (rail), or a long list of settings (full page).
+
 ### The picker (the modal)
 
 `PANEL_PICK` opens a modal box over the page: the choices, with the current
@@ -108,36 +134,47 @@ PRs and ours, 128,304 bytes):
 | --- | --- |
 | the engine alone: the key handler, the page drawing, the wiring, the settings array | 1,784 |
 | of which the modal picker (once, for every picker row) | 464 |
-| the current functions' page (a title and one row) | 88 |
+| of which the rail mode (its key handling, once, for every rail page) | 160 |
+| the current functions' page (a title and four rows) | 88 |
 | a second function's page over the same rows | 48 (the title and the descriptor) |
+| a second function's *rail* page over the same rows | 64 |
 | a page with four generic rows | 176 (about 35 a row: a 20-byte descriptor and the label) |
-| **the whole branch: the engine and two pages** | **1,920** |
+| **the whole branch: the engine, the rail mode and two pages** | **2,424** |
 
 RAM: 220 bytes (176 for the settings - 11 functions x 8 slots x 2 - and 8
 for the state).
 
-So the order is: **about 2.3 KB once** (the engine with its modal), and then
-**about 35 bytes a row**, and **nothing at all** for a row that is data. A
-function with a four-row menu of generic rows costs less than a single
-bespoke modal.
+So the order is: **about 2.4 KB once** (the engine, its modal and its rail
+mode), and then **about 35 bytes a row**, and **nothing at all** for a row
+that is data. A function with a four-row menu of generic rows costs less
+than a single bespoke modal.
+
+And the second function's menu is the cheapest thing of all: **48 bytes**
+for a full page, **64** for a rail page, over the same rows. That is the
+scalability answer: ten functions with a menu of their own is about 600
+bytes of tables, not ten bespoke screens.
 
 The engine is not free, and it should not have to be: it replaces the Buzz
 submenu and its two modals, which are written by hand.
 
 ## What ships in this branch
 
-One real consumer: the **DC and AC current** functions get a page with the
-**INPUT** row, the mA jack or the A jack.
+One real consumer: the **DC and AC current** functions get a **rail** page
+with the **INPUT** row, the mA jack or the A jack.
 
-- F5 on the current screens is now **More**, and the page has the input.
-- The jack is still on screen without opening anything: the range line says
+- F5 on the current screens is now **More**, and the rail opens over the
+  measurement: the reading stays on screen and keeps updating, and the
+  softkeys become INPUT, (empty), (empty), (empty), BACK.
+- F1 switches the jack, and the number changes as you watch.
+- The jack is on screen without opening anything: the range line says
   "500 mA" or "5 A".
 - A board with no A jack (the XDM1041's AC current) keeps the old F5, and
   the page is not offered.
 - While **SAVE KEY** is on, F5 still saves; the page is not reachable then
   (see the open questions).
 
-<img src="screens/panel-dc-current.png" width="480" alt="The DC current page">
+<img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
+
 
 Everything else is unchanged: the Utility menu, the Buzz work, the other
 functions' F5.
@@ -176,7 +213,13 @@ These are the decisions the framework needs before more functions use it.
    page) and would make the alarm's settings per function for free. That is
    the framework's first real test, and it is the other agent's work: it
    should be done as one change, not two.
-7. **The common page's rows are hooks.** SPEED, BEEPER and THEME are the
+7. **The rail's empty rows.** SPEED, BEEPER and THEME are the meter's own
+   state, so each needs a hook (a case in a switch) to act on it, and each
+   hook costs code. The alternative is a row kind that names a field in the
+   app (the speed is a byte, the theme an index, the beeper a flag), which
+   would make all three rows free. This is the same question as (1), seen
+   from the rail.
+8. **The common page's rows are hooks.** SPEED, BEEPER and THEME are the
    meter's own state, so each is a hook, and each costs code. The cheaper
    way is for the common page's rows to *be* the settings they change (the
    speed is already a byte in the app; the theme an index; the beeper a

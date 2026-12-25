@@ -61,6 +61,15 @@ typedef enum {
     PANEL_NEED_AJACK         /* the A jack for the current functions */
 } panel_need_t;
 
+/* How a page is shown. */
+typedef enum {
+    PANEL_VIEW_FULL = 0,   /* the page replaces the screen (a page of rows) */
+    PANEL_VIEW_RAIL        /* the rows go in the softkeys; the measurement
+                           * stays on screen and keeps updating (docs/
+                           * ui-panel-framework.md). The Buzz submenu did
+                           * this by hand. */
+} panel_view_t;
+
 /* A page: a list of rows with a title. `owner` is the function the page
  * belongs to; PANEL_ANY is a page every function gets. */
 typedef struct {
@@ -69,6 +78,7 @@ typedef struct {
     uint8_t nrows;
     uint8_t owner;
     uint8_t need;              /* a panel_need_t */
+    uint8_t view;              /* a panel_view_t */
 } panel_page_t;
 
 /* The rows whose value is the meter's own, not a setting. Each is a case in
@@ -80,6 +90,7 @@ typedef enum {
 } panel_hook_t;
 
 #define PANEL_ANY   0xffu        /* a page every function gets */
+#define PANEL_RAIL_ROWS 4       /* a rail page: F1..F4, and F5 goes back */
 #define PANEL_NONE  0xffu        /* no such page */
 #define PANEL_NSLOT 8             /* settings a function may have */
 #define PANEL_STACK 3             /* how deep the pages nest */
@@ -93,6 +104,16 @@ extern uint8_t panel_npages;
 /* The page F5 opens for the function being measured: its own, or the common
  * one, or none (PANEL_NONE) when the board cannot offer it. */
 uint8_t panel_page_for(const struct app *a);
+
+/* How the open page is shown (a panel_view_t). */
+uint8_t panel_view(const struct app *a);
+
+/* The rail: the label and the value of the row on soft key i (0..3), and
+ * whether there is one. A rail page puts its rows in the softkeys and
+ * leaves the measurement on screen. */
+bool panel_rail_row(const struct app *a, int i, const char **label, char *value, size_t cap);
+/* The soft key under the cursor (a rail page), 0..3. */
+int panel_rail_cursor(const struct app *a);
 
 /* Open a page (the first level) and close the panel. */
 bool panel_open(struct app *a, uint8_t page);

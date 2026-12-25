@@ -71,11 +71,15 @@ menu to silence it). The colour theme is in the Utility menu.
 
 ### The function's own menu
 
-DC and AC current have a menu of their own. Press **F5** and a page opens
-over the measurement, with one row: **Input**, the mA jack or the A jack.
-**F1** and **F2** pick a row, **F3** and **F4** change it, and **F5** goes
-back to the measurement. The jack is on the range line anyway ("500 mA",
-"5 A"), so the page is only needed to change it.
+DC and AC current have a menu of their own. Press **F5** and the softkeys
+become the menu while **the reading stays on screen and keeps updating**:
+**Input** on the first key, three empty keys, and **Back** on the last.
+**F1** switches the jack (mA or A) and you can watch the number change as
+it does; the up and down arrows move between the keys, and left and right
+change the one under the cursor.
+
+The jack is on the range line anyway ("500 mA", "5 A"), so the menu is only
+needed to change it.
 
 Other functions will get menus the same way: a page of rows, one engine for
 all of them (docs/ui-panel-framework.md).

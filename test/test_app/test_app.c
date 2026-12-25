@@ -41,7 +41,7 @@ void tearDown(void) {}
 static void pick_a_jack(app_t *a)
 {
     app_key(a, KEY_F5);                     /* MORE */
-    app_key(a, KEY_F3);                     /* INPUT: the A jack */
+    app_key(a, KEY_F1);                     /* INPUT: the A jack */
     app_key(a, KEY_F5);                     /* back to the measurement */
 }
 
@@ -3056,8 +3056,9 @@ static void test_f5_keeps_its_own_jobs(void)
     app_key(&app, KEY_F5);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);    /* and F5 goes back */
-    app_key(&app, KEY_F3);                                      /* INPUT: the A jack */
+    TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[0]);  /* the rail: the row */
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);   /* and F5 goes back */
+    app_key(&app, KEY_F1);                                      /* INPUT: the A jack */
     TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
     app_key(&app, KEY_F5);                                      /* back */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
@@ -4853,7 +4854,7 @@ static void test_current_ranges_stay_on_one_jack(void)
 
     app_key(&app, KEY_F5);                                    /* MORE: the panel */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
-    app_key(&app, KEY_F3);                                    /* INPUT: the A jack */
+    app_key(&app, KEY_F1);                                    /* INPUT: the A jack */
     app_key(&app, KEY_F5);                                    /* back to the measurement */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);
