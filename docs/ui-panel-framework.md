@@ -107,23 +107,36 @@ submenu does by hand today (BUZZ / THRES / STEP / SIGN / BACK in the
 softkeys, the reading still on screen), so the framework does not have to
 invent a new idea - it has to make that idea reusable.
 
-The rail's keys are its rows: F1..F4 act on their own row (change it by
-one), and the arrows are the cursor (UP/DOWN move it, LEFT/RIGHT change the
-row under it). F5 goes back. A row with no label is an empty button: the
-softkey is drawn blank and does nothing, which is how a row is reserved
-before it is written.
+The rail's keys are its rows: **F1..F5 act on their own row**, and the
+arrows are the cursor (UP/DOWN move it, LEFT/RIGHT change the row under it).
+A row with no label is an empty button: the softkey is drawn blank and does
+nothing, which is how a row is reserved before it is written.
 
-A rail page holds four rows; a full page holds as many as fit on the
-screen (about twelve). So the choice is: a short menu of things you adjust
-while measuring (rail), or a long list of settings (full page).
+Because the rows are laid out in the soft keys in order, the last key can be
+a row like any other, so a page can end with **BACK** (back one level),
+**EXIT** (close the panel) or **MORE** (open the next rail). A rail holds
+five rows; a full page holds as many as fit on the screen (about twelve).
+So the choice is: a short menu of things you adjust while measuring (rail),
+or a long list of settings (full page).
+
+A tree of rails falls out of this:
+
+```
+Rail2 (DC volts)     SPEED  THEME  BUZZ  EXIT  MORE
+  -> BuzzRail        BUZZ  THRES  STEP  SIGN  BACK
+  -> Rail3           SETTLE  LOGIC  (blank)  EXIT  (blank)
+```
+
+Each rail is a page; each page is a table; the soft keys are the rows in
+order; **MORE** is a row that opens a page, **BACK** goes back a level, and
+**EXIT** closes the panel.
 
 ### The picker (the modal)
 
-`PANEL_PICK` opens a modal box over the page: the choices, with the current
-one under the cursor. It is the one modal the framework has, and it is
-generic: any row can offer a list of choices. The Buzz feature's two modals
-(the step ladder and the view modes) are exactly this shape, so they can
-move onto it.
+The modal is a box over the screen: the choices, with the current one under
+the cursor. It moves the value as the cursor moves, so the effect is seen at
+once, and it works over a full page and over a rail alike (over the rail it
+sits on the measurement, which keeps showing).
 
 ## What it costs
 
@@ -132,19 +145,18 @@ PRs and ours, 128,304 bytes):
 
 | | bytes |
 | --- | --- |
-| the engine alone: the key handler, the page drawing, the wiring, the settings array | 1,784 |
-| of which the modal picker (once, for every picker row) | 464 |
-| of which the rail mode (its key handling, once, for every rail page) | 160 |
-| the current functions' page (a title and four rows) | 88 |
+| the engine alone: the key handler, the page drawing, the wiring, the settings array | 2,216 |
+| of which the modal (once, for every row that has a list) | 480 |
+| of which the rail mode (its key handling, once, for every rail page) | 168 |
+| the current functions' page (a title and five rows) | 168 |
 | a second function's page over the same rows | 48 (the title and the descriptor) |
-| a second function's *rail* page over the same rows | 64 |
 | a page with four generic rows | 176 (about 35 a row: a 20-byte descriptor and the label) |
-| **the whole branch: the engine, the rail mode and two pages** | **2,424** |
+| **the whole branch: the engine, the rail mode and two pages** | **2,696** |
 
 RAM: 220 bytes (176 for the settings - 11 functions x 8 slots x 2 - and 8
 for the state).
 
-So the order is: **about 2.4 KB once** (the engine, its modal and its rail
+So the order is: **about 2.7 KB once** (the engine, its modal and its rail
 mode), and then **about 35 bytes a row**, and **nothing at all** for a row
 that is data. A function with a four-row menu of generic rows costs less
 than a single bespoke modal.
@@ -174,6 +186,8 @@ with the **INPUT** row, the mA jack or the A jack.
   (see the open questions).
 
 <img src="screens/panel-dc-current.png" width="480" alt="The DC current rail">
+
+<img src="screens/panel-input-modal.png" width="480" alt="The input's modal, over the live reading">
 
 
 Everything else is unchanged: the Utility menu, the Buzz work, the other
@@ -226,6 +240,45 @@ These are the decisions the framework needs before more functions use it.
    flag) - but then the page would need a way to name a field in the app
    rather than a slot in `pset`. A third row kind, "a named app field",
    would cover all three at once.
+
+## What the open features ask of it
+
+The features in the upstream issues (58 to 72) are the ones the framework
+has to carry, so here is what each one asks for and what it costs.
+
+| Issue | What it wants | What the framework gives it |
+| --- | --- | --- |
+| 58 a chime when the reading settles | a switch, and a tolerance | a choice row (OFF/ON) and a number row |
+| 59 the pitch follows the reading | a mode, and settings | a mode is the display side; its settings are rows |
+| 60 a different tone for a negative reading | a switch | a choice row |
+| 61 a live circuit warning | a switch | a choice row |
+| 63 auto-hold re-arms itself | a switch | a choice row |
+| 64 component binning | a target, a tolerance, two counters, and a PASS/FAIL display | two number rows (target, tolerance) and a mode for the display |
+| 65 watts from a fixed voltage or load | a constant and a row in the power mode's settings | a number row in the power mode's own rail |
+| 66 a logic-level readout | a family (1.8 V, 3.3 V, 5 V) and a badge | a choice row with the families in the modal; the badge is the display side |
+| 67 a ghost-voltage warning | a switch | a choice row |
+| 68 null the leads, and the wire length | a capture, and a gauge | a hook for the capture, a choice row for the gauge |
+| 69 peak detect | a mode and a time | a mode; its settings are rows |
+| 70 a configurable filter | a kind, a window, a number of samples | a choice row for the kind and the window (the modal shows them all), a number row for the samples |
+| 71 dBV, dBu, more reference impedances | two more maths, four more impedances | the impedance list is a choice row's list; the maths is the display side |
+| 72 custom scaling and your own unit | a multiplier, an offset, a unit | two number rows and a choice row for the unit (a short fixed list) |
+
+Two things come out of that table.
+
+**The menu axis and the display axis are different.** Most of these
+features are a *mode*: PASS/FAIL, HIGH/LOW/FLOAT, the Geiger pitch, a
+scaled reading. A mode changes what the big digits say, and that is the
+same job MATH does today - it is not the menu's business. The framework
+gives a mode its *settings* (its own rail, its own rows) and the mode
+itself stays where MATH is. The panel is where a setting lives; the display
+is where a reading becomes something else.
+
+**The same menu with different code is cheap.** The component matcher on
+ohms and on capacitance is one page with the same rows (target, tolerance),
+because the values live in the function's own settings array: the settings
+are per function for free. What differs between them is the *behaviour* -
+which unit, which limits - and that is one hook, or one case in one switch.
+So "the same menu, different code" costs one hook, not a second menu.
 
 ## The files
 
