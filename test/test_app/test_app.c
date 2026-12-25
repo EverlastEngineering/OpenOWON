@@ -35,6 +35,16 @@ void tearDown(void) {}
 
 #define READS(s)  TEST_ASSERT_EQUAL_STRING((s), app.view.reading)
 
+/* The current functions have a panel of their own (docs/ui-panel-framework.md):
+ * F5 opens it ("MORE"), F3 switches the INPUT row between the mA jack and the
+ * A jack, F5 goes back. */
+static void pick_a_jack(app_t *a)
+{
+    app_key(a, KEY_F5);                     /* MORE */
+    app_key(a, KEY_F3);                     /* INPUT: the A jack */
+    app_key(a, KEY_F5);                     /* back to the measurement */
+}
+
 /* ---- readout -------------------------------------------------------------- */
 
 static void test_overload_limits_from_manual(void)
@@ -1791,7 +1801,7 @@ static void test_pt100_lead_correction(void)
 static void test_ten_amp_duty_warning(void)
 {
     app_key(&app, KEY_I);
-    app_key(&app, KEY_F5);                                    /* INPUT: the A jack */
+    pick_a_jack(&app);                                        /* INPUT: the A jack */
     w->jack_a = 1;
     w->dci = 5.0;
     sim_board_run(&app, 40000);
@@ -3041,10 +3051,16 @@ static void test_f5_keeps_its_own_jobs(void)
 {
     app_select(&app, MEAS_DCI);
     int ri = app.range[MEAS_DCI];
-    app_key(&app, KEY_F5);
-    if (app.view.key_off & (1u << 4)) TEST_ASSERT_EQUAL_INT(ri, app.range[MEAS_DCI]);
     app_build_view(&app);
-    TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("MORE", app.view.key_label[4]);   /* the function's own menu */
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);               /* the panel is open */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("BACK", app.view.key_label[4]);    /* and F5 goes back */
+    app_key(&app, KEY_F3);                                      /* INPUT: the A jack */
+    TEST_ASSERT_TRUE(app.range[MEAS_DCI] != ri);
+    app_key(&app, KEY_F5);                                      /* back */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     app_select(&app, MEAS_ACV);
     app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);                 /* dBm */
     TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
@@ -4785,7 +4801,7 @@ static void test_power_subtracts_the_v_input_leak(void)
     app_init(&pa, &p);
     w->dci = 0.510; w->dcv = 12.0; w->jack_a = 1;             /* 0.5 A true, 10 mA from the V input */
     app_key(&pa, KEY_I);
-    app_key(&pa, KEY_F5);                                     /* the A jack */
+    pick_a_jack(&pa);                                         /* the A jack */
     sim_board_run(&pa, 3000);
     TEST_ASSERT_TRUE(app_power_on(&pa));
     sim_board_run(&pa, 15000);
@@ -4835,19 +4851,23 @@ static void test_current_ranges_stay_on_one_jack(void)
     app_key(&app, KEY_UP);
     TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_DCI]);            /* nor by hand */
 
-    app_key(&app, KEY_F5);                                    /* switch to the A jack */
+    app_key(&app, KEY_F5);                                    /* MORE: the panel */
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    app_key(&app, KEY_F3);                                    /* INPUT: the A jack */
+    app_key(&app, KEY_F5);                                    /* back to the measurement */
+    TEST_ASSERT_EQUAL_UINT8(0, app.panel_level);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);
     w->jack_a = 1;                                            /* and move the lead */
     sim_board_run(&app, 2000);
     READS("3.0000");
     sim_board_run(&app, 300);
-    TEST_ASSERT_EQUAL_STRING("A", app.view.key_value[4]);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.range, "5 A"));     /* the range says 5 A */
     w->dci = 0.2;                                             /* small current, A jack: */
     sim_board_run(&app, 2000);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);   /* stays on 5 A */
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST, app.range[MEAS_DCI]);   /* as stock: DOWN stays */
-    app_key(&app, KEY_F5);
+    pick_a_jack(&app);                                        /* back to the mA jack */
     TEST_ASSERT_EQUAL_INT(READOUT_CURRENT_A_FIRST - 1, app.range[MEAS_DCI]);
 }
 

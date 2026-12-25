@@ -1,0 +1,29 @@
+# The panel framework (docs/ui-panel-framework.md): F5 opens the function's
+# own menu ("MORE"), the INPUT row picks the jack, F5 goes back. Each expect
+# is a check.
+
+# DC current on the mA jack.
+set dci 0.25
+key I
+run 2000
+expect reading 250.00
+expect range AUTO 500 mA
+
+# F5 is "MORE" here: the panel opens over the measurement.
+key F5
+run 500
+shot build/sim-panel-dc-current.bmp
+
+# The INPUT row: F3 switches to the A jack.
+key F3
+run 2000
+expect range AUTO 5 A
+set jack_a 1                                /* the lead moves to the A jack */
+run 2000
+expect reading 0.2500
+
+# F5 goes back to the measurement, and the reading is still there.
+key F5
+run 500
+expect reading 0.2500
+expect range AUTO 5 A

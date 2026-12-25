@@ -107,7 +107,7 @@ static void set_hunting(app_t *a, bool on)
     acq_set_fast(&a->acq, on);
 }
 
-static void restart(app_t *a)
+void app_restart(app_t *a)
 {
     a->range[a->fn] = avail(a, a->fn, a->range[a->fn]);
     acq_select(&a->acq, a->fn, a->range[a->fn]);
@@ -145,7 +145,7 @@ void app_select(app_t *a, meas_fn_t fn)
         stats_reset(a);
         graph_reset(a);
     }
-    restart(a);
+    app_restart(a);
 }
 
 /* Preferences: what the Utility menu edits. */
@@ -209,7 +209,7 @@ void app_apply_prefs(app_t *a)
     if (p->afe_rate && a->rate_set != a->rate + 1) {   /* B11: only on change */
         a->rate_set = (uint8_t)(a->rate + 1);
         p->afe_rate(app_ad1_rate(a));                     /* VLO, ULO: LOW's rate (issue #70) */
-        restart(a);                                       /* reconfigure at the new speed */
+        app_restart(a);                               /* reconfigure at the new speed */
     }
     uint32_t baud = a->link ? LINK_BAUD : menu_baud[a->baud_idx];   /* B42: 115200 while claimed */
     if (p->serial_baud && a->baud_set != baud) {      /* only on change */
@@ -255,7 +255,7 @@ void app_init(app_t *a, const platform_t *p)
     pwr_init(&a->pwr);
     a->pwr_left_shown = -1;
     app_apply_prefs(a);
-    restart(a);
+    app_restart(a);
 }
 
 /* ---- keys ------------------------------------------------------------------ */
@@ -269,12 +269,12 @@ static void set_range(app_t *a, int r)
     rg_clear(a);                                 /* issue #32: a manual range forgets the guard */
     if (r == a->range[a->fn]) return;
     a->range[a->fn] = r;
-    restart(a);
+    app_restart(a);
 }
 
 /* Does the board offer the A jack for this current function? (On our
  * meter AC current has only the mA jack's lower ranges, 2026-11-16.) */
-static bool a_jack_avail(const app_t *a)
+bool app_jack_avail(const app_t *a)
 {
     return !a->p->range_avail || a->p->range_avail(a->fn, READOUT_CURRENT_A_FIRST);
 }
@@ -577,6 +577,7 @@ static bool dual_key(app_t *a, app_key_t k)
 APP_COLD void app_key(app_t *a, app_key_t k)
 {
     a->dirty = true;
+    if (a->panel_level && panel_key(a, k)) return;   /* the panel owns the keys */
     if (a->menu_open && a->wifi_page && wifi_page_key(a, k)) return;   /* B42 */
     if (a->menu_open && a->cal_page && cal_page_key(a, k)) return;   /* B32 */
     if (a->menu_open && menu_key(a, k)) return;
@@ -627,10 +628,15 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_F5:
         if (a->save_key && a->screen == SCREEN_MEASURE) app_save_point(a);   /* forum #331 */
 
-        else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && a_jack_avail(a)) {   /* mA jack <-> A jack */
+        else if (panel_page_for(a) != PANEL_NONE) {
+            /* The function has a menu of its own, so F5 is "More": the
+             * panel framework (docs/ui-panel-framework.md). */
+            panel_open(a, panel_page_for(a));
+        }
+        else if ((a->fn == MEAS_DCI || a->fn == MEAS_ACI) && app_jack_avail(a)) {   /* mA jack <-> A jack */
             a->range[a->fn] = a->range[a->fn] >= READOUT_CURRENT_A_FIRST ? READOUT_CURRENT_A_FIRST - 1
                                                                        : READOUT_CURRENT_A_FIRST;
-            restart(a);
+            app_restart(a);
         }
         else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) { }    /* no A jack: F5 greyed */
         else if (a->math == MATH_DBM) {
@@ -739,7 +745,7 @@ void app_reset_defaults(app_t *a)
     a->fn = MEAS_DCV;
     stats_reset(a);
     graph_reset(a);
-    restart(a);
+    app_restart(a);
 }
 
 void app_factory_defaults(app_t *a)
@@ -776,7 +782,7 @@ int app_rec_start(app_t *a)
         a->rec_fast = true;
         a->p->afe_rate(APP_RATE_REC);
         a->rate_set = 0;                         /* SPEED is put back when it stops */
-        restart(a);
+        app_restart(a);
     }
     a->dirty = true;
     return 0;
@@ -847,7 +853,7 @@ static void range_step(app_t *a, int nr, double v, bool over)
         a->rg_low = a->rg_vlow = 0;
     } else if (a->rg_k >= 0) a->rg_at = now;
     a->range[a->fn] = nr;
-    restart(a);
+    app_restart(a);
     set_hunting(a, true);
     a->hunt_from = (int8_t)from;
     /* B60: short over-range timeouts only when climbing; a range a reading
@@ -1989,10 +1995,17 @@ void app_build_view(app_t *a)
         snprintf(b1, sizeof b1, "%lu", (unsigned long)save_count(&a->slist));
         key(v, 4, "SAVE", b1);
     }
-
+    else if (a->panel_level) {                                 /* the panel owns the keys */
+        key(v, 0, "UP", 0);
+        key(v, 1, "DOWN", 0);
+        key(v, 2, "+", 0);
+        key(v, 3, "-", 0);
+        key(v, 4, "BACK", 0);
+    }
+    else if (panel_page_for(a) != PANEL_NONE) key(v, 4, "MORE", 0);   /* the function's own menu */
     else if (a->fn == MEAS_DCI || a->fn == MEAS_ACI) {
         key(v, 4, "INPUT", r >= READOUT_CURRENT_A_FIRST ? "A" : "mA");
-        if (!a_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
+        if (!app_jack_avail(a)) v->key_off |= 1u << 4;          /* the board has no A-jack rows */
     }
     else if (a->math == MATH_DBM) { snprintf(b1, sizeof b1, "%u", meas_dbm_rref[a->rref_idx]); key(v, 4, "REF", b1); }
     else if (a->f5_key < F5_OFF) {                             /* the F5 shortcut */
@@ -2044,6 +2057,10 @@ static void draw_screen(const app_t *a, fb_t *f)
         keys[i].label = v->key_label[i][0] ? v->key_label[i] : 0;
         keys[i].value = v->key_value[i][0] ? v->key_value[i] : 0;
         keys[i].off = (v->key_off >> i) & 1u;
+    }
+    if (a->panel_level) {             /* the panel: a page over the screen */
+        panel_draw(a, f, th, keys, UI_NKEYS);
+        return;
     }
     if (a->menu_open && a->wifi_page) {  /* B42 */
         const char *lp[WIFI_NLINES];
@@ -2201,6 +2218,8 @@ static uint32_t frame_rest_key(const app_t *a)
         bool cal_page, wifi_page;
         int16_t save_sel;
         uint32_t save_used, save_count;
+        uint8_t panel_level, panel_sel, panel_pick, panel_stack[PANEL_STACK];
+        int16_t pset[MEAS_NFUNC][PANEL_NSLOT];
     } s;
     memset(&s, 0, sizeof s);              /* padding too: hashed as bytes */
     s.theme = a->theme;
@@ -2220,6 +2239,11 @@ static uint32_t frame_rest_key(const app_t *a)
     s.save_sel = a->save_sel;
     s.save_used = a->slist.used;
     s.save_count = a->slist.count;
+    s.panel_level = a->panel_level;
+    s.panel_sel = a->panel_sel;
+    s.panel_pick = a->panel_pick;
+    memcpy(s.panel_stack, a->panel_stack, sizeof s.panel_stack);
+    memcpy(s.pset, a->pset, sizeof s.pset);
     h = fnv1a_more(h, &s, sizeof s);
     if (!a->menu_open && (a->screen == SCREEN_GRAPH || (a->screen == SCREEN_MEASURE && a->mini)))
         h = fnv1a_more(h, &a->trace, sizeof a->trace);
