@@ -290,6 +290,7 @@ void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c)
         int r0 = f->y0 - gy, r1 = f->y0 + f->h - gy;  /* only the rows in this band */
         if (r0 < 0) r0 = 0;
         if (r1 > g->h) r1 = g->h;
+        if (gx + g->w <= f->x0 || gx >= f->x0 + f->w) r1 = 0;   /* outside this strip (issue #78) */
         for (int r = r0; r < r1; r++)
             for (int col = 0, i = r * g->w; col < g->w; col++, i++) {
                 unsigned a = (bits[i >> 1] >> ((i & 1) ? 0 : 4)) & 15;

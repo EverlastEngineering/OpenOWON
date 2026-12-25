@@ -112,7 +112,8 @@ Rendering only happens when something changed, at three levels:
   two scans 20 ms apart, so that would lose short taps. In continuity a
   strip edge inside a digit can still show its left part new for one poll.
   `fb_stock_text` skips the glyphs outside a strip, so the big digits are
-  composed about once a frame, not once per band they cross (six).
+  composed about once a frame, not once per band they cross (six);
+  `fb_text` skips the labels' glyphs outside it the same way.
   Simulator, panel at 2048 bytes/ms (`sim_board_set_panel_cost`), the
   reading changing at SPEED HIGH: a column of the reading half drawn for up
   to 43 ms before, 10 ms now; the whole reading 44 ms before, 29 ms now; a
