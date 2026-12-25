@@ -10,12 +10,20 @@
 
 /* Code off the measuring path (keys, setup, saved readings, text for the
  * calibration page) is built for size, as the -Os files are: the image must
- * fit 18 bootloader packs (linker/app.ld). The sample, update and drawing
- * paths stay at -O2. */
+ * fit 18 bootloader packs (linker/app.ld). The images are all -Os now, so
+ * this matters only to a build at -O2. APP_HOT is the reverse, for the
+ * per-band loop in the UI image (scripts/hot-o2.py defines APP_HOT_O2):
+ * hashing each band's 19,200 bytes takes 8 cycles a byte at -O2 and 9 at
+ * -Os, 34 against 38 ms for a whole frame. */
 #if defined(__GNUC__) && !defined(__clang__)
 #define APP_COLD __attribute__((optimize("Os")))
 #else
 #define APP_COLD
+#endif
+#if defined(__GNUC__) && !defined(__clang__) && defined(APP_HOT_O2)
+#define APP_HOT  __attribute__((optimize("O2")))
+#else
+#define APP_HOT
 #endif
 
 const theme_t *const app_themes[APP_NTHEMES] = { &theme_stock, &theme_dark, &theme_amber, &theme_paper,
@@ -2158,14 +2166,14 @@ void app_draw(const app_t *a, fb_t *f)
     fb_text(f, (SCR_W - fb_text_w(n, s)) / 2, y + 14, n, s, th->chrome_fg);
 }
 
-static uint32_t fnv1a_more(uint32_t h, const void *p, size_t n)
+APP_HOT static uint32_t fnv1a_more(uint32_t h, const void *p, size_t n)
 {
     const uint8_t *b = p;
     for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 16777619u; }
     return h;
 }
 
-static uint32_t fnv1a(const rgb565_t *px, size_t n)
+APP_HOT static uint32_t fnv1a(const rgb565_t *px, size_t n)
 {
     return fnv1a_more(2166136261u, px, n * sizeof *px);
 }
@@ -2375,7 +2383,7 @@ static void draw_bar_alone(app_t *a, bool gap)
  * Issue #78: the main reading's rows go in vertical strips instead, as
  * tall as the digits and as wide as the band buffer allows (100 px), so a
  * column of a digit is replaced in one blit: no top-new, bottom-old tear. */
-void app_render(app_t *a)
+APP_HOT void app_render(app_t *a)
 {
     const platform_t *p = a->p;
     int rows = p->band_rows;
