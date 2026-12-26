@@ -335,7 +335,14 @@ Physical testing is paused; resume at [Order of play](#order-of-play).
    `./scripts/serial-update.py <port> .pio/build/xdm1241-ui/firmware.bin --stock-gone --reset`.
 3. `./scripts/bench-check.py <port> scpi`: identity, error queue and a
    reading answer. **Pass:** four PASS lines.
-4. Power-cycle; the meter boots to the measure screen within ~6 s and
+4. `./scripts/bench-check.py <port> scpi-num`: the number parser, which is
+   the firmware's own (the image carries no newlib `strtod`: 4 KB for one
+   call site). `CONF:VOLT:DC` takes an SI value and picks the range, so the
+   value the meter read shows in `RANGE?`. **Pass:** every line PASS: one
+   value spelled seven ways picks the same range, and ten rubbish arguments
+   are refused with an error and change nothing. The check puts the meter
+   back where it found it.
+5. Power-cycle; the meter boots to the measure screen within ~6 s and
    remembers the last function. Note the boot time (B39).
 
 ## The panel and keys
