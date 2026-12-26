@@ -17,6 +17,7 @@
 | --- | --- |
 | [developer-guide.md](developer-guide.md) | **start here**: setup, the build-and-test loop, architecture, adding a feature |
 | [current-defects/](current-defects/) | **the open defects in the work in progress**: one file each, removed as they are fixed, and the folder must be empty (bar its README) when the work merges to `main` — the gate is `scripts/check_defects_folder.py`, run by CI |
+| [informal-idea-backlog/](informal-idea-backlog/) | **ideas, one per file**, kept until each one becomes a GitHub issue — a staging area, not a tracker |
 | [video-plan.md](video-plan.md) | the highlight reel: beats, captions, storyboard; [shot checklist](video/shot-list.md) |
 | [app.md](app.md) | the application's design: pipeline, autoranging, recording, persistence, the simulator |
 | [boot.md](boot.md) | flash map, clock, boot, the HAL and its pin gating, the three target builds |

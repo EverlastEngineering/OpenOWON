@@ -1,0 +1,3 @@
+When the beeper sounds, whether it from the buzzer or the continuity beeper, have an option in settings, in the beeper area, for "Visual Indicator of Beeper". Hopefully that's not too long of a string there.
+
+The idea is to produce an indicator onscreen that is very easy to spot out of the corner of your eye, for example reversing the entire screen like photoshop "negative" or alternating black / white background of the bar at the top behind the battery symbol (status bar?). Whatever options are cheap and side-effect free could be included, and the options would show by name in the settings menu, like "Reverse" "Flashing", etc.
