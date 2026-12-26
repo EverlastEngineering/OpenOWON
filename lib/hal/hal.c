@@ -891,7 +891,12 @@ static char       model[MEAS_REC_MODEL_LEN];   /* "" until hal_load_calibration 
 static char       serial[MEAS_REC_SERIAL_LEN + 1];
 static platform_t platform;                    /* below; hal_load_calibration sets the serial */
 static int        cal_status(void) { return cal_bad; }
+/* The panel's render buffer (480 x 20 x 2 = 19,200 bytes of RAM). Only the
+ * images that drive a panel need it: the pin-free and console-only images
+ * never draw, and the meter has 48 KB of SRAM. */
+#if HAL_LCD_ENABLED
 static rgb565_t   band[SCR_W * 20];
+#endif
 
 int hal_load_calibration(void)
 {
@@ -959,8 +964,13 @@ static platform_t platform = {
     .serial_read = HAL_SERIAL_ENABLED ? serial_read : NULL,
     .serial_write = HAL_SERIAL_ENABLED ? serial_write : NULL,
     .serial_baud = HAL_SERIAL_ENABLED ? serial_baud : NULL,
+#if HAL_LCD_ENABLED
     .band = band,
     .band_rows = 20,
+#else
+    .band = NULL,                          /* no panel: nothing is drawn */
+    .band_rows = 0,
+#endif
 };
 
 void hal_board_init(void)
