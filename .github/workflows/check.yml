@@ -31,3 +31,20 @@ jobs:
         run: make setup
       - name: make check
         run: make check
+
+  # The gate on the open-defects folder: it must hold nothing but its
+  # README when the work merges to main (docs/current-defects/README.md).
+  # A defect file is deleted when the defect is fixed; a defect that is
+  # allowed to remain becomes an upstream issue, and the pull request
+  # says so. The check is mechanical, so it is automated here.
+  defects:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The defects folder holds only its README
+        # HEAD is the merge result on a pull request and the pushed
+        # commit otherwise: either way it is the tree that is about to
+        # become main, which is what the rule is about. (The head
+        # commit of a pull request from a fork is not necessarily in this
+        # checkout's history, so it is not used.)
+        run: python3 scripts/check_defects_folder.py --ref HEAD
