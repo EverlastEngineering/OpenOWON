@@ -261,6 +261,22 @@ int fb_text_w(const char *s, int scale)
     return w;
 }
 
+/* The coverage of a pixel, from the glyph's 2 bits per pixel (four pixels
+ * to a byte, the first pixel in the high bits). The four levels are 0, 5,
+ * 10 and 15 of the 0..15 the blender mixes with. */
+static unsigned lf_cov(const uint8_t *bits, int i)
+{
+    unsigned b = bits[i >> 2];
+    return (b >> (6 - 2 * (i & 3))) & 3;
+}
+
+/* The coverage as the blender wants it: 0, 5, 10 or 15. */
+static unsigned lf_alpha(const uint8_t *bits, int i)
+{
+    static const uint8_t alpha[4] = { 0, 5, 10, 15 };
+    return alpha[lf_cov(bits, i)];
+}
+
 /* Mix c over the band's pixel by coverage a (0-15). */
 static void blend(fb_t *f, int x, int y, rgb565_t c, unsigned a)
 {
@@ -293,7 +309,7 @@ void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c)
         if (gx + g->w <= f->x0 || gx >= f->x0 + f->w) r1 = 0;   /* outside this strip (issue #78) */
         for (int r = r0; r < r1; r++)
             for (int col = 0, i = r * g->w; col < g->w; col++, i++) {
-                unsigned a = (bits[i >> 1] >> ((i & 1) ? 0 : 4)) & 15;
+                unsigned a = lf_alpha(bits, i);
                 if (a) blend(f, gx + col, gy + r, c, a);
             }
         x += g->adv;
