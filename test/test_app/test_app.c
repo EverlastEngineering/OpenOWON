@@ -7136,7 +7136,9 @@ static void test_boot_logo_waits_for_first_reading(void)
     app_init(&a, &p);
     TEST_ASSERT_TRUE(a.splash_on);
     TEST_ASSERT_FALSE(a.screen_ready);
+    TEST_ASSERT_EQUAL_UINT32(0, a.splash_until);  /* starts with the first frame */
     sim_board_run(&a, 20);
+    TEST_ASSERT_TRUE(a.splash_until > 0);
     int white = 0;
     for (int i = 0; i < SCR_W * SCR_H; i++)
         if (sim_lcd_pixels()[i] == BOOT_LOGO_WHITE) white++;
@@ -7177,10 +7179,35 @@ static void test_boot_logo_timeout_gives_way(void)
     platform_t p = *sim_board_platform();
     p.splash_ms = 5000;
     app_init(&a, &p);
-    a.splash_until = a.last_key_at;              /* the fallback deadline is now */
+    sim_board_run(&a, 20);                       /* the logo is on the panel */
+    TEST_ASSERT_TRUE(a.splash_on);
+    a.splash_until = sim_board_millis();         /* the fallback deadline is now */
     sim_board_run(&a, 1);
     TEST_ASSERT_FALSE(a.splash_on);
     TEST_ASSERT_TRUE(a.screen_ready);
+}
+
+/* A slow bring-up must not eat the logo's time before it is on the panel:
+ * the meter spent 1.5 s in a stalled serial drain inside app_init, so the
+ * old deadline (counted from app_init) had passed before the first frame. */
+static uint32_t spl_stall;
+static uint32_t spl_millis(void) { return sim_board_millis() + spl_stall; }
+static void test_boot_logo_survives_a_slow_start(void)
+{
+    static app_t a;
+    platform_t p = *sim_board_platform();
+    p.splash_ms = 1500;
+    p.millis = spl_millis;
+    spl_stall = 3000;                            /* clock is 3 s on by the first step */
+    app_init(&a, &p);
+    sim_board_run(&a, 20);
+    int white = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++)
+        if (sim_lcd_pixels()[i] == BOOT_LOGO_WHITE) white++;
+    TEST_ASSERT_EQUAL_INT(BOOT_LOGO_WHITE_PX, white);
+    TEST_ASSERT_TRUE(a.splash_on);
+    TEST_ASSERT_TRUE(a.splash_until > spl_millis() - 40u);
+    spl_stall = 0;
 }
 
 static void test_the_alarm_continues_in_graph_and_histogram(void)
@@ -7470,5 +7497,6 @@ int main(void)
     RUN_TEST(test_boot_logo_waits_for_first_reading);
     RUN_TEST(test_boot_logo_key_skips_and_still_acts);
     RUN_TEST(test_boot_logo_timeout_gives_way);
+    RUN_TEST(test_boot_logo_survives_a_slow_start);
     return UNITY_END();
 }

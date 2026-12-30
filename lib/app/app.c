@@ -263,7 +263,7 @@ void app_init(app_t *a, const platform_t *p)
     lcd_init(p->lcd);
     a->last_key_at = a->last_active_at = p->millis();
     a->splash_on = p->splash_ms > 0;
-    a->splash_until = a->last_key_at + p->splash_ms;
+    a->splash_until = 0;              /* the cap starts when the logo is drawn */
     a->screen_ready = false;
     pwr_init(&a->pwr);
     a->pwr_left_shown = -1;
@@ -1383,7 +1383,7 @@ void app_step(app_t *a)
     const platform_t *p = a->p;
     app_key_t k;
     uint32_t now = p->millis();
-    if (a->splash_on && (int32_t)(now - a->splash_until) >= 0) {
+    if (a->splash_on && a->splash_until && (int32_t)(now - a->splash_until) >= 0) {
         a->splash_on = false;             /* the logo's last moment is up */
         a->dirty = true;
         a->hash_valid = false;
@@ -2532,6 +2532,9 @@ APP_HOT void app_render(app_t *a)
         a->splash_on = false;
         a->hash_valid = false;
     }
+    /* The logo's time starts with the first frame that puts it on the panel,
+     * not with app_init(): a slow bring-up must not eat its display time. */
+    if (a->splash_on && !a->splash_until) a->splash_until = p->millis() + p->splash_ms;
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
     uint32_t rest = frame_rest_key(a), bar = bar_key(a), key = frame_key(a, rest, bar);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
