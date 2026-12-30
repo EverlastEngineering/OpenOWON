@@ -967,9 +967,11 @@ static platform_t platform = {
 #if HAL_LCD_ENABLED
     .band = band,
     .band_rows = 20,
+    .splash_ms = 1500,                     /* the OpenOWON logo: its 1.5 s cap */
 #else
     .band = NULL,                          /* no panel: nothing is drawn */
     .band_rows = 0,
+    .splash_ms = 0,
 #endif
 };
 

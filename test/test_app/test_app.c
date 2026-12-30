@@ -22,6 +22,7 @@
 #include "setreg.h"
 #include "wifipage.h"
 #include "power.h"
+#include "boot_logo.h"
 
 static app_t app;
 static sim_world_t *w;
@@ -7123,6 +7124,65 @@ static void test_the_rel_button_shows_off_or_the_offset(void)
 
 /* An armed alarm keeps working in the Graph and Histogram views: the sound
  * follows the reading there as it does in the number view. */
+/* The boot splash (platform splash_ms > 0) shows the logo until the first
+ * reading is accepted, then app_render swaps in the real screen in the same
+ * frame and says the screen is ready. The default platform leaves splash_ms
+ * 0, so only these tests see it. */
+static void test_boot_logo_waits_for_first_reading(void)
+{
+    static app_t a;
+    platform_t p = *sim_board_platform();
+    p.splash_ms = 1500;
+    app_init(&a, &p);
+    TEST_ASSERT_TRUE(a.splash_on);
+    TEST_ASSERT_FALSE(a.screen_ready);
+    sim_board_run(&a, 20);
+    int white = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++)
+        if (sim_lcd_pixels()[i] == BOOT_LOGO_WHITE) white++;
+    TEST_ASSERT_EQUAL_INT(BOOT_LOGO_WHITE_PX, white);
+    TEST_ASSERT_FALSE(a.have);
+    TEST_ASSERT_TRUE(a.splash_on);
+    TEST_ASSERT_FALSE(a.screen_ready);
+    uint32_t t = 0;
+    while (!a.have && t < 3000) { sim_board_run(&a, 10); t += 10; }
+    TEST_ASSERT_TRUE(a.have);
+    TEST_ASSERT_TRUE(t < p.splash_ms);            /* the reading, not the timer, ended it */
+    TEST_ASSERT_FALSE(a.splash_on);
+    TEST_ASSERT_TRUE(a.screen_ready);
+    white = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++)
+        if (sim_lcd_pixels()[i] == BOOT_LOGO_WHITE) white++;
+    TEST_ASSERT_TRUE_MESSAGE(white < BOOT_LOGO_WHITE_PX, "the UI replaced the logo");
+}
+
+static void test_boot_logo_key_skips_and_still_acts(void)
+{
+    static app_t a;
+    platform_t p = *sim_board_platform();
+    p.splash_ms = 5000;
+    app_init(&a, &p);
+    sim_board_run(&a, 20);
+    TEST_ASSERT_TRUE(a.splash_on);
+    sim_board_press(KEY_F5);                     /* OPTIONS */
+    sim_board_run(&a, 20);
+    TEST_ASSERT_FALSE(a.splash_on);
+    TEST_ASSERT_TRUE(a.screen_ready);
+    TEST_ASSERT_EQUAL_UINT8(1, a.panel_level);   /* the key was not swallowed */
+}
+
+static void test_boot_logo_timeout_gives_way(void)
+{
+    static app_t a;
+    platform_t p = *sim_board_platform();
+    p.splash_ms = 5000;
+    app_init(&a, &p);
+    a.splash_until = a.last_key_at;              /* the fallback deadline is now */
+    sim_board_run(&a, 1);
+    TEST_ASSERT_FALSE(a.splash_on);
+    TEST_ASSERT_TRUE(a.screen_ready);
+}
+
 static void test_the_alarm_continues_in_graph_and_histogram(void)
 {
     app_select(&app, MEAS_DCV);
@@ -7407,5 +7467,8 @@ int main(void)
     RUN_TEST(test_the_alarm_choices_and_options);
     RUN_TEST(test_the_rel_button_shows_off_or_the_offset);
     RUN_TEST(test_the_alarm_continues_in_graph_and_histogram);
+    RUN_TEST(test_boot_logo_waits_for_first_reading);
+    RUN_TEST(test_boot_logo_key_skips_and_still_acts);
+    RUN_TEST(test_boot_logo_timeout_gives_way);
     return UNITY_END();
 }

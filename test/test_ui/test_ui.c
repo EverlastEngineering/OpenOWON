@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include "qrcodegen.h"
 #include "label_font.h"
+#include "boot_logo.h"
 
 static rgb565_t buf[SCR_W * SCR_H];
 static fb_t f;
@@ -727,6 +728,37 @@ static void test_the_top_bar_shows_the_alarm_marker(void)
     ui_set_battery(-1);
 }
 
+static void test_boot_logo_draws_whole_and_bands(void)
+{
+    static rgb565_t whole[SCR_W * SCR_H], strip[SCR_W * 32];
+    fb_t w; fb_init(&w, whole, SCR_W, SCR_H);
+    ui_boot_logo(&w);
+    int orange = 0, white = 0, bg = 0, other = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++) {
+        if (whole[i] == BOOT_LOGO_ORANGE) orange++;
+        else if (whole[i] == BOOT_LOGO_WHITE) white++;
+        else if (whole[i] == BOOT_LOGO_BG) bg++;
+        else other++;
+    }
+    TEST_ASSERT_EQUAL_INT(BOOT_LOGO_ORANGE_PX, orange);
+    TEST_ASSERT_EQUAL_INT(BOOT_LOGO_WHITE_PX, white);
+    TEST_ASSERT_EQUAL_INT(BOOT_LOGO_BG_PX + SCR_W * SCR_H - BOOT_LOGO_W * BOOT_LOGO_H, bg);
+#if BOOT_LOGO_BPP == 2
+    TEST_ASSERT_EQUAL_INT(0, other);              /* flat brand colours only */
+#else
+    TEST_ASSERT_TRUE(other > 0);                  /* the blend palette */
+#endif
+    TEST_ASSERT_EQUAL_HEX16(BOOT_LOGO_BG, whole[0]);
+    /* A band is exactly the rows of the whole frame it covers, in and out
+     * of the logo. */
+    fb_t b; fb_init_band(&b, strip, SCR_W, 32, 0, 48);
+    ui_boot_logo(&b);
+    TEST_ASSERT_EQUAL_HEX16_ARRAY(&whole[48 * SCR_W], strip, SCR_W * 32);
+    fb_init_band(&b, strip, SCR_W, 32, 0, 0);
+    ui_boot_logo(&b);
+    TEST_ASSERT_EQUAL_HEX16_ARRAY(&whole[0], strip, SCR_W * 32);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -762,5 +794,6 @@ int main(void)
     RUN_TEST(test_the_highlight_differs_from_the_main_text);
     RUN_TEST(test_the_current_item_is_drawn_in_the_accent);
     RUN_TEST(test_the_top_bar_shows_the_alarm_marker);
+    RUN_TEST(test_boot_logo_draws_whole_and_bands);
     return UNITY_END();
 }

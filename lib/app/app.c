@@ -262,6 +262,9 @@ void app_init(app_t *a, const platform_t *p)
     hy3131_init(p->afe_bus);
     lcd_init(p->lcd);
     a->last_key_at = a->last_active_at = p->millis();
+    a->splash_on = p->splash_ms > 0;
+    a->splash_until = a->last_key_at + p->splash_ms;
+    a->screen_ready = false;
     pwr_init(&a->pwr);
     a->pwr_left_shown = -1;
     app_apply_prefs(a);
@@ -1380,6 +1383,11 @@ void app_step(app_t *a)
     const platform_t *p = a->p;
     app_key_t k;
     uint32_t now = p->millis();
+    if (a->splash_on && (int32_t)(now - a->splash_until) >= 0) {
+        a->splash_on = false;             /* the logo's last moment is up */
+        a->dirty = true;
+        a->hash_valid = false;
+    }
     bool keyed = a->nkeyq > 0;
     for (;;) {
         if (a->nkeyq) {                   /* scanned while a frame was drawn */
@@ -1388,6 +1396,11 @@ void app_step(app_t *a)
             a->nkeyq--;
         } else if (!p->key_poll || (k = p->key_poll()) == KEY_NONE) break;
         keyed = true;
+        if (a->splash_on) {               /* any key skips the logo and still acts */
+            a->splash_on = false;
+            a->dirty = true;
+            a->hash_valid = false;
+        }
         a->last_key_at = a->last_active_at = now;
         app_sound(a, SND_CLICK);          /* the click, on every press, as stock */
         if (a->pwr.st == PWR_WARN_IDLE || a->pwr.st == PWR_WARN_BATT || a->pwr.st == PWR_GOING) {
@@ -2271,6 +2284,7 @@ static void draw_screen(const app_t *a, fb_t *f)
 /* B48: a power-off notice goes over every screen, a band across the middle. */
 void app_draw(const app_t *a, fb_t *f)
 {
+    if (a->splash_on) { ui_boot_logo(f); return; }
     draw_screen(a, f);
     const char *n = a->view.notice;
     if (!n[0]) return;
@@ -2310,7 +2324,7 @@ static uint32_t frame_rest_key(const app_t *a)
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;
-        bool menu_open, graph_fixed, graph_hist, rel, fixed_digits;
+        bool splash_on, menu_open, graph_fixed, graph_hist, rel, fixed_digits;
         uint8_t mini, cal_sel;
         bool cal_page, wifi_page;
         int16_t save_sel;
@@ -2319,6 +2333,7 @@ static uint32_t frame_rest_key(const app_t *a)
         int16_t pset[MEAS_NFUNC][PANEL_NSLOT];
     } s;
     memset(&s, 0, sizeof s);              /* padding too: hashed as bytes */
+    s.splash_on = a->splash_on;
     s.theme = a->theme;
     s.screen = (int)a->screen;
     s.menu_sel = a->menu_sel;
@@ -2511,6 +2526,12 @@ APP_HOT void app_render(app_t *a)
     const platform_t *p = a->p;
     int rows = p->band_rows;
     if (!p->band || rows <= 0) return;
+    /* Readiness hook: once the first reading is accepted, the real screen
+     * takes over in this same frame (the view was built before the call). */
+    if (a->splash_on && a->have) {
+        a->splash_on = false;
+        a->hash_valid = false;
+    }
     /* Nothing on screen changed: skip the compose (B56; 84 ms on the meter). */
     uint32_t rest = frame_rest_key(a), bar = bar_key(a), key = frame_key(a, rest, bar);
     if (a->hash_valid && key == a->frame_key) { a->frames_skipped++; return; }
@@ -2542,4 +2563,5 @@ APP_HOT void app_render(app_t *a)
         a->bands_sent++;
     }
     a->hash_valid = true;
+    if (!a->splash_on && !a->screen_ready) a->screen_ready = true;   /* first usable frame is on the panel */
 }

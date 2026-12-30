@@ -3,6 +3,7 @@
 #error "lib/ui/stock_fonts.h is generated from the stock firmware image: run make setup (README.md)"
 #endif
 #include "stock_fonts.h"
+#include "boot_logo.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -328,6 +329,39 @@ void fb_text(fb_t *f, int x, int y, const char *s, int scale, rgb565_t c)
             }
         x += g->adv;
     }
+}
+
+/* One colour mask of the boot logo: the stock fonts' run-length coding
+ * (scripts/extract-fonts.py, rle()), runs of 0s and 1s in turn down column
+ * 0 and then column 1, ... starting with 0s. Each run of 1s is a vertical
+ * line; a run may cross columns. Rows outside this band are skipped. */
+static void boot_plane(fb_t *f, const uint8_t *p, const uint8_t *end, rgb565_t c)
+{
+    int col = 0, row = 0;
+    for (int one = 0; p < end; p++, one ^= 1)
+        for (int n = *p; n && col < BOOT_LOGO_W; ) {
+            int k = BOOT_LOGO_H - row < n ? BOOT_LOGO_H - row : n;
+            if (one) {
+                int y = BOOT_LOGO_Y + row;
+                if (y + k > f->y0 && y < f->y0 + f->h)
+                    fb_vline(f, BOOT_LOGO_X + col, y, k, c);
+            }
+            n -= k;
+            row += k;
+            if (row == BOOT_LOGO_H) { row = 0; col++; }
+        }
+}
+
+/* The boot splash: the OpenOWON logo centred on its background colour,
+ * drawn from the run-length coded palette masks in lib/ui/boot_logo.h. */
+void ui_boot_logo(fb_t *f)
+{
+    fb_clear(f, boot_logo_pal[0]);
+    if (off_band(f, BOOT_LOGO_Y, BOOT_LOGO_H)) return;
+    for (int c = 1; c < BOOT_LOGO_NCOLORS; c++)
+        boot_plane(f, boot_logo_rle + boot_logo_off[c - 1],
+                      boot_logo_rle + boot_logo_off[c],
+                      (rgb565_t)boot_logo_pal[c]);
 }
 
 void trace_init(trace_t *t) { t->n = 0; t->head = 0; t->lo = 0; t->hi = 0; }

@@ -135,6 +135,11 @@ typedef struct {
      * band, so this is the only frame memory the app needs. */
     rgb565_t *band;
     int       band_rows;
+    /* Boot splash: the OpenOWON logo is shown at start-up for at most this
+     * many ms, 0 = none. It gives way sooner when the first reading is ready
+     * and on any key (which still acts). Only the real panel sets it (1.5 s
+     * in the HAL); the simulator and host tests leave it 0. */
+    uint16_t  splash_ms;
 } platform_t;
 
 #endif

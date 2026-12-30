@@ -362,6 +362,9 @@ typedef struct app {
     trace_t   trace;
 
     uint32_t  last_update;
+    bool      splash_on;              /* the boot logo is on the panel */
+    bool      screen_ready;           /* the first usable screen is on the panel */
+    uint32_t  splash_until;           /* when the boot logo must give way, ms */
     bool      dirty;
     uint32_t  band_hash[APP_NBANDS_MAX];
     bool      hash_valid;

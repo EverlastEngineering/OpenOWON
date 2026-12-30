@@ -633,6 +633,12 @@ line between: display, measuring, sound, system.
 
 ## What the meter remembers
 
+After OWON's bootloader hands over, the screen shows the OpenOWON logo
+until the first reading is ready, then the reading screen takes over in
+that same frame; any key skips the logo and still does its job, and the
+logo gives way after 1.5 s at the latest. (The bootloader's own white
+frame and progress bar come first and stay.)
+
 At power-on, the meter comes back as you left it:
 - function, and the range of every function;
 - auto/manual ranging;

@@ -105,6 +105,11 @@ void ui_set_battery(int pct);      /* B47: 0-100 draws a gauge in the top bar, -
  * switch (docs/decisions.md, docs/backlog.md). */
 void ui_set_alarm(bool on);        /* true draws the A in the top bar */
 
+/* The boot splash: the OpenOWON logo centred on its background colour,
+ * drawn from the run-length coded palette masks in lib/ui/boot_logo.h.
+ * Band-safe. */
+void ui_boot_logo(fb_t *f);
+
 /* rolling trace for the plot screen */
 #define TRACE_MAX 256
 typedef struct {
