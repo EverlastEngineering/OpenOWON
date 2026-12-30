@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logos/logo-with-graph.svg" width="55%" alt="OpenOWON">
+</p>
+
 # OpenOWON
 
 Open-source replacement firmware for the OWON XDM1241 and XDM1041 bench

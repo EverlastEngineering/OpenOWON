@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 397 212" width="397" height="212">
+        
+
+        <!-- Graph/Oscilloscope Decorative Layer -->
+        
+
+        <!-- Optional Alignment Grid Overlay -->
+        
+
+        <!-- TOP ROW: "open" (shifts by translate(26, 0) for right-justified variation so right edge hits x=379) -->
+        <g id="topRowGroup" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="58" r="31" stroke="#F49340"></circle>
+
+          <!-- p (stem drops cleanly to y=154 to fuse into w's leg, NEVER hanging below w) -->
+          <path d="M 112 154 V 58 A 31 31 0 1 1 143 89 H 112" stroke="#1D1D1B"></path>
+
+          <!-- e (100% transparent open arc + crossbar, no white cutout rectangle) -->
+          <path d="M 254.8 73.5 A 31 31 0 1 1 259 58 H 197" stroke="#1D1D1B"></path>
+
+          <!-- n -->
+          <path d="M 282 98 V 58 A 31 31 0 0 1 344 58 V 98" stroke="#1D1D1B"></path>
+        </g>
+
+        <!-- BOTTOM ROW: "owon" -->
+        <g fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="154" r="31" stroke="#F49340"></circle>
+
+          <!-- w -->
+          <path d="M 112 114 V 163 A 22 22 0 0 0 156 163 V 114 M 156 163 A 22 22 0 0 0 200 163 V 114" stroke="#1D1D1B"></path>
+
+          <!-- o (charcoal) -->
+          <circle cx="254" cy="154" r="31" stroke="#1D1D1B"></circle>
+
+          <!-- n (charcoal) -->
+          <path d="M 308 194 V 154 A 31 31 0 0 1 370 154 V 194" stroke="#1D1D1B"></path>
+        </g>
+      </svg>
