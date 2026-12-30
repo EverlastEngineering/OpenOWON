@@ -1,72 +1,74 @@
-<svg viewBox="0 0 397 212" width="397" xmlns="http://www.w3.org/2000/svg" height="212">
-      <defs><style>
-    .logo-dark { stroke: #1D1D1B; }
-    .scope-grid-path { stroke: rgba(100, 116, 139, 0.28); stroke-width: 1; fill: none; }
-    @media (prefers-color-scheme: dark) {
-      .logo-dark { stroke: #F9FAFB; }
-      .scope-grid-path { stroke: rgba(226, 232, 240, 0.38); }
-    }
-  </style>
-        <!-- Oscilloscope / Graph Background Grid Pattern -->
-        <pattern id="scopeGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M 20 0 L 0 0 0 20" class="scope-grid-path"></path>
-        </pattern>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 397 212" width="397" height="212">
+        <defs><style>
+        .logo-dark { stroke: #1D1D1B; }
+        .scope-grid-path { stroke: rgba(100, 116, 139, 0.28); stroke-width: 1; fill: none; }
+        @media (prefers-color-scheme: dark) {
+          .logo-dark { stroke: #F9FAFB; }
+          .scope-grid-path { stroke: rgba(226, 232, 240, 0.38); }
+        }
+      </style>
+          <!-- Radial fade mask for oscilloscope/graph background grid -->
+          <radialGradient id="graphFade" cx="50%" cy="50%" r="52%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"></stop>
+            <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.55"></stop>
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+          </radialGradient>
+          <mask id="gridFadeMask">
+            <rect x="0" y="0" width="397" height="212" fill="url(#graphFade)"></rect>
+          </mask>
+          
+          
+          <linearGradient id="curveFadeGrad" x1="273" y1="13" x2="395" y2="154" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#F49340" stop-opacity="0.95"></stop>
+            <stop offset="80%" stop-color="#F49340" stop-opacity="0.95"></stop>
+            <stop offset="100%" stop-color="#F49340" stop-opacity="0"></stop>
+          </linearGradient>
+          <pattern id="scopeGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" class="scope-grid-path"></path>
+          </pattern>
+        </defs>
 
-        <!-- Radial fade mask for the background grid -->
-        <radialGradient id="graphFade" cx="55%" cy="50%" r="52%" fx="55%" fy="50%">
-          <stop offset="0%" stop-color="white" stop-opacity="1"></stop>
-          <stop offset="65%" stop-color="white" stop-opacity="0.7"></stop>
-          <stop offset="100%" stop-color="white" stop-opacity="0"></stop>
-        </radialGradient>
-        <mask id="gridFadeMask">
-          <rect x="0" y="0" width="397" height="212" fill="url(#graphFade)"></rect>
-        </mask>
+        <!-- Graph/Oscilloscope Decorative Layer -->
+        <g id="graphDecoration">
+          <!-- Fading background coordinate grid -->
+          <rect x="0" y="0" width="397" height="212" fill="url(#scopeGrid)" mask="url(#gridFadeMask)"></rect>
+          <!-- Continuous dotted line 5px above 'open' (top outer y=18 -> line y=13) from center of 'o' (x=58) to left of 'n' (x=273), then curving through both 'n' centers -->
+          <path d="M 58 13 L 273 13 C 298 13, 313 33, 313 58 L 313 114 C 313 138, 322 154, 339 154 L 395 154" fill="none" stroke="url(#curveFadeGrad)" stroke-width="3" stroke-dasharray="5 5" stroke-linecap="round" stroke-linejoin="round"></path>
+          <!-- Amber node dots centered in the inside curve radius of both 'n' letters -->
+          <circle cx="313" cy="58" r="4" fill="#F49340"></circle>
+          <circle cx="339" cy="154" r="4" fill="#F49340"></circle>
+        </g>
 
-        <!-- Right-edge fade gradient for the dotted graph curve -->
-        <linearGradient id="curveRightFade" x1="350" y1="0" x2="397" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#F49340" stop-opacity="1"></stop>
-          <stop offset="100%" stop-color="#F49340" stop-opacity="0"></stop>
-        </linearGradient>
-      </defs>
+        <!-- Optional Alignment Grid Overlay -->
+        
 
-      <!-- Graph Decoration Layer (Fading Grid + Dotted Curve + Nodes) -->
-      <g id="graphDecoration">
-        <rect x="0" y="0" width="397" height="212" fill="url(#scopeGrid)" mask="url(#gridFadeMask)"></rect>
+        <!-- TOP ROW: "open" (shifts by translate(26, 0) for right-justified variation so right edge hits x=379) -->
+        <g id="topRowGroup" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="58" r="31" stroke="#F49340"></circle>
 
-        <!-- Continuous dotted curve: 5px above 'open' starting at center of 'o', curving through both 'n' centers, exiting right -->
-        <path d="M 58 13 L 273 13 C 300 13, 313 30, 313 58 L 313 114 C 313 136, 323 154, 339 154 L 397 154" fill="none" stroke="url(#curveRightFade)" stroke-width="2.75" stroke-linecap="round" stroke-dasharray="5 5"></path>
+          <!-- p (stem drops cleanly to y=154 to fuse into w's leg, NEVER hanging below w) -->
+          <path class="logo-dark" d="M 112 154 V 58 A 31 31 0 1 1 143 89 H 112" stroke="#1D1D1B"></path>
 
-        <!-- Amber node dots centered inside the inner curve of both 'n' letters -->
-        <circle cx="313" cy="58" r="4" fill="#F49340"></circle>
-        <circle cx="339" cy="154" r="4" fill="#F49340"></circle>
-      </g>
+          <!-- e (100% transparent open arc + crossbar, no white cutout rectangle) -->
+          <path class="logo-dark" d="M 254.8 73.5 A 31 31 0 1 1 259 58 H 197" stroke="#1D1D1B"></path>
 
-      <!-- TOP ROW: o p e n (5px horizontal gaps) -->
-      <!-- o (x: 18..98, center: 58, 58) -->
-      <circle cx="58" cy="58" r="31" fill="none" stroke="#F49340" stroke-width="18"></circle>
+          <!-- n -->
+          <path class="logo-dark" d="M 282 98 V 58 A 31 31 0 0 1 344 58 V 98" stroke="#1D1D1B"></path>
+        </g>
 
-      <!-- p (fused left stem at x=112 extending cleanly into w below) -->
-      <path class="logo-dark" d="M 112 154 L 112 58 A 31 31 0 1 1 143 89 L 112 89" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round"></path>
+        <!-- BOTTOM ROW: "owon" -->
+        <g fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="154" r="31" stroke="#F49340"></circle>
 
-      <!-- e (open counter) -->
-      <path class="logo-dark" d="M 192 58 L 254 58 A 31 31 0 1 0 246 79" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round"></path>
+          <!-- w -->
+          <path class="logo-dark" d="M 112 114 V 163 A 22 22 0 0 0 156 163 V 114 M 156 163 A 22 22 0 0 0 200 163 V 114" stroke="#1D1D1B"></path>
 
-      <!-- n (top row: center of inside curve at 313, 58) -->
-      <path class="logo-dark" d="M 282 98 L 282 58 A 31 31 0 0 1 344 58 L 344 98" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round"></path>
+          <!-- o (charcoal) -->
+          <circle class="logo-dark" cx="254" cy="154" r="31" stroke="#1D1D1B"></circle>
 
-      <!-- BOTTOM ROW: o w o n (5px horizontal gaps) -->
-      <!-- o (x: 18..98, center: 58, 154) -->
-      <circle cx="58" cy="154" r="31" fill="none" stroke="#F49340" stroke-width="18"></circle>
-
-      <!-- w (left stem shares x=112 axis with p above) -->
-      <path class="logo-dark" d="M 112 114 L 112 162 A 24 24 0 0 0 156 162 L 156 114 M 156 162 A 24 24 0 0 0 200 162 L 200 114" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round"></path>
-
-      <!-- o (dark) -->
-      <circle class="logo-dark" cx="253" cy="154" r="31" fill="none" stroke-width="18"></circle>
-
-      <!-- n (bottom row: center of inside curve at 339, 154) -->
-      <path class="logo-dark" d="M 308 194 L 308 154 A 31 31 0 0 1 370 154 L 370 194" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round"></path>
-
-      <!-- Optional Alignment Grid Overlay (Toggled via UI, never exported) -->
-      
-    </svg>
+          <!-- n (charcoal) -->
+          <path class="logo-dark" d="M 308 194 V 154 A 31 31 0 0 1 370 154 V 194" stroke="#1D1D1B"></path>
+        </g>
+      </svg>

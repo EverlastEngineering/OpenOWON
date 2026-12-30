@@ -6,199 +6,219 @@
   <title>OpenOWON Logo Preview</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    /* Theme transitions */
-    body, .canvas-card, .btn-toggle {
-      transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+    .grid-line {
+      stroke: rgba(100, 116, 139, 0.25);
+      stroke-width: 1;
+      stroke-dasharray: 2 2;
     }
-
-    /* Default (Light) Logo Colors */
-    .logo-dark {
-      stroke: #1D1D1B;
-      transition: stroke 0.25s ease;
+    .dark-canvas {
+      background-color: #111827;
     }
-
+    .dark-canvas .logo-dark {
+      stroke: #F9FAFB;
+    }
+    .dark-canvas .grid-line {
+      stroke: rgba(148, 163, 184, 0.35);
+    }
     .scope-grid-path {
       stroke: rgba(100, 116, 139, 0.28);
       stroke-width: 1;
       fill: none;
-      transition: stroke 0.25s ease;
     }
-
-    /* Dark Mode Overrides */
-    body.dark-mode {
-      background-color: #0B0F19;
-      color: #F3F4F6;
-    }
-    body.dark-mode .canvas-card {
-      background-color: #111827;
-      border-color: #1F2937;
-    }
-    body.dark-mode .btn-toggle {
-      background-color: #1F2937;
-      border-color: #374151;
-      color: #E5E7EB;
-    }
-    body.dark-mode .btn-toggle:hover {
-      background-color: #374151;
-    }
-    body.dark-mode .logo-dark {
-      stroke: #F9FAFB;
-    }
-    body.dark-mode .scope-grid-path {
+    .dark-canvas .scope-grid-path {
       stroke: rgba(226, 232, 240, 0.38);
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col items-center justify-center p-6 font-sans">
+<body class="min-h-screen bg-slate-100 flex items-center justify-center p-4 sm:p-8 font-sans text-slate-800">
+  <div class="w-full max-w-3xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+    <!-- Header -->
+    <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-semibold text-slate-900">OpenOWON Logo — Geometric Grid</h1>
+        <p id="subtitleText" class="text-xs text-slate-500">Uniform 18px stroke · 5px letter spacing · p-to-w shared stem · transparent e</p>
+      </div>
 
-  <!-- Header & Controls -->
-  <div class="w-full max-w-3xl flex flex-wrap items-center justify-between gap-4 mb-6">
-    <div>
-      <h1 class="text-xl font-bold tracking-tight">OpenOWON Logo</h1>
-      <p class="text-sm text-slate-500">5px kerning &bull; Fused p/w stem &bull; #F49340 amber &bull; Adaptive SVG export</p>
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggleGraphBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 transition cursor-pointer">
+          Style: Graph
+        </button>
+        <button id="toggleGridBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+          Toggle Grid
+        </button>
+        <button id="toggleThemeBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+          Dark Mode
+        </button>
+        <button id="copySvgBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer">
+          Copy SVG
+        </button>
+      </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <button id="graphToggleBtn" class="btn-toggle px-3.5 py-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 shadow-sm cursor-pointer">
-        Style: Graph
-      </button>
-      <button id="gridToggleBtn" class="btn-toggle px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 shadow-sm cursor-pointer">
-        Toggle Grid
-      </button>
-      <button id="themeToggleBtn" class="btn-toggle px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 shadow-sm cursor-pointer">
-        Dark Mode
-      </button>
-      <button id="copySvgBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#F49340] hover:bg-[#e08230] text-white shadow-sm cursor-pointer transition-colors">
-        Copy SVG
-      </button>
+    <!-- Preview Stage -->
+    <div id="canvasStage" class="p-8 sm:p-12 flex items-center justify-center bg-white transition-colors duration-200">
+      <!--
+          Horizontal grid (outer width & exact 5px gap):
+            Top row 'open':
+              o: center x=58, r=31      -> outer x: 18 .. 98   (w=80)
+              [gap 5px]                 -> 98 .. 103
+              p: stem x=112, r=31       -> outer x: 103 .. 183 (w=80)
+              [gap 5px]                 -> 183 .. 188
+              e: center x=228, r=31     -> outer x: 188 .. 268 (w=80)
+              [gap 5px]                 -> 268 .. 273
+              n: left stem x=282, r=31  -> outer x: 273 .. 353 (w=80)
+
+            Bottom row 'owon':
+              o: center x=58, r=31      -> outer x: 18 .. 98   (w=80)
+              [gap 5px]                 -> 98 .. 103
+              w: left x=112, mid=156, right=200 (2x R=22 arcs)
+                                        -> outer x: 103 .. 209 (w=106)
+              [gap 5px]                 -> 209 .. 214
+              o: center x=254, r=31     -> outer x: 214 .. 294 (w=80)
+              [gap 5px]                 -> 294 .. 299
+              n: left stem x=308, r=31  -> outer x: 299 .. 379 (w=80)
+      -->
+      <svg id="logoSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 397 212" class="w-full max-w-[520px] h-auto">
+        <defs>
+          <!-- Radial fade mask for oscilloscope/graph background grid -->
+          <radialGradient id="graphFade" cx="50%" cy="50%" r="52%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+            <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+          </radialGradient>
+          <mask id="gridFadeMask">
+            <rect x="0" y="0" width="397" height="212" fill="url(#graphFade)"/>
+          </mask>
+          <linearGradient id="lineFadeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#F49340" stop-opacity="0"/>
+            <stop offset="18%" stop-color="#F49340" stop-opacity="0.9"/>
+            <stop offset="82%" stop-color="#F49340" stop-opacity="0.9"/>
+            <stop offset="100%" stop-color="#F49340" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="topLineFade" x1="58" y1="13" x2="103" y2="13" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#F49340" stop-opacity="0.9"/>
+            <stop offset="100%" stop-color="#F49340" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="curveFadeGrad" x1="273" y1="13" x2="395" y2="154" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#F49340" stop-opacity="0.95"/>
+            <stop offset="80%" stop-color="#F49340" stop-opacity="0.95"/>
+            <stop offset="100%" stop-color="#F49340" stop-opacity="0"/>
+          </linearGradient>
+          <pattern id="scopeGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" class="scope-grid-path"/>
+          </pattern>
+        </defs>
+
+        <!-- Graph/Oscilloscope Decorative Layer -->
+        <g id="graphDecoration">
+          <!-- Fading background coordinate grid -->
+          <rect x="0" y="0" width="397" height="212" fill="url(#scopeGrid)" mask="url(#gridFadeMask)"/>
+          <!-- Continuous dotted line 5px above 'open' (top outer y=18 -> line y=13) from center of 'o' (x=58) to left of 'n' (x=273), then curving through both 'n' centers -->
+          <path d="M 58 13 L 273 13 C 298 13, 313 33, 313 58 L 313 114 C 313 138, 322 154, 339 154 L 395 154"
+                fill="none" stroke="url(#curveFadeGrad)" stroke-width="3" stroke-dasharray="5 5" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Amber node dots centered in the inside curve radius of both 'n' letters -->
+          <circle cx="313" cy="58" r="4" fill="#F49340"/>
+          <circle cx="339" cy="154" r="4" fill="#F49340"/>
+        </g>
+
+        <!-- Optional Alignment Grid Overlay -->
+        <g id="gridOverlay" class="hidden">
+          <!-- Vertical gap markers (5px) -->
+          <rect x="98" y="0" width="5" height="212" fill="rgba(59,130,246,0.12)"/>
+          <rect x="183" y="0" width="5" height="104" fill="rgba(16,185,129,0.12)"/>
+          <rect x="268" y="0" width="5" height="104" fill="rgba(16,185,129,0.12)"/>
+          <rect x="209" y="108" width="5" height="104" fill="rgba(245,158,11,0.16)"/>
+          <rect x="294" y="108" width="5" height="104" fill="rgba(245,158,11,0.16)"/>
+          <!-- Baseline lines -->
+          <line x1="0" y1="18" x2="397" y2="18" class="grid-line"/>
+          <line x1="0" y1="98" x2="397" y2="98" class="grid-line"/>
+          <line x1="0" y1="114" x2="397" y2="114" class="grid-line"/>
+          <line x1="0" y1="194" x2="397" y2="194" class="grid-line"/>
+          <!-- Shared p/w stem axis -->
+          <line id="axisLine" x1="112" y1="0" x2="112" y2="212" stroke="rgba(239,68,68,0.45)" stroke-width="1" stroke-dasharray="3 2"/>
+        </g>
+
+        <!-- TOP ROW: "open" (shifts by translate(26, 0) for right-justified variation so right edge hits x=379) -->
+        <g id="topRowGroup" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="58" r="31" stroke="#F49340"/>
+
+          <!-- p (stem drops cleanly to y=154 to fuse into w's leg, NEVER hanging below w) -->
+          <path class="logo-dark" d="M 112 154 V 58 A 31 31 0 1 1 143 89 H 112" stroke="#1D1D1B"/>
+
+          <!-- e (100% transparent open arc + crossbar, no white cutout rectangle) -->
+          <path class="logo-dark" d="M 254.8 73.5 A 31 31 0 1 1 259 58 H 197" stroke="#1D1D1B"/>
+
+          <!-- n -->
+          <path class="logo-dark" d="M 282 98 V 58 A 31 31 0 0 1 344 58 V 98" stroke="#1D1D1B"/>
+        </g>
+
+        <!-- BOTTOM ROW: "owon" -->
+        <g fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter">
+          <!-- o (amber) -->
+          <circle cx="58" cy="154" r="31" stroke="#F49340"/>
+
+          <!-- w -->
+          <path class="logo-dark" d="M 112 114 V 163 A 22 22 0 0 0 156 163 V 114 M 156 163 A 22 22 0 0 0 200 163 V 114" stroke="#1D1D1B"/>
+
+          <!-- o (charcoal) -->
+          <circle class="logo-dark" cx="254" cy="154" r="31" stroke="#1D1D1B"/>
+
+          <!-- n (charcoal) -->
+          <path class="logo-dark" d="M 308 194 V 154 A 31 31 0 0 1 370 154 V 194" stroke="#1D1D1B"/>
+        </g>
+      </svg>
     </div>
-  </div>
 
-  <!-- Main Canvas Card -->
-  <div class="canvas-card w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-sm p-10 sm:p-14 flex items-center justify-center relative">
-    <svg id="logoSvg" viewBox="0 0 397 212" width="100%" class="max-w-[520px] h-auto overflow-visible" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <!-- Oscilloscope / Graph Background Grid Pattern -->
-        <pattern id="scopeGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M 20 0 L 0 0 0 20" class="scope-grid-path" />
-        </pattern>
-
-        <!-- Radial fade mask for the background grid -->
-        <radialGradient id="graphFade" cx="55%" cy="50%" r="52%" fx="55%" fy="50%">
-          <stop offset="0%" stop-color="white" stop-opacity="1" />
-          <stop offset="65%" stop-color="white" stop-opacity="0.7" />
-          <stop offset="100%" stop-color="white" stop-opacity="0" />
-        </radialGradient>
-        <mask id="gridFadeMask">
-          <rect x="0" y="0" width="397" height="212" fill="url(#graphFade)" />
-        </mask>
-
-        <!-- Right-edge fade gradient for the dotted graph curve -->
-        <linearGradient id="curveRightFade" x1="350" y1="0" x2="397" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#F49340" stop-opacity="1" />
-          <stop offset="100%" stop-color="#F49340" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-
-      <!-- Graph Decoration Layer (Fading Grid + Dotted Curve + Nodes) -->
-      <g id="graphDecoration">
-        <rect x="0" y="0" width="397" height="212" fill="url(#scopeGrid)" mask="url(#gridFadeMask)" />
-
-        <!-- Continuous dotted curve: 5px above 'open' starting at center of 'o', curving through both 'n' centers, exiting right -->
-        <path d="M 58 13 L 273 13 C 300 13, 313 30, 313 58 L 313 114 C 313 136, 323 154, 339 154 L 397 154"
-              fill="none"
-              stroke="url(#curveRightFade)"
-              stroke-width="2.75"
-              stroke-linecap="round"
-              stroke-dasharray="5 5" />
-
-        <!-- Amber node dots centered inside the inner curve of both 'n' letters -->
-        <circle cx="313" cy="58" r="4" fill="#F49340" />
-        <circle cx="339" cy="154" r="4" fill="#F49340" />
-      </g>
-
-      <!-- TOP ROW: o p e n (5px horizontal gaps) -->
-      <!-- o (x: 18..98, center: 58, 58) -->
-      <circle cx="58" cy="58" r="31" fill="none" stroke="#F49340" stroke-width="18" />
-
-      <!-- p (fused left stem at x=112 extending cleanly into w below) -->
-      <path class="logo-dark" d="M 112 154 L 112 58 A 31 31 0 1 1 143 89 L 112 89" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round" />
-
-      <!-- e (open counter) -->
-      <path class="logo-dark" d="M 192 58 L 254 58 A 31 31 0 1 0 246 79" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round" />
-
-      <!-- n (top row: center of inside curve at 313, 58) -->
-      <path class="logo-dark" d="M 282 98 L 282 58 A 31 31 0 0 1 344 58 L 344 98" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round" />
-
-      <!-- BOTTOM ROW: o w o n (5px horizontal gaps) -->
-      <!-- o (x: 18..98, center: 58, 154) -->
-      <circle cx="58" cy="154" r="31" fill="none" stroke="#F49340" stroke-width="18" />
-
-      <!-- w (left stem shares x=112 axis with p above) -->
-      <path class="logo-dark" d="M 112 114 L 112 162 A 24 24 0 0 0 156 162 L 156 114 M 156 162 A 24 24 0 0 0 200 162 L 200 114" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round" />
-
-      <!-- o (dark) -->
-      <circle class="logo-dark" cx="253" cy="154" r="31" fill="none" stroke-width="18" />
-
-      <!-- n (bottom row: center of inside curve at 339, 154) -->
-      <path class="logo-dark" d="M 308 194 L 308 154 A 31 31 0 0 1 370 154 L 370 194" fill="none" stroke-width="18" stroke-linecap="butt" stroke-linejoin="round" />
-
-      <!-- Optional Alignment Grid Overlay (Toggled via UI, never exported) -->
-      <g id="gridOverlay" class="hidden" opacity="0.5">
-        <line x1="18" y1="0" x2="18" y2="212" stroke="#3B82F6" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="98" y1="0" x2="98" y2="212" stroke="#3B82F6" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="103" y1="0" x2="103" y2="212" stroke="#EF4444" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="112" y1="0" x2="112" y2="212" stroke="#10B981" stroke-width="1" stroke-dasharray="4 2" />
-        <line x1="183" y1="0" x2="183" y2="212" stroke="#EF4444" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="273" y1="0" x2="273" y2="212" stroke="#3B82F6" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="379" y1="0" x2="379" y2="212" stroke="#3B82F6" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="0" y1="13" x2="397" y2="13" stroke="#F49340" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="0" y1="58" x2="397" y2="58" stroke="#6366F1" stroke-width="0.75" stroke-dasharray="3 3" />
-        <line x1="0" y1="154" x2="397" y2="154" stroke="#6366F1" stroke-width="0.75" stroke-dasharray="3 3" />
-      </g>
-    </svg>
-
-    <!-- Copy confirmation badge -->
-    <div id="copyStatus" class="hidden absolute bottom-4 right-5 text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md shadow-sm">
-      Adaptive SVG copied!
+    <!-- Footer status bar -->
+    <div id="statusBar" class="px-6 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex items-center justify-between">
+      <span>viewBox: <code class="text-slate-700 font-mono">0 0 397 212</code> · Outer margins: <code class="text-slate-700 font-mono">18px</code></span>
+      <span id="copyStatus" class="text-emerald-600 font-medium hidden">Copied to clipboard!</span>
     </div>
   </div>
 
   <script>
-    const graphToggleBtn = document.getElementById('graphToggleBtn');
-    const gridToggleBtn = document.getElementById('gridToggleBtn');
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
-    const copySvgBtn = document.getElementById('copySvgBtn');
-    const graphDecoration = document.getElementById('graphDecoration');
     const gridOverlay = document.getElementById('gridOverlay');
+    const toggleGridBtn = document.getElementById('toggleGridBtn');
+    const toggleThemeBtn = document.getElementById('toggleThemeBtn');
+    const toggleGraphBtn = document.getElementById('toggleGraphBtn');
+    const graphDecoration = document.getElementById('graphDecoration');
+    const subtitleText = document.getElementById('subtitleText');
+    const copySvgBtn = document.getElementById('copySvgBtn');
+    const canvasStage = document.getElementById('canvasStage');
     const copyStatus = document.getElementById('copyStatus');
 
     let isGraphMode = true;
-    let isGridVisible = false;
-    let isDark = false;
+    let isDarkMode = false;
 
     // Toggle Graph / Simple style
-    graphToggleBtn.addEventListener('click', () => {
+    toggleGraphBtn.addEventListener('click', () => {
       isGraphMode = !isGraphMode;
       graphDecoration.classList.toggle('hidden', !isGraphMode);
-      graphToggleBtn.textContent = isGraphMode ? 'Style: Graph' : 'Style: Simple';
+      toggleGraphBtn.textContent = isGraphMode ? 'Style: Graph' : 'Style: Simple';
+      toggleGraphBtn.classList.toggle('border-amber-400', isGraphMode);
+      toggleGraphBtn.classList.toggle('bg-amber-50', isGraphMode);
+      toggleGraphBtn.classList.toggle('text-amber-800', isGraphMode);
+      toggleGraphBtn.classList.toggle('border-slate-300', !isGraphMode);
+      toggleGraphBtn.classList.toggle('bg-white', !isGraphMode);
+      toggleGraphBtn.classList.toggle('text-slate-700', !isGraphMode);
     });
 
-    // Toggle alignment guide grid
-    gridToggleBtn.addEventListener('click', () => {
-      isGridVisible = !isGridVisible;
-      gridOverlay.classList.toggle('hidden', !isGridVisible);
-      gridToggleBtn.textContent = isGridVisible ? 'Hide Grid' : 'Toggle Grid';
+    // Toggle Alignment Grid Overlay
+    toggleGridBtn.addEventListener('click', () => {
+      gridOverlay.classList.toggle('hidden');
     });
 
-    // Toggle Light / Dark preview background
-    themeToggleBtn.addEventListener('click', () => {
-      isDark = !isDark;
-      document.body.classList.toggle('dark-mode', isDark);
-      themeToggleBtn.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    // Toggle Light / Dark Mode
+    toggleThemeBtn.addEventListener('click', () => {
+      isDarkMode = !isDarkMode;
+      canvasStage.classList.toggle('dark-canvas', isDarkMode);
+      canvasStage.classList.toggle('bg-white', !isDarkMode);
+      toggleThemeBtn.textContent = isDarkMode ? 'Light Mode' : 'Dark Mode';
     });
 
-    // Copy clean standalone SVG markup (identical adaptive version for both light & dark backgrounds)
+    // Copy clean standalone SVG markup (without grid overlay or background grid)
     copySvgBtn.addEventListener('click', () => {
       const svgEl = document.getElementById('logoSvg').cloneNode(true);
       const overlay = svgEl.querySelector('#gridOverlay');
@@ -209,42 +229,32 @@
         graphLayer.remove();
       }
 
-      // Ensure <defs> exists so we can embed the adaptive light/dark stylesheet
-      let defs = svgEl.querySelector('defs');
-      if (!defs) {
-        defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-        svgEl.insertBefore(defs, svgEl.firstChild);
+      // Clean up unused <defs> elements
+      const defs = svgEl.querySelector('defs');
+      if (defs) {
+        if (!isGraphMode) {
+          defs.remove();
+        } else {
+          const unusedIds = ['#lineFadeGrad', '#topLineFade'];
+          unusedIds.forEach(id => {
+            const el = defs.querySelector(id);
+            if (el) el.remove();
+          });
+          // Inline stroke color on the scope grid pattern so it renders standalone
+          const scopeGridPath = defs.querySelector('.scope-grid-path');
+          if (scopeGridPath) {
+            scopeGridPath.setAttribute('stroke', isDarkMode ? 'rgba(226, 232, 240, 0.38)' : 'rgba(100, 116, 139, 0.28)');
+            scopeGridPath.setAttribute('stroke-width', '1');
+            scopeGridPath.setAttribute('fill', 'none');
+            scopeGridPath.removeAttribute('class');
+          }
+        }
       }
 
-      // Remove unused gradients or grid pattern if in Simple mode
-      if (!isGraphMode) {
-        Array.from(defs.children).forEach(el => el.remove());
-      }
-
-      // Embed CSS with prefers-color-scheme so ONE single SVG works on both black & white backgrounds
-      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-      let cssText = `
-    .logo-dark { stroke: #1D1D1B; }
-    .scope-grid-path { stroke: rgba(100, 116, 139, 0.28); stroke-width: 1; fill: none; }
-    @media (prefers-color-scheme: dark) {
-      .logo-dark { stroke: #F9FAFB; }
-      .scope-grid-path { stroke: rgba(226, 232, 240, 0.38); }
-    }
-  `;
-      if (!isGraphMode) {
-        cssText = `
-    .logo-dark { stroke: #1D1D1B; }
-    @media (prefers-color-scheme: dark) {
-      .logo-dark { stroke: #F9FAFB; }
-    }
-  `;
-      }
-      styleEl.textContent = cssText;
-      defs.insertBefore(styleEl, defs.firstChild);
-
-      // Remove hardcoded inline stroke on .logo-dark elements so the embedded CSS controls it
+      // Inline stroke color for dark-mode-aware letters and remove helper classes
       svgEl.querySelectorAll('.logo-dark').forEach(el => {
-        el.removeAttribute('stroke');
+        el.setAttribute('stroke', isDarkMode ? '#F9FAFB' : '#1D1D1B');
+        el.removeAttribute('class');
       });
 
       svgEl.removeAttribute('id');
