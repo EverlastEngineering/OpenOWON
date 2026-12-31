@@ -573,11 +573,14 @@ static void serial_drain(void)
 static void serial_board_init(void)
 {
 #if HAL_SERIAL_ENABLED
-    /* Called twice at start-up, by hal_console_init() and hal_board_init().
-     * Once is enough: a second set-up would drop what arrived in between. */
-    static bool done;
-    if (done) return;
-    done = true;
+    /* hal_console_init() sets the port up early for the boot log and
+     * hal_board_init() calls this again. A second usart_deinit() while bytes
+     * from the log are still in the TX queue left them there with the TBE
+     * interrupt off, and the next serial_drain() (the baud change in
+     * app_apply_prefs) waited its 1.5 s timeout before the first frame. */
+    static bool inited;
+    if (inited) return;
+    inited = true;
     rcu_periph_clock_enable(RCU_GPIOA);
     rcu_periph_clock_enable(RCU_USART0);
     gpio_init(PIN_UART_PORT, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, PIN_UART_TX);
