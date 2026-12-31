@@ -91,7 +91,8 @@ typedef enum {
     UVH_ALARM_ARMED,  /* the threshold alarm: armed, per screen */
     UVH_ALARM_TH,     /* its threshold, in the screen's base unit */
     UVH_ALARM_STEP,   /* its increment index */
-    UVH_ALARM_SIGN    /* its sign, either side or positive only */
+    UVH_ALARM_SIGN,   /* its sign, either side or positive only */
+    UVH_ALARM_PWR     /* the armed state survives a power cycle */
 } uv_hook_t;
 
 /* One setting. Kept small: 42 rows of this are in the image, so every byte

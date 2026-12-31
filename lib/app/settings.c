@@ -35,7 +35,7 @@
  *   45     battery gauge (0 auto, 1 on, 2 off; issue #1)
  *   46     Wi-Fi of the ESP32 front end (0 off, 1 on; B42)
  *   47     click volume, % (0 off, 10..100; 0.2.0)
- *   48     the F5 shortcut, unused now: F5 is always "Options" (it is kept
+ *   48     the F5 shortcut, unused now: F5 is always "More" (it is kept
  *          so the bytes after it keep their places)
  *   49     equal-width digits (0 stock, 1 fixed; 0.2.0)
  *   50     auto power-off index (pwr_auto_min; B48)
@@ -43,25 +43,22 @@
  *   52     serial number shown (0 full, 1 last 4, 2 hidden; issue #19)
  *   53     HI-RES, one digit more in DC volts (0 off, 1 on; issue #24)
  *   54..55 dB reference, 0.01 dBm (int16 LE, -20000..20000; issue #28)
+ *   56..   shared fields allocated in lib/app/settings_record.map; the
+ *          generated settings_record_map.h gives their positions and
+ *          accessors, and app_t.extra holds them in RAM.  Nothing is
+ *          reserved per function: an absent byte leaves its field at its
+ *          current (default) value.
  * Byte 37 (glide) is signed since 2026-11-12 (-50..50); older records held
  * 0..50, which read the same. Byte 28 (auto-hold) is written 0 and ignored:
  * auto-hold is a RUN/STOP state now, not a preference.
  * Bytes are only ever appended; a shorter record leaves the rest at defaults.
- * 56..143 the functions' own shelves (11 x 4 int16; was 11 x 8 until
- *   2026-12-29, when the shelves were halved to make room for the next
- *   shared settings - issue #74).
- * 144..179 the threshold alarm's nine thresholds, u32 LE, in the screens'
- *   own base units (alarm.h)
- * 180..188 the alarm's nine step indices (u8)
- * 189..190 the armed bits, one per screen (u16 LE)
- * 191..192 the sign bits: either sign, on the screens that read negative
- *   (u16 LE)
- * 193     the armed state at power-up (0: off, 1: comes back)
- * 194..239 free.
+ * The old 232-byte eight-shelf card (0.2.6-rc1) is skipped for the shared
+ * region by its length (SETTINGS_OLD_SHELF_LEN); preferences 0..55 still load.
  */
 #include "settings.h"
 
-#include "alarm.h"
+#include <string.h>
+
 #include "app.h"
 #include "store.h"
 
@@ -73,20 +70,44 @@
 
 _Static_assert(SETTINGS_MAX_LEN <= SETTINGS_RECORD_SIZE - STORE_HEADER_SIZE,
                "a settings record must fit one store record");
-_Static_assert(SETTINGS_SHELVES_LEN == 56 + MEAS_NFUNC * PANEL_NSLOT * 2,
-               "SETTINGS_SHELVES_LEN must be the preferences and the shelves");
-_Static_assert(SETTINGS_FULL_LEN == SETTINGS_SHELVES_LEN
-                                 + ALARM_NSCREEN * 4 + ALARM_NSCREEN + 2 + 2 + 1,
-               "SETTINGS_FULL_LEN must be the preferences, the shelves and the alarm");
+_Static_assert(SETTINGS_PREFS_LEN == SETTINGS_SHARED_BASE,
+               "the legacy preferences must end where the shared map starts");
 _Static_assert(SETTINGS_FULL_LEN <= SETTINGS_MAX_LEN,
-               "what settings_pack writes must fit the record's payload");
-/* The 0.2.6-rc1 record is exactly 232 bytes (56 preferences + 11 x 8 x 2
- * shelves), with eight-shelf data at 56..231; its bytes are not the new
- * shelves or the alarm block, so both reads below skip that length. */
-#define OLD_EIGHT_SHELF_LEN 232
-_Static_assert(SETTINGS_FULL_LEN != OLD_EIGHT_SHELF_LEN,
-               "232 bytes is the old eight-shelf record");
-_Static_assert(SETTINGS_SHELVES_LEN >= 56, "the shelves start after the preferences");
+               "the record map must fit the payload");
+_Static_assert(SETTINGS_FULL_LEN < SETTINGS_OLD_SHELF_LEN,
+               "0.2.6-rc1 reads a record of 232 bytes or more as its old shelf layout");
+
+/* The map's field descriptors (settings_record_map.h).  An empty map has one
+ * dummy entry and SETTINGS_NFIELDS == 0. */
+const settings_field_t settings_fields[SETTINGS_NFIELDS ? SETTINGS_NFIELDS : 1] = SETTINGS_FIELDS_INIT;
+
+size_t settings_extra_pack(const uint8_t *extra, size_t cap, uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    if (n) memcpy(buf + SETTINGS_PREFS_LEN, extra, n);
+    return n;
+}
+
+size_t settings_extra_apply(uint8_t *extra, size_t cap, const uint8_t *buf, size_t len)
+{
+    if (!extra || !buf || !cap) return 0;
+    if (len == SETTINGS_OLD_SHELF_LEN || len <= SETTINGS_PREFS_LEN) return 0;
+    size_t n = len - SETTINGS_PREFS_LEN;
+    if (n > cap) n = cap;
+    memcpy(extra, buf + SETTINGS_PREFS_LEN, n);
+    return n;
+}
+
+void settings_defaults(app_t *a)
+{
+    memset(a->extra, 0, sizeof a->extra);
+#if SETTINGS_EXTRA_BYTES > 0
+    static const uint8_t defaults[SETTINGS_EXTRA_BYTES] = SETTINGS_EXTRA_DEFAULTS_INIT;
+    memcpy(a->extra, defaults, SETTINGS_EXTRA_BYTES);
+#endif
+}
 
 size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
 {
@@ -129,7 +150,7 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[45] = a->batt_gauge;
     b[46] = a->wifi_on;
     b[47] = a->snd.click_vol;                           /* 0.2.0 */
-    b[48] = 0;                        /* was the F5 shortcut: F5 is always Options now */
+    b[48] = 0;                        /* was the F5 shortcut: F5 is always More now */
     b[49] = a->fixed_digits;
     b[50] = a->auto_off_idx;                            /* B48 */
     b[51] = a->low_batt_off;
@@ -137,36 +158,9 @@ size_t settings_pack(const app_t *a, uint8_t *b, size_t cap)
     b[53] = a->hires;                                   /* issue #24 */
     b[54] = (uint8_t)a->db_ref_centi;                   /* issue #28 */
     b[55] = (uint8_t)((uint16_t)a->db_ref_centi >> 8);
-    /* 56..143: the functions' own settings (the panel's per-function shelves),
-     * one int16 each, function by function: MEAS_NFUNC * PANEL_NSLOT * 2
-     * bytes. The next shared setting is appended after the alarm (194..239)
-     * and its read is gated on the length (issue #74). */
-    for (int f = 0; f < MEAS_NFUNC; f++)
-        for (int s = 0; s < PANEL_NSLOT; s++) {
-            int i = 56 + (f * PANEL_NSLOT + s) * 2;
-            b[i] = (uint8_t)a->pset[f][s];
-            b[i + 1] = (uint8_t)((uint16_t)a->pset[f][s] >> 8);
-        }
-    /* 144..193: the threshold alarm, every screen's own (alarm.h): the nine
-     * thresholds in the screens' own base units, the nine step indices,
-     * the armed and sign bits and the power-up flag. */
-    {
-        const int o = 144;
-        for (int i = 0; i < ALARM_NSCREEN; i++) {
-            uint32_t th = (uint32_t)a->alarm_th[i];
-            b[o + i * 4] = (uint8_t)th;
-            b[o + i * 4 + 1] = (uint8_t)(th >> 8);
-            b[o + i * 4 + 2] = (uint8_t)(th >> 16);
-            b[o + i * 4 + 3] = (uint8_t)(th >> 24);
-        }
-        for (int i = 0; i < ALARM_NSCREEN; i++) b[o + ALARM_NSCREEN * 4 + i] = a->alarm_step[i];
-        int bits = o + ALARM_NSCREEN * 4 + ALARM_NSCREEN;
-        b[bits] = (uint8_t)a->alarm_armed_bits;
-        b[bits + 1] = (uint8_t)(a->alarm_armed_bits >> 8);
-        b[bits + 2] = (uint8_t)a->alarm_sign_bits;
-        b[bits + 3] = (uint8_t)(a->alarm_sign_bits >> 8);
-        b[bits + 4] = (uint8_t)a->alarm_powerup;
-    }
+    /* 56..SETTINGS_FULL_LEN-1: the shared fields (settings_record.map);
+     * bytes a field does not use stay zero. */
+    (void)settings_extra_pack(a->extra, SETTINGS_EXTRA_BYTES, b, SETTINGS_FULL_LEN);
     return SETTINGS_FULL_LEN;
 }
 
@@ -227,7 +221,7 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
     if (len >= 46 && b[45] < APP_NGAUGE) a->batt_gauge = b[45];
     if (len >= 47 && b[46] <= 1) a->wifi_on = b[46];
     if (len >= 48 && (b[47] == 0 || (b[47] >= SND_VOL_MIN && b[47] <= 100))) a->snd.click_vol = b[47];
-    /* byte 48 was the F5 shortcut: F5 is always "Options" now, so it is ignored */
+    /* byte 48 was the F5 shortcut: F5 is always "More" now, so it is ignored */
     if (len >= 50 && b[49] <= 1) a->fixed_digits = b[49];
     if (len >= 51 && b[50] < PWR_NAUTO) a->auto_off_idx = b[50];
     if (len >= 52 && b[51] <= 1) a->low_batt_off = b[51];
@@ -237,36 +231,9 @@ void settings_apply(app_t *a, const uint8_t *b, size_t len, uint16_t version)
         int16_t ref = (int16_t)(b[54] | b[55] << 8);
         if (ref >= -APP_DB_REF_MAX_CENTI && ref <= APP_DB_REF_MAX_CENTI) a->db_ref_centi = ref;
     }
-    if (len >= SETTINGS_SHELVES_LEN && len != OLD_EIGHT_SHELF_LEN) {
-        /* the functions' own settings; an 8-shelf card is not this layout */
-        for (int f = 0; f < MEAS_NFUNC; f++)
-            for (int s = 0; s < PANEL_NSLOT; s++) {
-                int i = 56 + (f * PANEL_NSLOT + s) * 2;
-                a->pset[f][s] = (int16_t)(b[i] | b[i + 1] << 8);
-            }
-    }
-    if (len >= SETTINGS_FULL_LEN && len != OLD_EIGHT_SHELF_LEN) {   /* the threshold alarm */
-        const int o = 144;
-        for (int i = 0; i < ALARM_NSCREEN; i++) {
-            uint32_t th = (uint32_t)b[o + i * 4] | (uint32_t)b[o + i * 4 + 1] << 8
-                        | (uint32_t)b[o + i * 4 + 2] << 16 | (uint32_t)b[o + i * 4 + 3] << 24;
-            if (th <= (uint32_t)alarm_screens[i].ceiling) a->alarm_th[i] = (int32_t)th;
-        }
-        for (int i = 0; i < ALARM_NSCREEN; i++)
-            if (b[o + ALARM_NSCREEN * 4 + i] < alarm_screens[i].steps)
-                a->alarm_step[i] = b[o + ALARM_NSCREEN * 4 + i];
-        int bits = o + ALARM_NSCREEN * 4 + ALARM_NSCREEN;
-        a->alarm_armed_bits = (uint16_t)(b[bits] | b[bits + 1] << 8);
-        a->alarm_sign_bits = (uint16_t)(b[bits + 2] | b[bits + 3] << 8);
-        if (b[bits + 4] <= 1) a->alarm_powerup = b[bits + 4] != 0;
-        /* A screen with no threshold cannot be armed, the sign only means
-         * something on screens that read negative, and no bits past the
-         * nine screens are kept. */
-        for (int i = 0; i < ALARM_NSCREEN; i++) {
-            if (!a->alarm_th[i]) a->alarm_armed_bits &= (uint16_t)~(1u << i);
-            if (!alarm_screens[i].bipolar) a->alarm_sign_bits &= (uint16_t)~(1u << i);
-        }
-        a->alarm_armed_bits &= (uint16_t)((1u << ALARM_NSCREEN) - 1u);
-        a->alarm_sign_bits &= (uint16_t)((1u << ALARM_NSCREEN) - 1u);
-    }
+    /* Shared fields (the record map).  The old 232-byte shelf card had other
+     * data there, so the helper skips it by length; a shorter record applies
+     * only the bytes it contains and leaves newer fields at their current
+     * values. */
+    (void)settings_extra_apply(a->extra, SETTINGS_EXTRA_BYTES, b, len);
 }

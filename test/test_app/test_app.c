@@ -13,6 +13,7 @@
 
 #include "app.h"
 #include "menu.h"
+#include "panel.h"
 #include "clock.h"
 #include "hy3131.h"
 #include "readout.h"
@@ -26,14 +27,28 @@
 
 static app_t app;
 static sim_world_t *w;
+static const panel_page_t *saved_pages;
+static uint8_t saved_npages;
+static const settings_field_t *saved_fields;
+static uint8_t saved_nfields;
 
 void setUp(void)
 {
     sim_board_init(NULL);
     w = sim_hy3131_world();
     app_init(&app, sim_board_platform());
+    saved_pages = panel_pages;
+    saved_npages = panel_npages;
+    saved_fields = panel_fields;
+    saved_nfields = panel_nfields;
 }
-void tearDown(void) {}
+void tearDown(void)
+{
+    panel_pages = saved_pages;
+    panel_npages = saved_npages;
+    panel_fields = saved_fields;
+    panel_nfields = saved_nfields;
+}
 
 #define READS(s)  TEST_ASSERT_EQUAL_STRING((s), app.view.reading)
 
@@ -498,6 +513,286 @@ static void test_capacitance_charge_slope(void)
 
 static const char *ask(const char *cmd, uint32_t ms);
 
+/* A part connected while the 5 mF range charges what was there before, and
+ * one after a short: no value from a mixed charge, whenever
+ * the change comes. */
+static void test_capacitance_charge_with_a_change_in_it(void)
+{
+    static const double to[] = { 570e-6, 1000e-6, 1570e-6 };
+    for (size_t i = 0; i < 3; i++)
+        for (uint32_t shorted = 0; shorted < 4000; shorted += 1300)
+            for (uint32_t at = 0; at < 3200; at += 200) {
+                double was = shorted ? 800e-6 : 50e-3;                /* 50 mF: flat at this scale, as a short is */
+                setUp();
+                w->cap = was;
+                ask("CONF:CAP 5E-3", 50);
+                sim_board_run(&app, 4000 + at);
+                if (shorted) { w->cap_leak_ohm = 22.4; sim_board_run(&app, shorted); w->cap_leak_ohm = 0.0; }
+                w->cap = to[i];
+                app.have = false;
+                for (uint32_t t = 0; t < 12000; t += 50) {
+                    sim_board_run(&app, 50);
+                    double v;
+                    if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+                    if (t < 2500 && fabs(v / was - 1.0) < 0.2) { app.have = false; continue; }   /* the charge before, whole */
+                    if (v == 0.0) continue;             /* too few points: AUTO steps down */
+                    char m[60]; snprintf(m, sizeof m, "%g at %u, %u: %g", to[i], (unsigned)at, (unsigned)shorted, v);
+                    TEST_ASSERT_TRUE_MESSAGE(fabs(v / to[i] - 1.0) < 0.03, m);
+                }
+                TEST_ASSERT_TRUE(app.have);
+            }
+}
+
+/* 1000 uF on 5 mF by hand, another part put in its place at 24 moments 1/8 s
+ * apart, as on an XDM1241 (0.2.6-rc1: a value of neither part in 8 of 24 with
+ * 10 uF and 8 of 24 with 47 uF, 460 to 1246 uF). The new part comes with its
+ * own charge, and the conversion the exchange falls into is a mean of both. At
+ * the simulator's unity gain 1260 uF charges as the meter's 1000 uF does
+ * (0.079 a conversion), and 12.6 and 59 uF as its 10 and 47 uF. */
+static void test_capacitance_exchanged_while_5mf_charges(void)
+{
+    static const double to[] = { 12.6e-6, 59e-6 };
+    const double from = 1260e-6;
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    char m[80], bad[80] = "";
+    unsigned n = 0;
+    for (size_t i = 0; i < 2; i++)
+        for (uint32_t at = 0; at < 3000; at += 125) {
+            sim_board_init(&cal);
+            w = sim_hy3131_world();
+            w->sysclk_hz = MEAS_SYSCLK_4M9152;
+            app_init(&app, sim_board_platform());
+            w->cap = from;
+            ask("CONF:CAP 5E-3", 50);
+            sim_board_run(&app, 9000 + at);
+            sim_hy3131_cap_part(to[i], MEAS_CAP_V_REST);
+            bool off = false;
+            for (uint32_t t = 0; t < 6000; t += 25) {
+                sim_board_run(&app, 25);
+                double v;
+                if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+                if (v == 0.0 || fabs(v / from - 1.0) < 0.025) continue;   /* too small for 5 mF, or the part before, whole */
+                if (!off) { n++; snprintf(bad, sizeof bad, "%u of 48, e.g. %g F for %g F at %u ms", n, v, to[i], (unsigned)at); }
+                off = true;
+            }
+        }
+    snprintf(m, sizeof m, "%s", bad);
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], m);
+}
+
+/* A leaky part bends every charge the same way: it still reads, from the second charge on each time. */
+static void test_capacitance_leaky_part_still_reads(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 1000.0;
+    sim_board_run(&app, 8000);
+    TEST_ASSERT_TRUE(app.have && !app.overload);
+    uint32_t n = app.samples;
+    sim_board_run(&app, 20000);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(5, app.samples - n);
+}
+
+/* 1 or 3 kohm across 1000 uF, connected at any moment of a charge, and every third
+ * charge without its first point, as on an XDM1241 now and then: that one bends
+ * less and reads higher. The first value comes with the third charge at the
+ * latest, the second for most, and then every charge gives one, but one now
+ * and then with 3 kohm at 4 MHz. (1260 uF: see above.) */
+static void test_capacitance_leaky_part_with_a_point_missing(void)
+{
+    char bad[90] = "";
+    for (int i = 0; i < 4; i++) {
+        double ohm = i & 1 ? 3000.0 : 1000.0;
+        meas_cal_t cal;
+        meas_cal_defaults(&cal);
+        cal.sysclk_hz = i & 2 ? 4000000.0 : MEAS_SYSCLK_4M9152;
+        uint32_t sum = 0, n = 0, longest = 0;
+        for (uint32_t at = 0; at < 3000; at += 250, n++) {
+            sim_board_init(&cal);
+            w = sim_hy3131_world();
+            w->sysclk_hz = cal.sysclk_hz;
+            app_init(&app, sim_board_platform());
+            w->cap = 1e-9;
+            ask("CONF:CAP 5E-3", 50);
+            sim_board_run(&app, 6000 + at);
+            w->cap_leak_ohm = ohm;
+            sim_hy3131_cap_part(1260e-6, 0.0);
+            app.have = false;
+            uint32_t first = 0, last = 0, had = app.samples;
+            bool was = false;
+            for (uint32_t t = 1, k = 0; t <= 45000; t++) {
+                sim_board_run(&app, 1);
+                if (app.acq.cap_charging && !was && ++k % 3 == 0) app.acq.discard++;
+                was = app.acq.cap_charging;
+                double v;
+                if (app.samples == had) continue;
+                had = app.samples;
+                if (!first && !(app.have && app_measurement(&app, &v) && v > 1e-3)) continue;   /* open leads until now */
+                if (!first) first = t;
+                else if (t - last > longest) longest = t - last;
+                last = t;
+            }
+            TEST_ASSERT_NOT_EQUAL_UINT32(0, first);
+            sum += first;
+        }
+        char m[90]; snprintf(m, sizeof m, "%g ohm, %g MHz: first value after %u ms on average, longest gap %u ms", ohm, cal.sysclk_hz / 1e6, (unsigned)(sum / n), (unsigned)longest);
+        TEST_MESSAGE(m);
+        if (sum / n > 7000 || longest > (i == 3 ? 6500u : 4000u)) strcpy(bad, m);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], bad);
+}
+
+/* One charge of 1260 uF with these as its smallest and largest step, after one
+ * with this share and so many not shown: how many aren't shown now. */
+static int bends_after(float smin, float smax, float share, int bends)
+{
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    sim_board_init(&cal);
+    w = sim_hy3131_world();
+    w->sysclk_hz = MEAS_SYSCLK_4M9152;
+    app_init(&app, sim_board_platform());
+    w->cap = 1260e-6;
+    ask("CONF:CAP 5E-3", 50);
+    for (int t = 0; t < 9000 && !(app.acq.cap_charging && app.acq.cap_n >= 3); t++) sim_board_run(&app, 1);
+    TEST_ASSERT_TRUE(app.acq.cap_charging);
+    app.acq.cap_shape = share;
+    app.acq.cap_bends = bends;
+    for (int t = 0; t < 3000 && app.acq.cap_charging; t++) {
+        app.acq.cap_smin = smin;
+        app.acq.cap_smax = smax;
+        sim_board_run(&app, 1);
+    }
+    TEST_ASSERT_FALSE(app.acq.cap_charging);
+    return app.acq.cap_bends;
+}
+
+/* Which charges count as bent alike (a step is 0.079 V). */
+static void test_capacitance_charges_that_bend_alike(void)
+{
+    TEST_ASSERT_EQUAL_INT(1, bends_after(0.040f, 0.118f, 0.0f, 0));        /* bent by 99%, the first */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.040f, 0.118f, 1.15f, 1));       /* alike */
+    TEST_ASSERT_EQUAL_INT(2, bends_after(0.040f, 0.118f, 1.60f, 1));       /* not alike */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.040f, 0.118f, 1.60f, 2));       /* ... but two weren't shown already */
+    TEST_ASSERT_EQUAL_INT(1, bends_after(-0.5f, 0.1f, -3.0f, 0));          /* on the whole falling: like no other */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.0755f, 0.0825f, 0.0f, 0));      /* 9%: straight, ... */
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, 0.0886f, app.acq.cap_shape);          /* ... and what the next is held against */
+    TEST_ASSERT_EQUAL_INT(0, bends_after(0.0747f, 0.0833f, 0.0886f, 0));   /* 11% */
+}
+
+/* One that is never the same twice can't be told from a part being changed:
+ * two charges aren't shown, the third is. */
+static void test_capacitance_unsteady_part_still_reads(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    sim_board_run(&app, 8000);
+    uint32_t n = app.samples, rnd = 1;
+    for (uint32_t t = 0; t < 60000; t += 300) {
+        rnd = rnd * 1103515245u + 12345u;
+        w->cap = (400.0 + (rnd >> 16) % 3000u) * 1e-6;
+        sim_board_run(&app, 300);
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(6, app.samples - n);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(12, app.samples - n);
+}
+
+/* 22.4 ohm on 5 mF: flat but for noise. That is no part being changed: overload
+ * with the first charge. */
+static void test_capacitance_short_shows_at_once(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 200e-6;                      /* small enough to be flat at the first point */
+    w->cap_leak_ohm = 22.4;
+    w->noise_counts = 200.0;
+    app.have = false;
+    uint32_t n = app.samples;
+    sim_board_run(&app, 14000);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(4, app.samples - n);
+}
+
+/* A large part rises little from point to point: what is off by the same few mV
+ * in every charge is then a large share of a step, but no part being changed.
+ * As many values as without any noise. */
+static void test_capacitance_large_part_is_not_delayed(void)
+{
+    static const double c[] = { 10e-3, 47e-3 };
+    for (size_t i = 0; i < 2; i++) {
+        uint32_t n[2];
+        for (int noisy = 0; noisy < 2; noisy++) {
+            setUp();
+            ask("CONF:CAP 50E-3", 50);
+            w->cap = c[i];
+            w->noise_counts = noisy ? 8000.0 : 0.0;       /* steps up to 4 or 5 mV apart, 1.5 mV each at 47 mF */
+            sim_board_run(&app, 20000);
+            n[noisy] = app.samples;
+            sim_board_run(&app, 120000);
+            n[noisy] = app.samples - n[noisy];
+        }
+        TEST_ASSERT_GREATER_THAN_UINT32(5, n[0]);
+        TEST_ASSERT_EQUAL_UINT32(n[0], n[1]);
+    }
+}
+
+/* 6 kohm across 1000 uF: the steps get smaller by 9 mV within a charge, more
+ * than a large part's noise, but only 8% of a step of 105. That is no part
+ * being changed: every charge is shown. */
+static void test_capacitance_slightly_leaky_part_is_not_delayed(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 6000.0;
+    for (uint32_t t = 0; t < 30000; t += 10) {
+        sim_board_run(&app, 10);
+        TEST_ASSERT_EQUAL_INT(0, app.acq.cap_bends);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(8, app.samples);
+}
+
+/* A small part put across a large one, 160 uF on 1260: the steps change by 9 mV
+ * of 79 only. Still no value from between the two, 3% off both or more. */
+static void test_capacitance_small_change_in_a_charge(void)
+{
+    const double from = 1260e-6, to = 1420e-6;
+    meas_cal_t cal;
+    meas_cal_defaults(&cal);
+    cal.sysclk_hz = MEAS_SYSCLK_4M9152;
+    for (uint32_t at = 0; at < 3000; at += 125) {
+        sim_board_init(&cal);
+        w = sim_hy3131_world();
+        w->sysclk_hz = MEAS_SYSCLK_4M9152;
+        app_init(&app, sim_board_platform());
+        w->cap = from;
+        ask("CONF:CAP 5E-3", 50);
+        sim_board_run(&app, 9000 + at);
+        w->cap = to;
+        for (uint32_t t = 0; t < 6000; t += 25) {
+            sim_board_run(&app, 25);
+            double v;
+            if (!app.have || app.overload || !app_measurement(&app, &v)) continue;
+            char m[60]; snprintf(m, sizeof m, "%g F at %u ms", v, (unsigned)at);
+            TEST_ASSERT_TRUE_MESSAGE(v < 1.03 * from || v > 0.97 * to, m);
+        }
+    }
+}
+
+/* The charges not shown belong to their range: after another function the count starts again. */
+static void test_capacitance_bent_charge_is_forgotten(void)
+{
+    ask("CONF:CAP 5E-3", 50);
+    w->cap = 1000e-6;
+    w->cap_leak_ohm = 1000.0;
+    for (uint32_t t = 0; t < 10000 && app.acq.cap_bends == 0; t++) sim_board_run(&app, 1);
+    TEST_ASSERT_EQUAL_INT(1, app.acq.cap_bends);
+    TEST_ASSERT_TRUE(app.acq.cap_shape > 0.0f);
+    app_key(&app, KEY_V);
+    TEST_ASSERT_EQUAL_INT(0, app.acq.cap_bends);
+    TEST_ASSERT_TRUE(app.acq.cap_shape == 0.0f);
+}
+
 /* 5 / 50 mF on both HY3131 clocks: AD1 converts every 246 ms at 4 MHz and
  * every 200 ms at 4.9152 MHz, and the fit takes the period from the clock
  * the factory record names. Timed as 246 ms, 200 ms points bend the fit by
@@ -906,6 +1201,40 @@ static void panel_matches_draw(const char *what)
     fb_init(&f, full, SCR_W, SCR_H);
     app_draw(&app, &f);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(full, sim_lcd_pixels(), sizeof full, what);
+}
+
+/* A full page row backed by a record-map descriptor draws its value from
+ * app_t.extra: changing it must change the frame fingerprint, or app_render
+ * would skip the frame and leave the old value on the panel. */
+static void test_panel_descriptor_row_change_redraws(void)
+{
+    static const settings_field_t fields[] = {
+        { .bit = 0, .bits = 7, .stride = 7, .count = 1, .flags = 0 },
+    };
+    static const panel_row_t rows[] = {
+        { "LEVEL", NULL, PANEL_NUM, 0, 0, 100, 5, 0, 0, 0, 0 },
+    };
+    static const panel_page_t pages[] = {
+        { "", NULL, 0, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+        { "TEST", rows, 1, PANEL_ANY, PANEL_NEED_NONE, PANEL_VIEW_FULL },
+    };
+    panel_pages = pages;
+    panel_npages = 2;
+    panel_fields = fields;
+    panel_nfields = 1;
+    memset(app.extra, 0, sizeof app.extra);    /* the test field owns byte 0 */
+
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    panel_is_current("measure");
+    app_key(&app, KEY_F5);                         /* opens the synthetic full page */
+    panel_is_current("full page open");
+    TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);
+    TEST_ASSERT_EQUAL_UINT8(0, app.extra[0] & 0x7Fu);
+    app_key(&app, KEY_F3);                         /* steps LEVEL: 0 -> 5 */
+    panel_is_current("descriptor row stepped");
+    TEST_ASSERT_EQUAL_UINT8(5, app.extra[0] & 0x7Fu);
+    panel_close(&app);
 }
 
 static void show(const char *reading)      /* the view as the pipeline would leave it */
@@ -2004,7 +2333,7 @@ static void test_pt100_lead_correction(void)
 }
 
 /* B19: the 10 A input may carry over 7 A for 30 s, then needs 30 s off.
- * After 30 s the meter warns and alarms every second; once the load is off
+ * After 30 s the meter warns and beeps every second; once the load is off
  * it counts down the rest. Below 7 A, or on the mA jack, nothing. */
 static void test_ten_amp_duty_warning(void)
 {
@@ -2020,7 +2349,7 @@ static void test_ten_amp_duty_warning(void)
     TEST_ASSERT_EQUAL_UINT(b, sim_board_beeps());             /* under 30 s: quiet */
     sim_board_run(&app, 10000);
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "remove the load"));
-    TEST_ASSERT_TRUE(sim_board_beeps() >= b + 4);             /* alarm each second */
+    TEST_ASSERT_TRUE(sim_board_beeps() >= b + 4);             /* warning beep each second */
     w->dci = 0.0;
     sim_board_run(&app, 2000);
     TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "rest"));
@@ -2829,6 +3158,142 @@ static void test_calibration_page(void)
     app_key(&app, KEY_UTILITY);
 }
 
+/* The INTF race (sim_hy3131_set_intf_race): a conversion's flag raised while
+ * INTF is being read is lost, on an XDM1241 about 1 in 30. Every conversion must
+ * still give a reading, whatever the function's rate; and no conversion two. */
+static void every_conversion_counts(const char *what, uint32_t period_ms, double wiped_share)
+{
+    char msg[120];
+    w->noise_counts = 200.0;                     /* as a real converter: no two results alike */
+    sim_board_run(&app, 3000);                   /* past the discards */
+    sim_hy3131_set_intf_race(wiped_share);
+    uint32_t n0 = app.samples, ms = 400u * period_ms;
+    for (uint32_t t = 0; t < ms; t += period_ms) {
+        w->acv = 1.0 + 1e-4 * (t / period_ms % 7u);   /* the RMS model has no noise of its own */
+        sim_board_run(&app, period_ms);
+    }
+    int n = (int)(app.samples - n0), wiped = (int)sim_hy3131_wiped();
+    snprintf(msg, sizeof msg, "%s: %d readings of 400 conversions, %d flags wiped", what, n, wiped);
+    if (w->irq == 0) TEST_ASSERT_TRUE_MESSAGE(n >= 399 && wiped == 0, msg);     /* INTF is only read with the flag up */
+    else TEST_ASSERT_TRUE_MESSAGE(wiped >= 8 && n + wiped >= 398, msg);         /* no worse than polling */
+    TEST_ASSERT_TRUE_MESSAGE(n <= 401, msg);
+    sim_hy3131_set_intf_race(0.0);
+    w->noise_counts = 0;
+}
+
+static void every_function_counts(double wiped_share)
+{
+    w->dcv = 1.0; w->ohm = 100.0; w->dci = 1e-4; w->aci = 0;
+    app_select(&app, MEAS_DCV);
+    ask("RATE S", 50); every_conversion_counts("DC V, SPEED LOW", 246, wiped_share);
+    ask("RATE M", 50); every_conversion_counts("DC V, SPEED MID", 123, wiped_share);
+    ask("RATE F", 50); every_conversion_counts("DC V, SPEED HIGH", 61, wiped_share);
+    app_select(&app, MEAS_OHM2); every_conversion_counts("ohms, SPEED HIGH", 61, wiped_share);
+    ask("RATE S", 50);
+    app_select(&app, MEAS_ACV);  every_conversion_counts("AC V", 240, wiped_share);
+    app_select(&app, MEAS_CONT); every_conversion_counts("continuity", 4, wiped_share);
+}
+
+/* With the interrupt line, and where it is stuck low or high: then INTF is
+ * polled, and flags do get wiped. */
+static void test_no_reading_lost_to_the_intf_race(void)
+{
+    for (w->irq = -1; w->irq <= 1; w->irq++) every_function_counts(0.05);
+    w->irq = 0;
+}
+
+/* How soon after power-on the interrupt line is trusted, at SPEED LOW, if 60%
+ * of the flags come between the look at it and the read of INTF. */
+static void test_the_interrupt_line_is_trusted_within_seconds(void)
+{
+    w->dcv = 1.0;
+    w->noise_counts = 200.0;
+    sim_hy3131_set_line_race(0.6);
+    uint32_t ms = 0;
+    while (!app.acq.line_ok && ms < 60000) { sim_board_run(&app, 100); ms += 100; }
+    TEST_ASSERT_TRUE(ms <= 5000);
+    sim_board_run(&app, 60000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);   /* and stays so */
+    uint32_t n = app.samples, t = sim_hy3131_transactions();
+    sim_board_run(&app, 24600);
+    TEST_ASSERT_INT_WITHIN(1, 100, app.samples - n);
+    TEST_ASSERT_TRUE(sim_hy3131_transactions() - t < 1000);
+    sim_hy3131_set_line_race(0.0);
+    w->noise_counts = 0;
+}
+
+/* After a change of function the trusted line is waited for from the start:
+ * the filter still fills, longer than ACQ_LINE_MS after the last reading. */
+static void test_a_change_does_not_poll_the_chip(void)
+{
+    static const char *const to[4] = { "CONF:RES 500", "CONF:VOLT:DC 5", "CONF:VOLT:AC 5", "CONF:VOLT:DC 5" };
+    ask("CONF:VOLT:DC 5", 50);
+    sim_board_run(&app, 10000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);
+    for (int i = 0; i < 4; i++) {
+        uint32_t t = sim_hy3131_transactions();
+        ask(to[i], 50);
+        sim_board_run(&app, 1500);
+        TEST_ASSERT_TRUE(sim_hy3131_transactions() - t < 100);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+    }
+}
+
+/* A slow count takes longer than ACQ_LINE_MS, so it is asked for, and often
+ * found without the line: that must not end the trust in it. */
+static void test_a_slow_count_keeps_the_trust_in_the_line(void)
+{
+    w->freq = 5.0;
+    ask("CONF:VOLT:DC 5", 5000);
+    TEST_ASSERT_TRUE(app.acq.line_ok);
+    sim_hy3131_set_line_race(0.6);
+    for (int i = 0; i < 10; i++) {
+        ask("CONF:FREQ", 2000 + 150 * i);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+    }
+    sim_hy3131_set_line_race(0.0);
+}
+
+/* The flag that the interrupt line shows, by function. */
+static void test_the_interrupt_line_shows_the_functions_flag(void)
+{
+    static const struct { const char *conf; uint8_t flag; } is[] = {
+        { "CONF:VOLT:DC 5", HY_F_AD1 }, { "CONF:VOLT:AC 5", HY_F_RMS }, { "CONF:RES 500", HY_F_AD1 }, { "CONF:CAP 50E-6", HY_F_CT },
+        { "CONF:CAP 5E-3", HY_F_AD1 }, { "CONF:CAP 50E-3", HY_F_AD1 }, { "CONF:FREQ", HY_F_CT }, { "CONF:VOLT:DC 5", HY_F_AD1 },
+    };
+    for (size_t i = 0; i < sizeof is / sizeof is[0]; i++) {
+        ask(is[i].conf, 200);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(is[i].flag, sim_hy3131_reg(HY_INTE), is[i].conf);
+    }
+}
+
+/* The interrupt line fails while it is trusted: one pause of ACQ_LINE_MS,
+ * then every conversion again. And it is trusted again when it recovers. */
+static void test_the_interrupt_line_fails_and_recovers(void)
+{
+    ask("RATE F", 50);
+    w->dcv = 1.0;
+    w->noise_counts = 200.0;
+    for (int turn = 0; turn < 2; turn++) {
+        sim_board_run(&app, 5000);
+        TEST_ASSERT_TRUE(app.acq.line_ok);
+        w->irq = -1;
+        uint32_t n = app.samples, longest = 0, since = 0;
+        for (int ms = 0; ms < 6100; ms++) {
+            sim_board_run(&app, 1);
+            since = app.samples == n ? since + 1 : 0;
+            if (since > longest) longest = since;
+            n = app.samples;
+            if (ms == 1000) longest = 0;                   /* the pause is over */
+            if (ms == 999) TEST_ASSERT_TRUE(longest <= ACQ_LINE_MS + 61u);
+        }
+        TEST_ASSERT_TRUE(longest <= 62);
+        TEST_ASSERT_FALSE(app.acq.line_ok);
+        w->irq = 0;
+    }
+    w->noise_counts = 0;
+}
+
 /* B11: SPEED sets the AD1 rate. Over SCPI (RATE S/M/F) the board hook is
  * called, and samples arrive every ~246 / 123 / 61 ms. */
 static int dcv_samples_in(uint32_t ms)
@@ -2919,6 +3384,78 @@ static void test_fast_recording(void)
     app_key(&app, KEY_F5);
 }
 
+
+/* The record screen is open while it records at 15 ms, as after a start with
+ * the RECORD key, and none of the readings may go missing. On a steady
+ * voltage the noise fills the plot, so nearly every band is composed (10 ms)
+ * and sent (7 ms): the frame takes up to 260 ms on an XDM1241, and a band
+ * more than a conversion. The log is read at half the speed of the meter, so
+ * that a gap there shows too. */
+static void test_fast_recording_on_the_record_screen(void)
+{
+    w->dcv = 0.03;
+    w->noise_counts = 100;
+    sim_board_run(&app, 2000);
+    ask("LOG:INT 0.015", 50);
+    app_key(&app, KEY_RECORD);
+    sim_board_set_panel_cost(2700);
+    sim_board_set_compose_cost(10);
+    sim_board_set_log_cost(250);
+    ask("LOG:STAR", 50);
+    uint32_t t0 = sim_board_millis(), longest = 0;
+    while (sim_board_millis() - t0 < 120500u) {
+        uint32_t t = sim_board_millis();
+        sim_board_run(&app, 1);
+        if (sim_board_millis() - t > longest) longest = sim_board_millis() - t;
+    }
+    sim_board_set_panel_cost(0);
+    sim_board_set_compose_cost(0);
+    sim_board_set_log_cost(0);
+    ask("LOG:STOP", 50);
+    app_build_view(&app);
+    app_key(&app, KEY_UP);                                     /* the cursor, on the last point */
+    app_build_view(&app);
+    char msg[120];
+    snprintf(msg, sizeof msg, "frames up to %lu ms; %s", (unsigned long)longest, app.view.sub);
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_TRUE_MESSAGE(longest > 200 && longest < 330, msg);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(30, 8020, app.log.count, msg);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(app.view.sub, "+0:02:00"), msg);
+}
+
+/* A piece of a frame draws only its own part of the plot's line: together the
+ * pieces must give the same picture as the screen drawn in one go. The noise
+ * makes nearly every stretch of the line a steep one. */
+static void test_record_plot_drawn_in_pieces(void)
+{
+    w->dcv = 0.03;
+    w->noise_counts = 100;
+    sim_board_run(&app, 2000);
+    ask("LOG:INT 0.015", 50);
+    app_key(&app, KEY_RECORD);
+    ask("LOG:STAR", 50);
+    for (int i = 0; i < 20; i++) {                             /* 20 different lines: some cross each edge */
+        sim_board_run(&app, 500);
+        app_build_view(&app);
+        app.hash_valid = false;                                /* every piece anew */
+        app_render(&app);
+        panel_matches_draw("the record screen's plot");
+    }
+}
+
+/* The longer queue is for 15 ms recording only: continuity, whose readings
+ * come faster still, keeps the first 4 of a frame as before. */
+static void test_continuity_keeps_the_short_queue(void)
+{
+    ask("CONF:CONT", 50);
+    w->ohm = 5;
+    sim_board_run(&app, 1000);
+    sim_board_set_panel_cost(2048);
+    app.hash_valid = false;
+    app_render(&app);
+    sim_board_set_panel_cost(0);
+    TEST_ASSERT_EQUAL_UINT8(4, app.npend);
+}
 
 /* ---- persistence ---------------------------------------------------------- */
 
@@ -3194,62 +3731,45 @@ static void test_an_old_record_is_carried_over_at_boot(void)
     TEST_ASSERT_EQUAL_UINT8(3, fresh.theme_idx);
 }
 
-/* The functions' own settings - the panel's per-function slots - survive a
- * power cycle, and each function keeps its own. */
-static void test_settings_function_slots_round_trip(void)
+/* The record is the 56 preference bytes plus the shared bytes allocated in
+ * settings_record.map; the old per-function shelves are gone.  The old
+ * 232-byte eight-shelf card still carries its preferences across. */
+static void test_settings_record_is_prefs_plus_map(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
+    memset(rec, 0, sizeof rec);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
 
-    app.pset[MEAS_DCV][0] = 3;
-    app.pset[MEAS_DCV][1] = -2;
-    app.pset[MEAS_DCV][PANEL_NSLOT - 1] = 9;
-    app.pset[MEAS_OHM2][0] = 7;
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_EQUAL_UINT32(SETTINGS_FULL_LEN, n);
-    TEST_ASSERT_TRUE(n > 56);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_FULL_LEN, n);
+    TEST_ASSERT_EQUAL_UINT(SETTINGS_PREFS_LEN + SETTINGS_EXTRA_BYTES, n);
+    TEST_ASSERT_TRUE(n >= SETTINGS_PREFS_LEN);
 
-    fresh.pset[MEAS_DCV][0] = 0;
-    fresh.pset[MEAS_DCV][PANEL_NSLOT - 1] = 0;
-    fresh.pset[MEAS_OHM2][0] = 0;
+    app.backlight_pct = 37;
+    n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_EQUAL_UINT8(37, rec[18]);
+    fresh.backlight_pct = 50;
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
-    TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
-    TEST_ASSERT_EQUAL_INT16(9, fresh.pset[MEAS_DCV][PANEL_NSLOT - 1]);
-    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
-    TEST_ASSERT_EQUAL_INT16(0, fresh.pset[MEAS_OHM2][1]);   /* not the other one's */
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
 
-    /* a record from before the shelves keeps its own values */
-    fresh.pset[MEAS_DCV][0] = 5;
-    settings_apply(&fresh, rec, 56, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
-
-    /* a 144-byte record (the four shelves without the alarm): its shelves
-     * still load, and the alarm stays at its defaults */
-    fresh.pset[MEAS_DCV][0] = 0;
-    fresh.pset[MEAS_DCV][1] = 0;
-    fresh.pset[MEAS_OHM2][0] = 0;
-    settings_apply(&fresh, rec, 144, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT16(3, fresh.pset[MEAS_DCV][0]);
-    TEST_ASSERT_EQUAL_INT16(-2, fresh.pset[MEAS_DCV][1]);
-    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_OHM2][0]);
-    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
-    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
-
-    /* a 232-byte record from the eight-shelf layout: the preferences load;
-     * the eight-shelf data is not read as the new shelves (nor as the alarm),
-     * so the per-function slots stay as they were */
+    /* the old 232-byte card (0.2.6-rc1): bytes 56..231 are not shared
+     * fields, so they must not touch app_t.extra */
     uint8_t old[232];
-    memset(old, 0xAA, sizeof old);
-    memcpy(old, rec, 56);                /* the prefix */
-    old[18] = 11;                                            /* backlight */
-    fresh.pset[MEAS_DCV][0] = 5;
-    fresh.pset[MEAS_DCV][PANEL_NSLOT - 1] = 5;
+    memset(old, 0xA5, sizeof old);
+    memcpy(old, rec, SETTINGS_PREFS_LEN);
+    memset(fresh.extra, 0x5A, sizeof fresh.extra);
+    fresh.backlight_pct = 50;
     settings_apply(&fresh, old, sizeof old, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_UINT8(11, fresh.backlight_pct);        /* bytes 0..55 read */
-    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][0]);
-    TEST_ASSERT_EQUAL_INT16(5, fresh.pset[MEAS_DCV][PANEL_NSLOT - 1]);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
+    for (size_t i = 0; i < sizeof fresh.extra; i++)
+        TEST_ASSERT_EQUAL_UINT8(0x5A, fresh.extra[i]);
+    /* and a record from before the shared region leaves its fields alone */
+    fresh.backlight_pct = 50;
+    settings_apply(&fresh, rec, SETTINGS_PREFS_LEN, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(37, fresh.backlight_pct);
+    for (size_t i = 0; i < sizeof fresh.extra; i++)
+        TEST_ASSERT_EQUAL_UINT8(0x5A, fresh.extra[i]);
 }
 
 /* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */
@@ -6572,146 +7092,142 @@ static void test_the_alarm_temperature_unit_and_sign(void)
     TEST_ASSERT_TRUE(alarm_over(&app));
 }
 
-/* The screens keep their own thresholds, steps, armed and sign bits, and the
- * 194-byte record carries them all. Older records leave the alarm at its
- * defaults; the 232-byte record of the eight-shelf layout has old shelves at
- * 56..231 and none of it may be read as a shelf or alarm block. */
+/* The screens keep their own thresholds and state bits in the map's shared
+ * record. The step is RAM only (a fresh boot starts at each screen's default).
+ * Older records leave the alarm at its defaults; the 232-byte eight-shelf
+ * card is skipped entirely and never read as alarm fields. */
 static void test_the_alarm_comes_back_in_the_record(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
     app_select(&app, MEAS_DCV);
-    alarm_set_threshold(&app, 1234);
+    alarm_set_threshold(&app, 1230);             /* 123 x 10 counts, exact */
     alarm_set_step_index(&app, 4);
     alarm_set_either_sign(&app, true);
     alarm_set_armed(&app, true);
     app_select(&app, MEAS_OHM2);
     alarm_set_threshold(&app, 7000);
-    alarm_set_step_index(&app, 2);
+    alarm_set_step_index(&app, 5);
     app_select(&app, MEAS_TEMP);
-    alarm_set_either_sign(&app, true);           /* bit 8: the ninth screen */
+    alarm_set_either_sign(&app, true);
     size_t n = settings_pack(&app, rec, sizeof rec);
     TEST_ASSERT_EQUAL_UINT32(SETTINGS_FULL_LEN, n);
-    TEST_ASSERT_EQUAL_UINT32(194, n);            /* the alarm block ends at 194 */
+    TEST_ASSERT_TRUE(n < SETTINGS_OLD_SHELF_LEN);
 
     app_t fresh;
     app_init(&fresh, sim_board_platform());
     settings_apply(&fresh, rec, n, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT32(1234, alarm_threshold_at(&fresh, ALARM_DCV));
-    TEST_ASSERT_EQUAL_INT(4, alarm_step_at(&fresh, ALARM_DCV));
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));   /* RAM only: default */
     TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_DCV));
     TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_DCV));
     TEST_ASSERT_EQUAL_INT32(7000, alarm_threshold_at(&fresh, ALARM_OHM));
-    TEST_ASSERT_EQUAL_INT(2, alarm_step_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_EQUAL_INT(2, alarm_step_at(&fresh, ALARM_OHM));   /* RAM only: default */
     TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_OHM));
     TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_OHM));   /* it was not armed */
-    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_TEMP));   /* 1u << 8 stored */
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_TEMP));
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
 
-    /* A 144-byte record (before the alarm): its preferences load, the alarm
-     * stays at the defaults. */
+    /* A record shorter than the alarm fields (preferences only): preferences
+     * load, the alarm stays at the defaults. */
     app_init(&fresh, sim_board_platform());
-    settings_apply(&fresh, rec, 144, SETTINGS_VERSION);
+    settings_apply(&fresh, rec, SETTINGS_PREFS_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
     TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
     TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));
     TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
     TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
 
-    /* The 232-byte record (eight shelves): bytes 56..231 are old shelves,
-     * filled here with a plausible alarm block and non-zero shelves; none
-     * of it is read. */
+    /* The 232-byte eight-shelf card: bytes 56..231 are skipped entirely, so
+     * its old shelf bytes never become alarm fields. */
     uint8_t old232[SETTINGS_MAX_LEN];
-    memset(old232, 0, sizeof old232);
-    memcpy(old232, rec, 56);
-    for (int i = 0; i < ALARM_NSCREEN; i++) {
-        int o = 144 + i * 4;
-        old232[o] = 0x70; old232[o + 1] = 0x17;   /* 6000 in LE */
-        old232[o + 2] = 0; old232[o + 3] = 0;
-        old232[144 + ALARM_NSCREEN * 4 + i] = 1;   /* step 1 */
-    }
-    old232[189] = 0xFF; old232[190] = 0x01;       /* every screen armed */
-    old232[191] = 0xFF; old232[192] = 0x01;       /* either sign */
-    old232[193] = 0;                              /* power-up off */
-    memset(old232 + 56, 0xAA, 144 - 56);          /* non-zero old shelves */
+    memset(old232, 0xAA, sizeof old232);
+    memcpy(old232, rec, SETTINGS_PREFS_LEN);
     app_init(&fresh, sim_board_platform());
-    fresh.pset[MEAS_DCV][0] = 7;
-    settings_apply(&fresh, old232, 232, SETTINGS_VERSION);
+    settings_apply(&fresh, old232, SETTINGS_OLD_SHELF_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
     TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
     TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));
     TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
     TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
-    TEST_ASSERT_TRUE(fresh.alarm_powerup);
-    TEST_ASSERT_EQUAL_INT16(7, fresh.pset[MEAS_DCV][0]);   /* shelves not read */
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
 
-    /* A longer record (a later append) still reads the alarm block. */
+    /* A longer record (a later append) still reads the alarm fields. */
     uint8_t big[SETTINGS_MAX_LEN];
     memset(big, 0, sizeof big);
     memcpy(big, rec, n);
     for (size_t i = n; i < sizeof big; i++) big[i] = 0x55;
     app_init(&fresh, sim_board_platform());
     settings_apply(&fresh, big, sizeof big, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT32(1234, alarm_threshold_at(&fresh, ALARM_DCV));
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&fresh, ALARM_DCV));
     TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_DCV));
 }
 
-/* What the record refuses: over-ceiling thresholds, out-of-ladder steps,
+/* What alarm_validate refuses: malformed or over-ceiling thresholds,
  * armed bits with no threshold, sign bits on screens that cannot read
- * negative, bits past the nine screens, and a power-up byte that is not 0
- * or 1. */
+ * negative, and a cleared power-up preference.  The record is raw map bytes,
+ * so the alarm validates its own fields after settings_apply. */
 static void test_the_alarm_record_validates_its_block(void)
 {
     uint8_t rec[SETTINGS_MAX_LEN];
-    memset(rec, 0, sizeof rec);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
-    /* Put a non-default value in place so a rejected byte is visible. */
-    fresh.alarm_powerup = false;
-    for (int i = 144; i < 194; i++) rec[i] = 0;
-    /* thresholds: DCV over the ceiling, ACV at the ceiling (750000), rest 0 */
-    /* all zero bytes -> thresholds 0; set DCV to 2000000, ACV to 750000 */
-    uint32_t over = 2000000, top = 750000;
-    for (int k = 0; k < 4; k++) {
-        rec[144 + k] = (uint8_t)(over >> (8 * k));
-        rec[144 + 4 + k] = (uint8_t)(top >> (8 * k));
-    }
-    /* steps: DCV 9 (steps are 6 -> reject), ACV 5 (last index -> accept) */
-    rec[180] = 9;
-    rec[181] = 5;
-    /* armed: DCV (threshold 0 -> masked), ACV (threshold top -> kept) */
-    rec[189] = 0x02;
-    rec[190] = 0;
-    /* sign: ACV is not bipolar -> masked */
-    rec[191] = 0x02;
-    rec[192] = 0;
-    rec[193] = 3;                                  /* not 0/1: ignored */
+    uint8_t *shared = rec + SETTINGS_PREFS_LEN;
+    const settings_field_t *th = &settings_fields[REC_FIELD_ALARM_TH];
+
+    /* DCV: 999 * 10^4 (9,990,000 > 1,000,000 ceiling); ACV: 750 * 10^3
+     * (the ceiling itself, 750000); OHM: 0 (armed, but no threshold). */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_DCV, (uint32_t)(999u | (4u << 10)));
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(750u | (3u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9,
+                      (1u << ALARM_DCV) | (1u << ALARM_ACV) | (1u << ALARM_OHM));
+    /* sign slots: 0 DCV, 1 DCI, 2 TEMP -- set DCV and TEMP only */
+    settings_bits_set(shared, REC_ALARM_SIGN_BIT, 3, 0x5u);
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, true);
     settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));  /* default restored */
     TEST_ASSERT_EQUAL_INT32(750000, alarm_threshold_at(&fresh, ALARM_ACV));
-    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));
-    TEST_ASSERT_EQUAL_INT(5, alarm_step_at(&fresh, ALARM_ACV));
-    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_EQUAL_INT(3, alarm_step_at(&fresh, ALARM_DCV));   /* RAM only */
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));   /* corrupt threshold disarms */
     TEST_ASSERT_TRUE(alarm_armed_at(&fresh, ALARM_ACV));
-    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
-    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_ACV));
-    TEST_ASSERT_FALSE(fresh.alarm_powerup);
-
-    /* The ninth screen's sign bit (TEMP, bit 8) is in the high byte. */
-    for (int i = 0; i < ALARM_NSCREEN; i++) {
-        rec[144 + i * 4] = 1; rec[144 + i * 4 + 1] = 0;
-        rec[144 + i * 4 + 2] = 0; rec[144 + i * 4 + 3] = 0;
-    }
-    rec[191] = 0; rec[192] = 0x01;
-    rec[193] = 0;
-    settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_OHM));   /* zero threshold disarms */
+    TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_DCV));
     TEST_ASSERT_TRUE(alarm_either_sign_at(&fresh, ALARM_TEMP));
-    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_DCI));
     TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_either_sign_at(&fresh, ALARM_OHM));
+    TEST_ASSERT_TRUE(alarm_powerup_get(&fresh));
 
-    /* Bits past ALARM_TEMP are dropped (every threshold is set so no armed
-     * bit is masked for a zero threshold). */
-    rec[189] = 0xFF; rec[190] = 0xFF;
-    rec[191] = 0xFF; rec[192] = 0xFF;
+    /* A malformed encoding (spare bits set, or exponent over 9) is reset to
+     * that screen's default and disarmed. */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_DCV, 0xFFFFu);
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(100u | (10u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9,
+                      (1u << ALARM_DCV) | (1u << ALARM_ACV));
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, true);
     settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)((1u << ALARM_NSCREEN) - 1u), fresh.alarm_armed_bits);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)((1u << 0) | (1u << 2) | (1u << 8)), fresh.alarm_sign_bits);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_EQUAL_INT32(5000, alarm_threshold_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_DCV));
+    TEST_ASSERT_FALSE(alarm_armed_at(&fresh, ALARM_ACV));
+
+    /* Power-up off disarms every screen but keeps the thresholds. */
+    memset(rec, 0, sizeof rec);
+    settings_field_set(shared, th, ALARM_ACV, (uint32_t)(750u | (3u << 10)));
+    settings_bits_set(shared, REC_ALARM_ARMED_BIT, 9, 0x1FFu);
+    settings_bit_set(shared, REC_ALARM_POWERUP_BIT, false);
+    settings_apply(&fresh, rec, SETTINGS_FULL_LEN, SETTINGS_VERSION);
+    alarm_validate(&fresh);
+    TEST_ASSERT_EQUAL_INT32(750000, alarm_threshold_at(&fresh, ALARM_ACV));
+    TEST_ASSERT_FALSE(alarm_powerup_get(&fresh));
+    for (int i = 0; i < ALARM_NSCREEN; i++)
+        TEST_ASSERT_FALSE(alarm_armed_at(&fresh, i));
 }
 
 /* The setters clamp (the SCPI paths reject instead); zero disarms; the
@@ -6723,6 +7239,13 @@ static void test_the_alarm_setters_clamp_and_guard(void)
     TEST_ASSERT_EQUAL_INT32(0, alarm_threshold_at(&app, ALARM_DCV));
     alarm_set_threshold_at(&app, ALARM_DCV, 2000000);
     TEST_ASSERT_EQUAL_INT32(1000000, alarm_threshold_at(&app, ALARM_DCV));
+    /* the stored compact decimal float keeps 3 significant digits */
+    alarm_set_threshold_at(&app, ALARM_DCV, 1234);
+    TEST_ASSERT_EQUAL_INT32(1230, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_threshold_at(&app, ALARM_DCV, 999);
+    TEST_ASSERT_EQUAL_INT32(999, alarm_threshold_at(&app, ALARM_DCV));
+    alarm_set_threshold_at(&app, ALARM_DCV, 13700);
+    TEST_ASSERT_EQUAL_INT32(13700, alarm_threshold_at(&app, ALARM_DCV));
     alarm_set_step_at(&app, ALARM_TEMP, 99);
     TEST_ASSERT_EQUAL_INT(4, alarm_step_at(&app, ALARM_TEMP));
     alarm_set_step_at(&app, ALARM_TEMP, -3);
@@ -6760,11 +7283,11 @@ static void test_the_alarm_settings_by_name(void)
     app_select(&app, MEAS_DCV);
     TEST_ASSERT_EQUAL_INT(5000, setreg_get(&app, d));
     TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 6000));
-    TEST_ASSERT_EQUAL_INT32(6000, app.alarm_th[ALARM_DCV]);
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
     setreg_text(&app, d, text, sizeof text);
     TEST_ASSERT_EQUAL_STRING("6.0V", text);
     TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, d, 1000001));
-    TEST_ASSERT_EQUAL_INT32(6000, app.alarm_th[ALARM_DCV]);
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
     setreg_options(&app, d, opt, sizeof opt);
     TEST_ASSERT_EQUAL_STRING("0/1000000/1000", opt);
 
@@ -6780,7 +7303,7 @@ static void test_the_alarm_settings_by_name(void)
     TEST_ASSERT_TRUE(alarm_either_sign_at(&app, ALARM_DCV));
     TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, sg, 2));
     TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, pw, 0));
-    TEST_ASSERT_FALSE(app.alarm_powerup);
+    TEST_ASSERT_FALSE(alarm_powerup_get(&app));
     TEST_ASSERT_EQUAL_INT(SCPI_E_RANGE, setreg_set(&app, pw, 2));
 
     /* Zero threshold disarms; arming with no threshold is a settings conflict. */
@@ -6838,13 +7361,13 @@ static void test_the_alarm_settings_by_name(void)
     TEST_ASSERT_EQUAL_STRING("1,ON", ask("SYST:SETT? alarm_armed", 5));
     ask("SYST:SETT alarm_threshold,1000001", 5);
     TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range\"", ask("SYST:ERR?", 5));
-    TEST_ASSERT_EQUAL_INT32(6000, app.alarm_th[ALARM_DCV]);
+    TEST_ASSERT_EQUAL_INT32(6000, alarm_threshold_at(&app, ALARM_DCV));
 }
 
 /* ALARM ARMED AT POWER UP (Utility's overall preference): on by default,
- * the armed bits come back after a reboot; off, the threshold and step still
- * come back but the alarm is not armed. The per-screen alarm rows stay out
- * of Utility. */
+ * the armed bits come back after a reboot; off, the threshold still comes
+ * back but the alarm is not armed. The per-screen alarm rows stay out of
+ * Utility. */
 static void test_the_alarm_powerup_setting(void)
 {
     TEST_ASSERT_TRUE(menu_item_visible(&app, MI_ALARM_PWR));
@@ -7286,16 +7809,36 @@ int main(void)
     RUN_TEST(test_board_aci_low_ranges);
     RUN_TEST(test_board_function_limits);
     RUN_TEST(test_failed_pin_check_measures_nothing);
+    RUN_TEST(test_no_reading_lost_to_the_intf_race);
+    RUN_TEST(test_the_interrupt_line_fails_and_recovers);
+    RUN_TEST(test_the_interrupt_line_is_trusted_within_seconds);
+    RUN_TEST(test_a_change_does_not_poll_the_chip);
+    RUN_TEST(test_a_slow_count_keeps_the_trust_in_the_line);
+    RUN_TEST(test_the_interrupt_line_shows_the_functions_flag);
     RUN_TEST(test_speed_sets_the_conversion_rate);
     RUN_TEST(test_mini_views_under_the_reading);
     RUN_TEST(test_clock_calendar);
     RUN_TEST(test_calibration_page);
     RUN_TEST(test_fast_recording);
+    RUN_TEST(test_fast_recording_on_the_record_screen);
+    RUN_TEST(test_record_plot_drawn_in_pieces);
+    RUN_TEST(test_continuity_keeps_the_short_queue);
     RUN_TEST(test_record_settings_greyed_while_recording);
     RUN_TEST(test_capacitance_is_counted_quietly);
     RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
     RUN_TEST(test_capacitance_with_a_lost_flag);
     RUN_TEST(test_capacitance_charge_slope);
+    RUN_TEST(test_capacitance_charge_with_a_change_in_it);
+    RUN_TEST(test_capacitance_exchanged_while_5mf_charges);
+    RUN_TEST(test_capacitance_leaky_part_still_reads);
+    RUN_TEST(test_capacitance_leaky_part_with_a_point_missing);
+    RUN_TEST(test_capacitance_charges_that_bend_alike);
+    RUN_TEST(test_capacitance_unsteady_part_still_reads);
+    RUN_TEST(test_capacitance_short_shows_at_once);
+    RUN_TEST(test_capacitance_large_part_is_not_delayed);
+    RUN_TEST(test_capacitance_slightly_leaky_part_is_not_delayed);
+    RUN_TEST(test_capacitance_small_change_in_a_charge);
+    RUN_TEST(test_capacitance_bent_charge_is_forgotten);
     RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_freezes_ranging);
@@ -7475,7 +8018,8 @@ int main(void)
     RUN_TEST(test_bar_sample_over_and_rel);
     RUN_TEST(test_bar_setting_persists_and_scpi);
     RUN_TEST(test_an_old_record_is_carried_over_at_boot);
-    RUN_TEST(test_settings_function_slots_round_trip);
+    RUN_TEST(test_settings_record_is_prefs_plus_map);
+    RUN_TEST(test_panel_descriptor_row_change_redraws);
     RUN_TEST(test_the_alarm_threshold_reads_in_the_screens_own_unit);
     RUN_TEST(test_the_alarm_sounds_over_the_threshold);
     RUN_TEST(test_the_alarm_ignores_low_ac_below_the_floor);

@@ -75,9 +75,21 @@ static uint32_t    ntrans;
 static bool        ct_running;      /* counters counting (ENCTR on, gate not over) */
 static uint32_t    ct_start;        /* t_ms when ENCTR went on */
 static uint32_t    ct_reads;        /* transfers on the bus since then */
+static double      cap_sum; static unsigned cap_n;   /* ... and what AD1 has seen of it since its last result */
 static double      cap_v = 0.097;   /* charge-slope ranges: the capacitor, in meas_cap_volts() units */
 static uint32_t    ac_ms;           /* since the AC path last changed (the step, #61) */
 static unsigned    rate_shift;      /* SPEED: 0 LOW, 1 MID, 2 HIGH: the period halves each step */
+
+#ifdef HAL_SIM_AFE
+#define INTF_RACE 0                  /* sim_hy3131_set_intf_race: host only too */
+#else
+#define INTF_RACE 1
+#endif
+static double      intf_race;       /* sim_hy3131_set_intf_race: the share of flags wiped */
+static bool        intf_polled;     /* INTF read since the last tick */
+static uint32_t    nwiped;
+static double      line_race;       /* sim_hy3131_set_line_race */
+static bool        line_missed;     /* this ms's flag rose after the line was looked at */
 
 /* bus */
 enum { P_OFF, P_ADDR, P_IDLE, P_READ, P_WRITE };
@@ -91,7 +103,7 @@ static uint8_t reg_read(uint8_t r)
 {
     if (r >= NREG) return 0;
     uint8_t v = regs[r];
-    if (r == HY_INTF) regs[r] = 0;          /* assumed read-to-clear */
+    if (r == HY_INTF) { regs[r] = 0; intf_polled = true; }   /* read-to-clear */
     return v;
 }
 
@@ -166,7 +178,7 @@ static void bus_clk(bool level)
 
 static bool bus_miso(void)
 {
-    if (phase == P_OFF) return world.irq > 0 || (!world.irq && (regs[HY_INTF] & regs[HY_INTE]));   /* CS high: the interrupt line */
+    if (phase == P_OFF) return world.irq > 0 || (!world.irq && !line_missed && (regs[HY_INTF] & regs[HY_INTE]));   /* CS high: the interrupt line */
     return phase == P_READ ? (out_byte >> (7 - nbits)) & 1u : false;
 }
 
@@ -200,6 +212,14 @@ static double gauss(void)
         s = u * u + v * v;
     } while (s >= 1.0 || s == 0.0);
     return u * sqrt(-2.0 * log(s) / s);
+}
+
+/* A conversion is done: raise its flag, unless a read of INTF wipes it. */
+static void raise_flag(uint8_t flag)
+{
+    if (INTF_RACE && intf_race > 0.0 && intf_polled && uniform() < intf_race) { nwiped++; return; }
+    if (INTF_RACE && line_race > 0.0 && intf_polled) line_missed = uniform() < line_race;
+    regs[HY_INTF] |= flag;
 }
 
 static int32_t clamp24(double c)
@@ -264,7 +284,8 @@ static void produce_ad1(void)
     case MEAS_CONT: c = ad1_for(world.ohm, meas_continuity(&unity, FULL)); break;
     case MEAS_DIODE: c = ad1_for(world.diode, meas_diode(&unity, FULL)); break;
     case MEAS_CAP: {                                     /* 5 / 50 mF: the voltage, clipped at full scale */
-        double v = cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v;
+        double v = cap_n ? cap_sum / cap_n : cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v;   /* a conversion is the mean over its time */
+        cap_sum = 0.0; cap_n = 0;
         c = clamp24(v / meas_cap_volts(1) + (world.noise_counts > 0 ? gauss() * world.noise_counts : 0.0));
         if (c > FULL) c = FULL;
         break;
@@ -283,7 +304,7 @@ static void produce_ad1(void)
         return;
     }
     put24(HY_AD1_DATA, (uint32_t)c & 0xFFFFFFu);
-    regs[HY_INTF] |= HY_F_AD1;
+    raise_flag(HY_F_AD1);
 }
 
 static void produce_rms(void)
@@ -310,7 +331,7 @@ static void produce_rms(void)
     if (sq > 0x3FFFFFFFFFull) sq = (double)0x3FFFFFFFFFull;
     uint64_t q = (uint64_t)llround(sq);
     for (int i = 0; i < 5; i++) regs[HY_RMS_DATA + i] = (uint8_t)(q >> (8 * i));
-    regs[HY_INTF] |= HY_F_RMS;
+    raise_flag(HY_F_RMS);
 }
 
 /* SYSCLK, which the counter counts (world.sysclk_hz; 0 is 4 MHz). */
@@ -351,7 +372,7 @@ static void produce_counters(void)
     put24(HY_CTA, cta & 0xFFFFFFu);
     put24(HY_CTB, ctb & 0xFFFFFFu);
     put24(HY_CTC, ctc & 0xFFFFFFu);
-    if (cfg_fn != MEAS_CAP || !world.ct_flag_lost) regs[HY_INTF] |= HY_F_CT;
+    if (cfg_fn != MEAS_CAP || !world.ct_flag_lost) raise_flag(HY_F_CT);
     ct_running = false;                          /* the gate is over: CTA stops */
 }
 
@@ -364,14 +385,16 @@ static void cap_step_ms(void)
     if (cfg_aux == AFE_AUX_CAP_CHARGE) {
         double k = cfg_range == 5 ? 277.0 / 200.0 : 1.0;
         cap_v += 0.36e-3 * k / c / 1000.0;
+        if (world.cap_leak_ohm > 0.0) cap_v -= cap_v / (world.cap_leak_ohm * c) / 1000.0;
         if (cap_v > 3.0) cap_v = 3.0;                    /* the source's compliance */
     } else {
         double tau_ms = 250.0 * c * 1000.0;
         cap_v += (MEAS_CAP_V_REST - cap_v) * (tau_ms < 1.0 ? 1.0 : 1.0 / tau_ms);
     }
+    cap_sum += cap_v > MEAS_CAP_V_FULL ? 0.6667 : cap_v; cap_n++;
 }
 
-void sim_hy3131_tick_ms(void)
+static void tick_chip(void)
 {
     t_ms++;
     bool slope = cfg_fn == MEAS_CAP && cfg_range >= 5;
@@ -448,10 +471,25 @@ void sim_hy3131_reset(void)
     meas_cal_defaults(&unity);
     cfg_fn = MEAS_DCV; cfg_range = 2; cfg_aux = AFE_AUX_NONE;
     t_ms = 0; phase = P_OFF; clk_lvl = false; ntrans = 0; rng = 12345u;
+    if (INTF_RACE) { intf_race = line_race = 0.0; line_missed = false; intf_polled = false; nwiped = 0; }
     cj_g = 0.169465;
 }
 
+void sim_hy3131_tick_ms(void)
+{
+    line_missed = false;
+    tick_chip();
+    intf_polled = false;
+}
+
+#if INTF_RACE
+void sim_hy3131_set_intf_race(double share) { intf_race = share; nwiped = 0; }
+void sim_hy3131_set_line_race(double share) { line_race = share; }
+uint32_t sim_hy3131_wiped(void) { return nwiped; }
+#endif
+
 sim_world_t *sim_hy3131_world(void) { return &world; }
+void sim_hy3131_cap_part(double farad, double volts) { world.cap = farad; cap_v = volts; }
 void sim_hy3131_set_cj_gain(double g) { cj_g = g; }
 uint8_t sim_hy3131_reg(uint8_t r) { return r < NREG ? regs[r] : 0; }
 uint32_t sim_hy3131_transactions(void) { return ntrans; }

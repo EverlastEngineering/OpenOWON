@@ -11,8 +11,9 @@
  * state (the input jack, the speed) is a *hook*: the hook says what its
  * choices are and knows how to set itself, so the engine can show it, step
  * it and put it in the modal without knowing what it is. A row of anything
- * else keeps its value in the function's own settings array, so it costs no
- * code at all, only its table entry and its label.
+ * else names a field descriptor from the settings record map (or the
+ * settings table), so it costs no code at all, only its table entry and its
+ * label - and only the record bits the field actually needs.
  *
  * A page is shown either as a full page (the measurement is covered) or as
  * a *rail* (the rows go in the softkeys and the measurement stays on screen
@@ -29,6 +30,7 @@
 #include <stdint.h>
 
 #include "platform.h"
+#include "settings_record_map.h"
 #include "ui.h"
 
 struct app;
@@ -62,8 +64,8 @@ typedef struct {
                                  * which takes the Utility menu's own */
     const panel_choice_t *choices;  /* the choices: the modal's list (may be NULL) */
     uint8_t kind;               /* a panel_kind_t */
-    uint8_t slot;               /* the setting slot, the hook id, the Utility
-                                 * item a PANEL_SETTING row names, or a
+    uint8_t slot;               /* the hook id, the Utility item a
+                                 * PANEL_SETTING row names, or a
                                  * panel_page_value_t for PANEL_PAGE */
     int16_t min, max;           /* PANEL_NUM: the range */
     int16_t step;               /* PANEL_NUM: the step per press */
@@ -71,6 +73,10 @@ typedef struct {
     uint8_t need;               /* a panel_need_t: what the row needs of the
                                  * board to mean anything (the dBm reference
                                  * needs the volts) */
+    uint8_t field;              /* PANEL_CHOICE/PANEL_NUM: descriptor in
+                                 * panel_fields (the settings record map) */
+    uint8_t elem;               /* ... element when the field is an array
+                                 * (per-function fields use a->fn instead) */
 } panel_row_t;
 
 /* How a page is shown. */
@@ -119,11 +125,13 @@ const panel_choice_t *panel_hook_choices(uint8_t hook);
 int16_t panel_hook_value(const struct app *a, uint8_t hook);
 void panel_hook_set(struct app *a, uint8_t hook, int16_t value);
 
+/* The field descriptors rows index (generated settings_fields by default;
+ * a test may offer its own, like panel_pages). */
+extern const settings_field_t *panel_fields;
+extern uint8_t panel_nfields;
+
 #define PANEL_ANY   0xffu        /* a page every function gets */
 #define PANEL_NONE  0xffu        /* no such page */
-#define PANEL_NSLOT 4             /* settings a function may have */
-                                  /* (four: 88 bytes in the settings record,
-                                   * issue #74 - the next settings are shared) */
 #define PANEL_STACK 3             /* how deep the pages nest */
 #define PANEL_MAXROWS 12          /* rows on the page at once */
 #define PANEL_RAIL_ROWS 5         /* a rail: F1..F5, one row each */

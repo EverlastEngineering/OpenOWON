@@ -117,7 +117,8 @@ uint16_t sound_pitch_step(uint16_t hz, int dir)
 }
 
 /* Events that follow CLICK VOLUME rather than BEEP VOLUME: a key press and
- * auto-hold's "got it". Results (continuity, diode) and the alarm never do. */
+ * auto-hold's "got it". Results (continuity, diode) and the warning tone
+ * (SND_ALARM) never do. */
 static bool quiet_event(int e) { return e == SND_CLICK || e == SND_HOLD; }
 
 void sound_play(sound_t *s, snd_event_t e, uint32_t now)

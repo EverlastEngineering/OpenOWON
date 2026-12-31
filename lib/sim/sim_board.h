@@ -32,6 +32,11 @@ void     sim_board_run(app_t *a, uint32_t ms);   /* app_step + chip tick per ms 
 /* Charge drawing to the clock: 1 ms per bytes_per_ms bytes onto the panel
  * bus (the meter: ~2048, a whole frame in ~150 ms). 0: free (the default). */
 void     sim_board_set_panel_cost(unsigned bytes_per_ms);
+/* The same for composing a band, ms for each one sent (the meter: 6 to 10). */
+void     sim_board_set_compose_cost(unsigned ms_per_band);
+/* The same for reading the log from flash: 1 ms per so many readings (the
+ * meter: ~500, by how the record screen's frame grows with the log). */
+void     sim_board_set_log_cost(unsigned reads_per_ms);
 /* Called every simulated ms, mid-frame too, before the chip ticks: a test
  * changes the world there to have it change while the panel is drawn. */
 void     sim_board_set_tick_hook(void (*f)(uint32_t now));

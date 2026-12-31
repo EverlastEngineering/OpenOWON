@@ -27,21 +27,27 @@ the table below.
 | `feature/experimental-table-system` (and the review's fixes) | 123,272 | 61,048 |
 | `main` at 0.2.6-rc1 (#76 with #81, #82, #83, #84) | 123,588 | 60,732 |
 | `feature/experimental-table-system` (and the panel's keys: the Range key, the modal's owner, the dBm reference's box) | 123,476 | 60,844 |
-| `feature/experimental-table-system` (merged with `main` at 0.2.6-rc1, the modal window and the warning sweep) | **123,812** | **60,508** |
+| `feature/experimental-table-system` (merged with `main` at 0.2.6-rc1, the modal window and the warning sweep) | 123,812 | 60,508 |
+| `main` at 0.2.6-rc2 (#85, #95, #96, #98, #100, #101) | 124,332 | 59,988 |
 | `feature/alarm` (the threshold alarm on the panel framework, on PR #87's settings headroom) | 128,560 | 55,760 |
-| `feature/alarm` (feedback: Options, button values, Options rail counts, ON/OFF alarm rail row, signed ALARM link, top-bar A, Utility power-up, rail compaction) | **129,656** | **54,664** |
+| `feature/alarm` (feedback: Options, button values, Options rail counts, ON/OFF alarm rail row, signed ALARM link, top-bar A, Utility power-up, rail compaction) | 129,656 | 54,664 |
+| `feature/alarm` (merged with `main` 0.2.6-rc2; settings record map replaces the shelves, compact alarm fields) | 131,016 | 53,304 |
+| `feature/boot-logo` (merged with `feature/alarm` and `main` 0.2.6-rc2; adds the boot logo) | **133,452** | **50,868** |
 
 **The cap is now the region's maximum.** `scripts/flash-size.py` used to carry
 the image's own size as its cap, so every change that grew the image had to
 raise it. The cap is now the region's own size - **184,320 bytes** - so it
 does not move as the work grows, and it cannot be raised past what the
-linker allows. On `feature/alarm` the image is **129,656 bytes**; the
-region has **54,664 bytes** free for the work that is left. The threshold
-alarm with the owner's feedback pass cost **5,844 bytes** over `main` (the
-alarm logic, the panel's second level and five settings rows, the rail-chain
-walk, rail compaction and the top-bar A; the feedback pass alone was 1,096
-bytes over the initial alarm commit, 129,656 vs 128,560), on top of PR #87's
-settings headroom from `main`'s **123,812 bytes** (60,508 free).
+linker allows. On `feature/boot-logo` (merged with `feature/alarm` and
+`main` 0.2.6-rc2) the image is **133,452 bytes**; the region has **50,868
+bytes** free for the work that is left. That is **9,120 bytes** over `main`
+0.2.6-rc2 (**124,332**, 59,988 free): **6,684 bytes** for the threshold alarm
+with the owner's feedback pass and the merge with `main` that brought the
+settings record map in place of the shelves and the compact alarm fields,
+plus **2,436 bytes** for the boot logo (the RLE logo asset, its drawing,
+platform splash gating and tests) over `feature/alarm`'s **131,016** (53,304
+free). The pre-map alarm branch was **129,656** on `main` 0.2.6-rc1 (5,844
+over its 123,812).
 
 **The old budget note was stale.** It was written before the label fonts went
 to 2 bits per pixel, and it is the reason the panel framework looked
@@ -250,8 +256,8 @@ size, which meant every change that grew the image had to raise it, with a
 reason in the message - a way of making growth visible. Now the free bytes
 are printed by `make size`, and the table above is the history.
 
-Growth is still worth watching, because the region is not endless: **55,760
-bytes free** on `feature/alarm`. The levers below are what buys more. The panel
+Growth is still worth watching, because the region is not endless: **50,868
+bytes free** on `feature/boot-logo` today (59,988 on `main` 0.2.6-rc2). The levers below are what buys more. The panel
 framework's own history is the example of a cost worth paying: **2,600
 bytes**, and it was worth it only because it was going to carry a dozen
 menus.
@@ -270,6 +276,7 @@ menus.
 | `feature/experimental-table-system` | 123,476 | and the panel's keys: the Range key, the modal's owner, the dBm reference's box (+208) |
 | `main` (0.2.6-rc1) | 123,588 | merged with #81 (capacitance counted quietly), #82 (5/50 mF on the 4.9152 MHz clock), #83 (bar in HOLD), #84 (HOLD in red) and the RC's version string: +316, the cap raised to it |
 | `feature/experimental-table-system` | **123,812** | merged with `main` at 0.2.6-rc1 (#81-#84 and the RC's version string), the modal window (-4) and the warning sweep; the cap is the region's maximum now (184,320), not the image's size |
+| `main` (0.2.6-rc2) | **124,332** | #85 merged (the row above), then #95 (SCPI long numbers), #96 (INTF on the interrupt line), #98 (record screen keeps its readings), #100 (5/50 mF bent charge), #101 (serial by DMA) and the version string: +520 |
 | `feature/buzz-per-function-threshold` | 134,924 | the alarm, hand-written |
 | `feature/buzz-panel-framework` | 137,668 | the same alarm on the framework |
 | `main` without the float printing | 121,244 | the float-print win, measured |

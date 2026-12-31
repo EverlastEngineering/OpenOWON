@@ -3,6 +3,41 @@
 Decisions worth keeping, with the reason. One entry each: what was decided,
 why, and what it costs. The code is the truth; this is the why.
 
+## 2026-12-30: the settings record map replaces the shelves; the alarm is its first consumer
+
+**Decision.** `feature/alarm` takes `main`'s settings-record architecture:
+the per-function shelf array (`app_t.pset`, `PANEL_NSLOT`) is removed and
+shared settings live in an explicit, tool-managed map
+(`lib/app/settings_record.map`, `scripts/record-map.py`), copied raw to and
+from `app_t.extra`. The threshold alarm allocates its fields through the
+tool: `alarm_th` (u16 x 9, byte-aligned at 56.0, three significant digits
+plus decimal exponent in counts), `alarm_armed` (1 bit x 9 at 74.0),
+`alarm_sign` (1 bit x 3 at 75.1) and `alarm_powerup` (1 bit at 75.4,
+default 1). Alarm steps are RAM only. The record is 76 bytes (56 legacy
+preferences + 20 alarm bytes), leaving 155 bytes free below the 231-byte
+new-format ceiling. `settings.c` holds no alarm-specific code: the generic
+map copy loads raw bytes and `alarm_validate()` runs at boot (restoring the
+screen default and disarming on malformed or over-ceiling thresholds, and
+disarming all when power-up is off). This supersedes the storage details of
+the 2026-12-29 shelf and alarm entries above (`pset` shelves at 56..143 and
+the 50-byte alarm block at 144..193), which describe layouts that never
+shipped.
+
+**Why.** The shelves reserved 176 bytes (88 after the earlier halving) for
+no shipped user and could not express per-screen values (the alarm's nine
+screens are not the eleven functions). Explicit allocation lets a boolean
+cost a bit and a field exist only where needed; the compact alarm encoding
+cuts the alarm's record cost from 50 bytes to 20 and the record from 194 to
+76 bytes, which still fits a pre-shelf 128-byte card's 112-byte payload.
+
+**Cost.** Thresholds persist rounded to three significant digits (1234
+counts stores as 1230); a threshold not on that resolution snaps when
+stored. Steps no longer survive a power cycle (SCPI `alarm_step` resets to
+the screen default too). The old 232-byte 0.2.6-rc1 card is still skipped by
+length. Tests: `test_settings`, `test_panel`, `test_app` (compact
+rounding, validation, persistence) and `scripts/record-map.py --check` in
+`make check`.
+
 ## 2026-12-30: Options rail count, and the ALARM button inside and outside the alarm rail
 
 **Decision.** Follow-up after the owner saw the feedback pass on the meter:

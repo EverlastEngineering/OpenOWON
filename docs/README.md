@@ -26,6 +26,7 @@
 | [ui-panel-framework.md](ui-panel-framework.md) | the second level of menu: a page of rows per function |
 | [decisions.md](decisions.md) | **decision record**: what was decided and why - the panel framework's keys, the themes' highlight, the picker's order |
 | [settings-record.md](settings-record.md) | **what the meter remembers**: the settings record, why it grew, and what it means for the new features |
+| [settings-record-map.md](settings-record-map.md) | **the settings record map**: the explicit shared bytes that replaced the per-function shelves, and the tool that manages them |
 | [flash-budget.md](flash-budget.md) | the image's size: what is used, what is free, what each lever is worth |
 | [power-controller.md](power-controller.md) | plan: our own ATtiny202 firmware (short-press power-on, battery, off-drain) |
 | [replacement-plan.md](replacement-plan.md) | milestones and acceptance criteria |

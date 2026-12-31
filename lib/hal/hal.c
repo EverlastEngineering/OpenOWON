@@ -537,22 +537,21 @@ static void beep(bool on)
 #endif
 }
 
-/* ---- SCPI serial: USART0, RX by interrupt into a ring ------------------------- */
+/* ---- SCPI serial: USART0, RX by DMA into a ring ------------------------------- */
 
-static volatile char     uart_rx[1024];   /* the ESP32 sends ~560 B bursts (Wi-Fi status, QR codes) */
-static volatile uint16_t uart_head, uart_tail;
-/* TX by interrupt too (link stream, B42): serial_write queues and returns,
- * so a stream record never stalls the sample pipeline for 3-4 ms. */
+/* DMA0 channel 4 (USART0_RX) writes the ring without the CPU. A flash page
+ * erase stops the CPU for tens of ms: with a receive interrupt, only the
+ * first byte that came meanwhile was kept. 2 KB is 178 ms at 115200 baud.
+ * If 2 KB arrive unread, the DMA laps the reader and all of it is lost. */
 #if HAL_SERIAL_ENABLED
+static volatile char uart_rx[2048];
+static uint16_t uart_tail;
+/* TX by interrupt (link stream, B42): serial_write queues and returns,
+ * so a stream record never stalls the sample pipeline for 3-4 ms. */
 static txq_t uart_tx;
 
 void USART0_IRQHandler(void)
 {
-    while (usart_flag_get(USART0, USART_FLAG_RBNE) == SET) {
-        char ch = (char)usart_data_receive(USART0);       /* also clears overrun */
-        uint16_t next = (uint16_t)((uart_head + 1u) % sizeof uart_rx);
-        if (next != uart_tail) { uart_rx[uart_head] = ch; uart_head = next; }
-    }
     if (usart_interrupt_flag_get(USART0, USART_INT_FLAG_TBE) == SET) {
         int c = txq_get(&uart_tx);
         if (c < 0) usart_interrupt_disable(USART0, USART_INT_TBE);
@@ -593,8 +592,19 @@ static void serial_board_init(void)
     usart_baudrate_set(USART0, HAL_UART_BAUD);
     usart_receive_config(USART0, USART_RECEIVE_ENABLE);
     usart_transmit_config(USART0, USART_TRANSMIT_ENABLE);
-    usart_interrupt_enable(USART0, USART_INT_RBNE);
-    nvic_irq_enable(USART0_IRQn, 1, 0);
+    rcu_periph_clock_enable(RCU_DMA0);
+    dma_deinit(DMA0, DMA_CH4);
+    dma_parameter_struct rx;
+    dma_struct_para_init(&rx);                         /* bytes, peripheral to memory */
+    rx.periph_addr = (uint32_t)&USART_DATA(USART0);
+    rx.memory_addr = (uint32_t)uart_rx;
+    rx.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
+    rx.number = sizeof uart_rx;
+    dma_init(DMA0, DMA_CH4, &rx);
+    dma_circulation_enable(DMA0, DMA_CH4);
+    dma_channel_enable(DMA0, DMA_CH4);
+    usart_dma_receive_config(USART0, USART_DENR_ENABLE);
+    nvic_irq_enable(USART0_IRQn, 1, 0);                /* transmit */
     usart_enable(USART0);
 #endif
 }
@@ -739,7 +749,10 @@ static void watch_for_reset(char ch)
 static size_t serial_read(char *buf, size_t max)
 {
     size_t n = 0;
-    while (n < max && uart_tail != uart_head) {
+#if HAL_SERIAL_ENABLED
+    /* The DMA counts down the bytes left to the ring's end. */
+    uint16_t head = (uint16_t)((sizeof uart_rx - DMA_CHCNT(DMA0, DMA_CH4)) % sizeof uart_rx);
+    while (n < max && uart_tail != head) {
         buf[n] = uart_rx[uart_tail];
         uart_tail = (uint16_t)((uart_tail + 1u) % sizeof uart_rx);
 #if defined(HAL_SERIAL_CONSOLE)
@@ -747,6 +760,9 @@ static size_t serial_read(char *buf, size_t max)
 #endif
         n++;
     }
+#else
+    (void)buf; (void)max;
+#endif
     return n;
 }
 

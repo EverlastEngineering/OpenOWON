@@ -54,8 +54,8 @@ A row is a label, a kind, and where its value lives.
 | Kind | The value | Changing it |
 | --- | --- | --- |
 | `PANEL_SETTING` | a setting from the settings table (`uivalue.c`); `slot` is its `MI_` item | the table's own step; a list opens the box |
-| `PANEL_CHOICE` | one of the row's `choices[]` (a name and the value it stands for) | steps through the list, wrapping |
-| `PANEL_NUM` | a number, `min`..`max`, `step` a press | steps, and stops at the ends |
+| `PANEL_CHOICE` | one of the row's `choices[]` (a name and the value it stands for), in a record-map field | steps through the list, wrapping |
+| `PANEL_NUM` | a number, `min`..`max`, `step` a press, in a record-map field | steps, and stops at the ends |
 | `PANEL_HOOK` | the meter's own state (the input jack) | a case in `panel_hook_set` |
 | `PANEL_INFO` | the row's own text | read-only |
 | `PANEL_PAGE` | the rail's place in the MORE chain ("1/2"), or the alarm's state ("OFF" / "4.5V" / "±4.5V"), or blank - `slot` = a `panel_page_value_t` | opens another page: a second or third level |
@@ -64,8 +64,9 @@ A row is a label, a kind, and where its value lives.
 
 The **generic** kinds cost no code at all: `PANEL_SETTING` names a row of
 the settings table (`lib/app/uivalue.c`), and `PANEL_CHOICE` / `PANEL_NUM`
-keep their value in the function's own settings array (`app.pset[fn][slot]`).
-The code grows only for a new *kind*, never for a new row.
+name a field descriptor from the settings record map (`field` and `elem`;
+`panel_fields`, generated from `lib/app/settings_record.map`). The code
+grows only for a new *kind*, never for a new row.
 
 `PANEL_HOOK` is the escape hatch for rows that are about the meter's own
 state rather than a setting (the mA/A input). It is a case in each of
@@ -103,14 +104,19 @@ A row's value comes from one of three places.
 go. One row describes the value wherever it appears: the Utility menu, the
 menu page, SCPI. A `PANEL_SETTING` row names it (`slot` = the `MI_` item) and
 adds no code.
-- **The function's own slots** (`app.pset[MEAS_NFUNC][PANEL_NSLOT]`, four
-`int16_t` per function, 88 bytes of RAM) - for a row that is not a Utility
-setting: a per-function threshold, say. They are per function, so the DC
-volts alarm and the capacitance alarm do not share a slot, and they are in
-the settings record too, so they survive a power cycle
-([settings-record.md](settings-record.md) for the plain version). Four per
-function, not eight: the shelves were halved on 2026-12-29 to leave the
-record room for shared settings (issue #74, [decisions.md](decisions.md)).
+- **A record-map field** (`lib/app/settings_record.map`, generated into
+`lib/app/settings_record_map.h`) - for a row that is not a Utility setting:
+a per-function threshold, say. The field is allocated explicitly (bits for
+a boolean, an aligned numeric only where needed) in the shared bytes of the
+settings record, held in `app_t.extra`; a `function`-scoped field is an
+array indexed by `a->fn`, so the DC volts and capacitance values do not
+interfere, and it survives a power cycle
+([settings-record-map.md](settings-record-map.md) for the design and
+[settings-record.md](settings-record.md) for the plain version). The old
+per-function shelf array (`app_t.pset`) is gone. The threshold alarm's
+per-screen settings are map fields (`screen` scope) with `UVH_ALARM_*`
+hooks in the settings table, because their value depends on the screen on
+show.
 - **The meter's own state**, through a hook (`PANEL_HOOK`) - the input jack,
 the range.
 
@@ -269,8 +275,8 @@ PRs and ours, 128,304 bytes):
 | a page with four generic rows | 176 (about 35 a row: a 20-byte descriptor and the label) |
 | **the whole branch: the engine, the rail mode and two pages** | **2,696** |
 
-RAM: 132 bytes (88 for the settings - 11 functions x 4 slots x 2 - plus the
-panel's state; it was 220 with eight slots a function).
+RAM: the panel's state. The old 88-byte per-function slot array is gone; the
+record's shared fields live in `app_t.extra` (20 bytes today for the alarm).
 
 So the order is: **about 2.7 KB once** (the engine, its modal and its rail
 mode), and then **about 35 bytes a row**, and **nothing at all** for a row
@@ -296,7 +302,7 @@ framework needs, and one step short of the feature that tests it:
 | 2 | one table of settings | `lib/app/uivalue.[ch]`; `menu.c` and `setreg.c` read it |
 | 3 | the page engine, and a row that names a setting | `lib/app/panel.[ch]`, `PANEL_SETTING` |
 | 4 | F5 is always Options | the common page |
-| 5 | the functions' own settings survive a power cycle | the settings record carries `app_t.pset` |
+| 5 | the functions' own settings survive a power cycle | the settings record map carries `app_t.extra` fields |
 | 6 | our own decimal printing | `lib/fmt/`, 4,400 bytes |
 | 7 | the threshold alarm on the engine | `lib/app/alarm.[ch]`; rows in `panel.c` and `uivalue.c` |
 
@@ -313,11 +319,12 @@ settings (`MI_ALARM_ARMED`, `MI_ALARM_THRESH`, `MI_ALARM_STEP`,
 `MI_ALARM_SIGN`, `MI_ALARM_PWR`) are rows of the settings table; the four
 per-screen rows are hidden from the Utility menu and `MI_ALARM_PWR` is the
 visible **ALARM ARMED AT POWER UP** row there; the alarm's own rail is one
-page table and
-three `PANEL_NEED_*` checks. Its per-screen values are the alarm's own
-arrays (the block in the settings record), not `app_t.pset`: the screens
-are not the same as the eleven functions (ohms shares two, frequency has
-rate and period), so the alarm's table carries its own screen list.
+page table and three `PANEL_NEED_*` checks. Its per-screen values are
+record-map fields (`alarm_th`, `alarm_armed`, `alarm_sign`,
+`alarm_powerup`, 20 bytes; steps are RAM only) read through `UVH_ALARM_*`
+hooks: the screens are not the same as the eleven functions (ohms shares
+two, frequency has rate and period), so the alarm's table carries its own
+screen list.
 
 
 ## The common page
@@ -361,23 +368,24 @@ These are the decisions the framework needs before more functions use it.
    (`panel_row_t.need`: `PANEL_NEED_VOLTS`, `PANEL_NEED_AJACK`); a row that
    does not apply is not drawn and the cursor steps over it - the dBm
    reference on the non-volts screens.
-4. ~~**Do the per-function settings persist?**~~ **Answered:** yes. The
-   framework's per-function slots (`app_t.pset[fn][slot]`) are now in the
-   settings record, one int16 each, so a function's own page settings
-   survive a power cycle. The record is 194 bytes and lives in a 256 byte
-   store record (the store's records come in 128, 256 or 512 bytes). No
-   scheme for "only the ones that were changed" was needed: eleven
-   functions of four slots is 88 bytes, then the threshold alarm appended
-   50 bytes, and 46 bytes after it are free for the next shared settings
-   (issue #74).
+4. ~~**Do the per-function settings persist?**~~ **Answered, then
+   replaced:** per-function persistence works through the **settings
+   record map** (`lib/app/settings_record.map`, issue #97), not fixed
+   shelves. The old `app_t.pset[fn][slot]` array reserved 176 bytes on
+   every record with no shipped user; it is removed. A field is allocated
+   only when a feature exists, as bits or aligned bytes in `app_t.extra`,
+   and lives in the same 256-byte store record (56 preference bytes plus
+   the map's shared bytes; the record is 76 bytes today - 20 of them the
+   threshold alarm - with 155 bytes of new-format space free, capped at 231
+   bytes). `scripts/record-map.py --check` guards overlaps, bounds and the
+   old 232-byte shelf layout.
 5. ~~**How deep do the levels go?**~~ **Answered:** three is enough: the
    alarm's rail is the third level (F5 Options -> MORE -> ALARM) and its
    threshold, step and sign boxes sit on top of it.
 6. ~~**The alarm feature's bespoke screens.**~~ **Answered:** they are on the
    framework now, as the alarm's rows and rail (`alarm.c`, `PAGE_ALARM`);
    its threshold's step grid and step ladder are `uivalue_choices()` and
-   the box.
-   The overflow rule (MORE on the fourth key) was added for it.
+   the box. The overflow rule (MORE on the fourth key) was added for it.
 7. ~~**The rail's empty rows.**~~ **Answered:** SPEED, BEEPER and THEME are
    `PANEL_SETTING` rows - the settings table (`lib/app/uivalue.c`) numbers
    the value, prints it and steps it - so they cost no hook at all.
@@ -420,8 +428,9 @@ is where a reading becomes something else.
 
 **The same menu with different code is cheap.** The component matcher on
 ohms and on capacitance is one page with the same rows (target, tolerance),
-because the values live in the function's own settings array: the settings
-are per function for free. What differs between them is the *behaviour* -
+because a `function`-scoped record-map field is indexed by `a->fn`: the
+settings are per function for the cost of the bits allocated. What differs
+between them is the *behaviour* -
 which unit, which limits - and that is one hook, or one case in one switch.
 So "the same menu, different code" costs one hook, not a second menu.
 

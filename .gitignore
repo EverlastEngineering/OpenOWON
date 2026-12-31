@@ -5,6 +5,7 @@ build/
 *.o
 *.elf
 *.map
+!lib/app/settings_record.map
 
 __pycache__/
 *.pyc

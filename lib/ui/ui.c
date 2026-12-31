@@ -854,12 +854,18 @@ void screen_plot_ex(fb_t *f, const theme_t *th, const trace_t *t,
             int px = gx + 1 + (gw - 3) * i / (t->n - 1);
             float fy = (float)(gy + gh - 2) - (v - lo) / (hi - lo) * (float)(gh - 4);
             int py = fy < top ? top : fy > bot ? bot : (int)fy;      /* clip to the box */
-            if (i) {
+            if (i && px >= f->x0 && px0 < f->x0 + f->w) {     /* in this piece's columns */
                 int dx = px - px0, dy = py - py0;
                 int ax = dx > 0 ? dx : -dx, ay = dy > 0 ? dy : -dy;
                 int steps = ax > ay ? ax : ay;
                 if (!steps) steps = 1;
-                for (int k = 0; k <= steps; k++)
+                int k = 0, end = steps;
+                if (ay && ay == steps) {          /* a row a step: only the rows in this piece */
+                    int in = dy > 0 ? f->y0 - py0 : py0 - (f->y0 + f->h - 1);
+                    if (in > 0) k = in;
+                    if (in + f->h - 1 < end) end = in + f->h - 1;
+                }
+                for (; k <= end; k++)
                     fb_px(f, px0 + dx * k / steps, py0 + dy * k / steps, th->trace);
             }
             px0 = px; py0 = py;

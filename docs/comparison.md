@@ -31,7 +31,7 @@ Feature by feature, with screenshots. For how to use each one, see the
 | **AC below 1% of range** | 0 | **LOW** | • below the measurable floor the display says LOW, not a 0 that looks like no signal<br>• with REL on the value shows, as on stock<br>• `MEAS?`, recording and SAVE still give stock's 0 |
 | **AC band warning** | ✗ | ✓ | • flags AC readings above the range's flat band (dual display)<br>• dual display: AC volts or current with frequency, or the AC and DC parts of one input<br><img src="screens/dual.png" width="240" alt="dual"> |
 | **Power and energy** | ✗ | ✓ | • DC current with volts on the same leads: watts, plus Wh, mAh and elapsed time<br>• for charging or discharging a battery: net totals, signed<br>• DUAL → POWER on DC current; above 5 mA use the A jack (a relay on the 50/500 mA ranges)<br>• `MEAS:POW?`, `MEAS:ENER?`<br><img src="screens/power.png" width="240" alt="power"> |
-| **10 A input** | ✗ | ✓ | • alarm after 30 s above 7 A, then a rest countdown |
+| **10 A input** | ✗ | ✓ | • warning beep after 30 s above 7 A, then a rest countdown |
 | **Live view** | ✗ | ✓ | • the meter in your browser from the installer app, over USB: a big reading, plots, statistics, histogram, every control |
 | **Wi-Fi** | ✗ | **with an OpenOWON Link** | • an ESP32-C3 in place of the USB board: the same page on your network ([link.md](link.md))<br>• installs from the page too (not yet tried on a meter) |
 | **Remote control** | quirky | **conventional SCPI** | • continuity / diode swap fixed<br>• stock's reply formats kept<br>• commands for the log, the beeper and calibration |

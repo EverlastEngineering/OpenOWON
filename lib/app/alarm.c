@@ -77,6 +77,97 @@ int alarm_nsteps(const app_t *a)
     return i >= 0 ? alarm_screens[i].steps : 0;
 }
 
+/* ---- the stored threshold ------------------------------------------------- */
+
+/* The record stores each screen's threshold as a compact 16-bit decimal
+ * float: 10-bit mantissa (0..999, 0 = no threshold) and a 4-bit exponent
+ * (0..9), value = mantissa * 10^exponent counts.  It is still a count in
+ * the screen's own base unit, just stored to about 3 significant digits. */
+#define ALARM_TH_MANT_MASK  0x3FFu
+#define ALARM_TH_EXP_SHIFT  10
+#define ALARM_TH_MANT_MAX   999u
+#define ALARM_TH_EXP_MAX    9u
+
+static uint16_t alarm_th_raw(const app_t *a, int screen)
+{
+    return (uint16_t)settings_field_get(a->extra, &settings_fields[REC_FIELD_ALARM_TH],
+                                        (uint8_t)screen);
+}
+
+static void alarm_th_raw_set(app_t *a, int screen, uint16_t raw)
+{
+    settings_field_set(a->extra, &settings_fields[REC_FIELD_ALARM_TH],
+                       (uint8_t)screen, raw);
+}
+
+/* Count -> stored decimal float (rounded to the nearest 3 digits). */
+static uint16_t alarm_th_encode(int32_t count)
+{
+    if (count <= 0) return 0;
+    int32_t div = 1;
+    int exp = 0;
+    while (count / div >= 1000 && exp < (int)ALARM_TH_EXP_MAX) {
+        div *= 10;
+        exp++;
+    }
+    int32_t mant = (count + div / 2) / div;
+    if (mant > (int32_t)ALARM_TH_MANT_MAX) {
+        if (exp < (int)ALARM_TH_EXP_MAX) {
+            div *= 10;
+            exp++;
+            mant = (count + div / 2) / div;
+        }
+        if (mant > (int32_t)ALARM_TH_MANT_MAX) mant = (int32_t)ALARM_TH_MANT_MAX;
+    }
+    return (uint16_t)((uint32_t)mant | ((uint32_t)exp << ALARM_TH_EXP_SHIFT));
+}
+
+/* Stored decimal float -> counts; -1 when the encoding is malformed. */
+static int32_t alarm_th_decode(uint16_t raw)
+{
+    if (raw & 0xC000u) return -1;                 /* the two spare bits stay 0 */
+    uint32_t mant = raw & ALARM_TH_MANT_MASK;
+    uint32_t exp = (raw >> ALARM_TH_EXP_SHIFT) & 0xFu;
+    if (!mant) return 0;
+    if (mant > ALARM_TH_MANT_MAX || exp > ALARM_TH_EXP_MAX) return -1;
+    int64_t v = (int64_t)mant;
+    for (uint32_t i = 0; i < exp; i++) {
+        v *= 10;
+        if (v > 0x7FFFFFFFLL) return -1;
+    }
+    return (int32_t)v;
+}
+
+static uint16_t alarm_armed_bit(int screen)
+{
+    return (uint16_t)(REC_ALARM_ARMED_BIT + (uint16_t)screen * REC_ALARM_ARMED_STRIDE);
+}
+
+/* The sign bits cover only the screens that read negative (DCV, DCI and
+ * temperature), in their order in alarm_screens[]. */
+static int alarm_sign_slot(int screen)
+{
+    if (screen < 0 || screen >= ALARM_NSCREEN || !alarm_screens[screen].bipolar) return -1;
+    int slot = 0;
+    for (int i = 0; i < screen; i++) if (alarm_screens[i].bipolar) slot++;
+    return slot < (int)REC_ALARM_SIGN_COUNT ? slot : -1;
+}
+
+static uint16_t alarm_sign_bit(int slot)
+{
+    return (uint16_t)(REC_ALARM_SIGN_BIT + (uint16_t)slot * REC_ALARM_SIGN_STRIDE);
+}
+
+bool alarm_powerup_get(const app_t *a)
+{
+    return settings_bit_get(a->extra, REC_ALARM_POWERUP_BIT);
+}
+
+void alarm_powerup_set(app_t *a, bool on)
+{
+    settings_bit_set(a->extra, REC_ALARM_POWERUP_BIT, on);
+}
+
 /* The threshold's choices: 0 and every multiple of STEP up to the ceiling,
  * plus the ceiling itself when STEP does not divide it. The current
  * threshold is inserted when it is not on that grid, so the box always
@@ -86,7 +177,7 @@ static bool off_grid(const app_t *a, int i, int32_t *step_out, int32_t *cur_out)
     const alarm_screen_t *sc = &alarm_screens[i];
     int32_t step = alarm_step_value(a);
     if (step <= 0) step = 1;
-    int32_t cur = a->alarm_th[i];
+    int32_t cur = alarm_threshold_at(a, i);
     if (step_out) *step_out = step;
     if (cur_out) *cur_out = cur;
     return cur > 0 && cur % step != 0 && cur != sc->ceiling;
@@ -113,12 +204,13 @@ int32_t alarm_threshold_value_at(const app_t *a, int idx)
     int32_t step;
     off_grid(a, i, &step, NULL);
     int has_ins = off_grid(a, i, NULL, NULL);
-    int ins = has_ins ? (int)(a->alarm_th[i] / step) + 1 : -1;
+    int32_t cur = alarm_threshold_at(a, i);
+    int ins = has_ins ? (int)(cur / step) + 1 : -1;
     int nbase = (int)(sc->ceiling / step) + 1;
     int count = alarm_threshold_count(a);
     if (idx < 0) idx = 0;
     if (idx >= count) idx = count - 1;
-    if (has_ins && idx == ins) return a->alarm_th[i];
+    if (has_ins && idx == ins) return cur;
     int j = idx;
     if (has_ins && idx > ins) j--;
     if (j < nbase) return (int32_t)j * step;
@@ -133,8 +225,9 @@ int alarm_threshold_index_of(const app_t *a, int32_t value)
     int32_t step;
     off_grid(a, i, &step, NULL);
     int has_ins = off_grid(a, i, NULL, NULL);
-    int ins = has_ins ? (int)(a->alarm_th[i] / step) + 1 : -1;
-    if (has_ins && value == a->alarm_th[i]) return ins;
+    int32_t cur = alarm_threshold_at(a, i);
+    int ins = has_ins ? (int)(cur / step) + 1 : -1;
+    if (has_ins && value == cur) return ins;
     int nbase = (int)(sc->ceiling / step) + 1;
     if (value >= 0 && value % step == 0) {
         int j = (int)(value / step);
@@ -149,21 +242,24 @@ int alarm_threshold_index_of(const app_t *a, int32_t value)
 bool alarm_armed_at(const app_t *a, int screen)
 {
     if (screen < 0 || screen >= ALARM_NSCREEN) return false;
-    return (a->alarm_armed_bits >> screen) & 1u;
+    if (!settings_bit_get(a->extra, alarm_armed_bit(screen))) return false;
+    return alarm_threshold_at(a, screen) != 0;   /* a corrupted armed bit cannot sound */
 }
 
 void alarm_set_armed_at(app_t *a, int screen, bool on)
 {
     if (screen < 0 || screen >= ALARM_NSCREEN) return;
-    if (on && !a->alarm_th[screen]) return;      /* no threshold: nothing to sound */
-    if (on) a->alarm_armed_bits |= (uint16_t)(1u << screen);
-    else    a->alarm_armed_bits &= (uint16_t)~(1u << screen);
+    if (on && !alarm_threshold_at(a, screen)) return;   /* no threshold: nothing to sound */
+    settings_bit_set(a->extra, alarm_armed_bit(screen), on);
 }
 
 int32_t alarm_threshold_at(const app_t *a, int screen)
 {
     if (screen < 0 || screen >= ALARM_NSCREEN) return 0;
-    return a->alarm_th[screen];
+    int32_t v = alarm_th_decode(alarm_th_raw(a, screen));
+    if (v < 0 || v > alarm_screens[screen].ceiling)
+        return alarm_screens[screen].def_thresh;
+    return v;
 }
 
 void alarm_set_threshold_at(app_t *a, int screen, int32_t count)
@@ -172,7 +268,7 @@ void alarm_set_threshold_at(app_t *a, int screen, int32_t count)
     const alarm_screen_t *s = &alarm_screens[screen];
     if (count < 0) count = 0;
     if (count > s->ceiling) count = s->ceiling;
-    a->alarm_th[screen] = count;
+    alarm_th_raw_set(a, screen, alarm_th_encode(count));
     if (!count) alarm_set_armed_at(a, screen, false);   /* no threshold: no alarm */
 }
 
@@ -192,15 +288,16 @@ void alarm_set_step_at(app_t *a, int screen, int idx)
 
 bool alarm_either_sign_at(const app_t *a, int screen)
 {
-    if (screen < 0 || screen >= ALARM_NSCREEN) return false;
-    return (a->alarm_sign_bits >> screen) & 1u;
+    int slot = alarm_sign_slot(screen);
+    if (slot < 0) return false;
+    return settings_bit_get(a->extra, alarm_sign_bit(slot));
 }
 
 void alarm_set_either_sign_at(app_t *a, int screen, bool either)
 {
-    if (screen < 0 || screen >= ALARM_NSCREEN) return;
-    if (either) a->alarm_sign_bits |= (uint16_t)(1u << screen);
-    else        a->alarm_sign_bits &= (uint16_t)~(1u << screen);
+    int slot = alarm_sign_slot(screen);
+    if (slot < 0) return;
+    settings_bit_set(a->extra, alarm_sign_bit(slot), either);
 }
 
 /* The screen on show. */
@@ -313,7 +410,7 @@ bool alarm_over(app_t *a)
     int i = alarm_index(a);
     if (i < 0 || !a->have || a->overload) { a->alarm_sounding = false; return false; }
     const alarm_screen_t *s = &alarm_screens[i];
-    int32_t th = a->alarm_th[i];
+    int32_t th = alarm_threshold_at(a, i);
     if (!alarm_armed_at(a, i) || !th) { a->alarm_sounding = false; return false; }
 
     /* The reading in the screen's own unit: REL applied, AC below the floor
@@ -359,12 +456,36 @@ void alarm_sound(app_t *a)
  * that threshold. The alarm is off until the user arms it. */
 void alarm_defaults(app_t *a)
 {
-    a->alarm_armed_bits = 0;
-    a->alarm_sign_bits = 0;
     a->alarm_sounding = false;
-    a->alarm_powerup = true;             /* the armed state comes back by default */
     for (int i = 0; i < ALARM_NSCREEN; i++) {
-        a->alarm_th[i] = alarm_screens[i].def_thresh;
+        alarm_th_raw_set(a, i, alarm_th_encode(alarm_screens[i].def_thresh));
+        settings_bit_set(a->extra, alarm_armed_bit(i), false);
         a->alarm_step[i] = alarm_screens[i].def_step;
     }
+    for (int slot = 0; slot < (int)REC_ALARM_SIGN_COUNT; slot++)
+        settings_bit_set(a->extra, alarm_sign_bit(slot), false);
+    alarm_powerup_set(a, true);          /* the armed state comes back by default */
+}
+
+/* After a settings record is applied (or a factory reset): restore any
+ * malformed or over-ceiling threshold to the screen's default, disarm a
+ * screen whose threshold is zero, and honour the power-up preference.  The
+ * shared record is copied raw, so this is the alarm's own validation. */
+void alarm_validate(app_t *a)
+{
+    for (int i = 0; i < ALARM_NSCREEN; i++) {
+        uint16_t raw = alarm_th_raw(a, i);
+        int32_t v = alarm_th_decode(raw);
+        if (v < 0 || v > alarm_screens[i].ceiling) {
+            alarm_th_raw_set(a, i, alarm_th_encode(alarm_screens[i].def_thresh));
+            v = alarm_screens[i].def_thresh;
+            alarm_set_armed_at(a, i, false);   /* a corrupt threshold cannot be trusted armed */
+        }
+        if (!v) alarm_set_armed_at(a, i, false);
+    }
+    if (!alarm_powerup_get(a)) {
+        for (int i = 0; i < ALARM_NSCREEN; i++)
+            settings_bit_set(a->extra, alarm_armed_bit(i), false);
+    }
+    a->alarm_sounding = false;
 }

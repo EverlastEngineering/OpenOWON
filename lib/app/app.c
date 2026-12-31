@@ -177,6 +177,7 @@ static void prefs_defaults(app_t *a)
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
+    settings_defaults(a);               /* shared record fields (record map) */
     alarm_defaults(a);                  /* the threshold alarm's own defaults */
 }
 
@@ -221,19 +222,21 @@ void app_init(app_t *a, const platform_t *p)
 
     /* Power-on settings, if this board persists them.
      *
-     * The record is 194 bytes and lives in a 256 byte store slot.  A
-     * record written by an older firmware is a 128 byte slot, so it is read
-     * with the old layout and carried over: the old slots are read first
-     * (the newest of them), and the new ones after.  Reading the old layout
-     * first matters - the new store's scan can still see an old record that
-     * sits on a 256 byte boundary, and that one is not the newest.
+     * The record lives in a 256 byte store slot: 56 legacy preference bytes
+     * followed by the shared bytes of lib/app/settings_record.map.  A record
+     * written by an older firmware is a 128 byte slot, so it is read with
+     * the old layout and carried over: the old slots are read first (the
+     * newest of them), and the new ones after.  Reading the old layout first
+     * matters - the new store's scan can still see an old record that sits
+     * on a 256 byte boundary, and that one is not the newest.
      *
      * The new record is applied whatever its length: settings_apply reads
      * each field only if the record is long enough, so a record from a
-     * firmware that had fewer settings keeps the ones it has and leaves
-     * the rest at their defaults.  That is what lets the record grow
-     * again later without a migration: a record one byte shorter is
-     * still the newest one, and still wins. */
+     * firmware that had fewer settings keeps the ones it has and leaves the
+     * rest at their defaults.  The 232-byte eight-shelf card is skipped for
+     * the shared region by its length (SETTINGS_OLD_SHELF_LEN).  That is
+     * what lets the record grow again later without a migration: a record
+     * one byte shorter is still the newest one, and still wins. */
     if (p->store) {
         uint8_t buf[SETTINGS_MAX_LEN];
         uint16_t ver = 0;
@@ -246,8 +249,8 @@ void app_init(app_t *a, const platform_t *p)
         int k = store_load(&a->store, buf, sizeof buf, &ver);
         if (k > 0) settings_apply(a, buf, (size_t)k, ver);
     }
-    /* The alarm comes back armed only if the user asked for that. */
-    if (!a->alarm_powerup) a->alarm_armed_bits = 0;
+    /* Validate the alarm fields from the record and honour power-up. */
+    alarm_validate(a);
     if (!app_fn_avail(a, a->fn)) a->fn = MEAS_DCV;   /* saved on a board that had it */
     a->saved_len = settings_pack(a, a->saved, sizeof a->saved);
     stats_reset(a);
@@ -1234,7 +1237,7 @@ static void autohold(app_t *a, double mean, bool over, int r)
 }
 
 /* B19: the 10 A input's duty. Above APP_HIGH_A on the A jack for
- * APP_HIGH_A_ON_MS: warn under the reading and sound the alarm every second
+ * APP_HIGH_A_ON_MS: warn under the reading and beep the warning every second
  * until the current drops; then ask for APP_HIGH_A_REST_MS of rest. */
 static void high_current(app_t *a, double amps, bool over, uint32_t now)
 {
@@ -1248,8 +1251,8 @@ static void high_current(app_t *a, double amps, bool over, uint32_t now)
     }
     a->high_a = high;
     if (a->high_a_rest && !high && now - a->high_a_off_at >= APP_HIGH_A_REST_MS) a->high_a_rest = false;
-    if (high && now - a->high_a_since >= APP_HIGH_A_ON_MS && now - a->alarm_at >= APP_ALARM_EVERY_MS) {
-        a->alarm_at = now;
+    if (high && now - a->high_a_since >= APP_HIGH_A_ON_MS && now - a->high_a_beep_at >= APP_HIGH_A_BEEP_MS) {
+        a->high_a_beep_at = now;
         app_sound(a, SND_ALARM);
     }
 }
@@ -1549,8 +1552,12 @@ static void fmt_interval(char *out, size_t cap, uint32_t ms)
     else snprintf(out, cap, "%lu min", (unsigned long)(ms / 60000));
 }
 
+static void render_gap(app_t *a, bool in_reading);
+
 /* The recorded session, resampled to the trace: each point is the mean of
- * its share of the log, skipping overloads. Rebuilt only when it grows. */
+ * its share of the log, skipping overloads. Rebuilt only when it grows.
+ * Reading a long log takes longer than a fast recording's conversion, so
+ * the front end is polled on the way. */
 static void rec_trace_build(app_t *a)
 {
     const dlog_t *d = &a->log;
@@ -1563,6 +1570,7 @@ static void rec_trace_build(app_t *a)
         uint32_t i0 = (uint32_t)((uint64_t)b * n / buckets), i1 = (uint32_t)((uint64_t)(b + 1) * n / buckets);
         double sum = 0;
         uint32_t k = 0;
+        if (b % 16u == 0) render_gap(a, false);
         for (uint32_t i = i0; i < i1; i++) {
             float f;
             if (dlog_get(d, i, &f) && isfinite(f)) { sum += f; k++; }
@@ -2321,6 +2329,7 @@ static uint32_t frame_rest_key(const app_t *a)
     const size_t at = offsetof(app_view_t, reading), after = offsetof(app_view_t, unit);
     uint32_t h = fnv1a_more(2166136261u, &a->view, at);
     h = fnv1a_more(h, (const uint8_t *)&a->view + after, sizeof a->view - after);
+    h = fnv1a_more(h, a->extra, sizeof a->extra);   /* shared record fields (panel rows) */
     struct {
         const theme_t *theme;
         int screen, menu_sel, fn, range;
@@ -2330,7 +2339,6 @@ static uint32_t frame_rest_key(const app_t *a)
         int16_t save_sel;
         uint32_t save_used, save_count;
         uint8_t panel_level, panel_sel, panel_pick, panel_stack[PANEL_STACK];
-        int16_t pset[MEAS_NFUNC][PANEL_NSLOT];
     } s;
     memset(&s, 0, sizeof s);              /* padding too: hashed as bytes */
     s.splash_on = a->splash_on;
@@ -2355,7 +2363,6 @@ static uint32_t frame_rest_key(const app_t *a)
     s.panel_sel = a->panel_sel;
     s.panel_pick = a->panel_pick;
     memcpy(s.panel_stack, a->panel_stack, sizeof s.panel_stack);
-    memcpy(s.pset, a->pset, sizeof s.pset);
     h = fnv1a_more(h, &s, sizeof s);
     if (!a->menu_open && (a->screen == SCREEN_GRAPH || (a->screen == SCREEN_MEASURE && a->mini)))
         h = fnv1a_more(h, &a->trace, sizeof a->trace);
@@ -2411,9 +2418,10 @@ static void render_gap(app_t *a, bool in_reading)
     const platform_t *p = a->p;
     /* While ranging, a frame (~150 ms on the meter) would hold up the
      * hunt: keep the front end's settle, discards and fast conversions
-     * moving between bands (B10d). Not in steady state: each poll reads
-     * INTF over the slow isolated bus (~6 ms at 192 us a half bit). The
-     * sample itself waits for the next step, so the frame stays whole. */
+     * moving between bands (B10d). Not in steady state: each poll read
+     * INTF over the bus then (now only with the interrupt line up:
+     * acquire.c, ready). The sample itself waits for the next step, so
+     * the frame stays whole. */
     /* At SPEED M and F (B11) too: a reading every 62-125 ms, and a frame
      * takes ~150 ms, so drawing would cap them at ~5 a second (on our
      * meter, 2026-11-16: 5.0/s at both). Queue them; while ranging, one. */
@@ -2428,7 +2436,7 @@ static void render_gap(app_t *a, bool in_reading)
      * them, and so do the keys (~20 us a scan). */
     bool fast = a->hunting || acq_timing_critical(&a->acq);
     bool cont = a->fn == MEAS_CONT;
-    uint8_t room = fast ? 1 : APP_NPEND;
+    uint8_t room = fast ? 1 : a->rec_fast ? APP_NPEND_REC : APP_NPEND;
     if (fast || a->rec_fast || (app_ad1_rate(a) && !in_reading) || cont) {
         acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
         if (s && acq_poll(&a->acq, p, s)) {
@@ -2560,6 +2568,9 @@ APP_HOT void app_render(app_t *a)
         uint32_t hash = fnv1a(p->band, (size_t)w * h);
         uint64_t bit = (uint64_t)1 << b;
         if (a->hash_valid && a->band_hash[b] == hash && !(a->band_stale & bit)) continue;
+        /* Composing and sending a band together can take longer than a
+         * conversion at 15 ms recording. */
+        if (a->rec_fast) render_gap(a, false);
         a->band_hash[b] = hash;
         a->band_stale &= ~bit;
         lcd_blit((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h, p->band, (uint16_t)w);

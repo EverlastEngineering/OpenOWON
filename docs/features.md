@@ -182,8 +182,11 @@ negative: **+** trips on the positive side only, **±** on either side.
 
 **ALARM ARMED AT POWER UP** (Utility → **ALARM ARMED AT POWER UP**, on by
 default): with it on, the armed state comes back across a power cycle; with
-it off, the thresholds, steps and signs still come back, but every screen
-disarms at the next power-on.
+it off, the thresholds and signs still come back, but every screen disarms
+at the next power-on. **STEP** is a per-session control: it resets to the
+screen's default on every power cycle and is not stored. A persisted
+threshold is kept to three significant digits (1234 Ω stores as 1230 Ω), so
+that is the value that comes back and that SCPI reports.
 
 The alarm's tone is independent of the **Beeper** setting: turning the key
 clicks off does not silence or disarm the alarm. It is still quiet in dual
@@ -331,8 +334,8 @@ whatever the setting.
 
 The 10 A input is rated for 30 seconds above 7 A, then 30 seconds off.
 After 30 s above 7 A the line under the reading says **OVER 7 A FOR …:
-REMOVE THE LOAD** and an alarm beeps every second (at the beeper's pitch,
-a little higher). When the current drops it counts down **10 A INPUT: REST
+REMOVE THE LOAD** and a warning beep sounds every second (at the beeper's
+pitch, a little higher). When the current drops it counts down **10 A INPUT: REST
 … s**. Nothing happens below 7 A or on the mA input.
 
 ### Auto-hold
@@ -611,7 +614,7 @@ line between: display, measuring, sound, system.
 | dBm reference | 50 – 8000 Ω (default 600 Ω): the impedance dBm and dB are worked out into. It is on the **Options** page (F5 → MORE) as well, so it can be stepped while MATH shows dBm or dB |
 | dB reference | −200.00 – +200.00 dBm (default 0.00): MATH dB shows the reading's dBm minus this, as stock's *dB Rel*. This row steps 1 dB a press; the **Fine** row under it steps the same value 0.01 dB. Also `CALC:DB:REF <dBm>` over SCPI and the Link page's settings |
 | Beeper | on / off: the key click; continuity sounds while the leads are below the threshold, within tens of milliseconds at any speed; diode gives one short beep when a junction drops between 0 V and the diode threshold, and again only after the leads open. The threshold alarm's tone is not affected by this setting |
-| Alarm armed at power up | on / off (default on): with it on, an armed alarm comes back armed after a power cycle; with it off, the thresholds, steps and signs come back but every screen disarms at power-on. Also `SYST:SETT alarm_powerup`, the same overall preference |
+| Alarm armed at power up | on / off (default on): with it on, an armed alarm comes back armed after a power cycle; with it off, the thresholds and signs come back but every screen disarms at power-on. Steps are per session and always reset to their default. Also `SYST:SETT alarm_powerup`, the same overall preference |
 | Beep pitch | 1000 – 4000 Hz in 500 Hz steps (default 3000 Hz, close to stock's 3.04 kHz). Plays a test beep as you change it. The key click sounds a little higher, so you can tell a key from a result |
 | Beep volume | 10 – 100% (default 100%). Plays a test beep as you change it |
 | Beep style | a preset for the settings below: **CLASSIC** (plain, as stock), **SOFT** (fades in and out), **CHIRP** (glides up), **DROP** (glides down), **DOUBLE** (two short beeps; continuity pulses), **TWO-TONE** (high then low; continuity alternates), **WARBLE** (trills between two pitches). **CUSTOM** appears when you change the settings yourself. The key click is always a plain single beep |
@@ -653,10 +656,12 @@ At power-on, the meter comes back as you left it:
 Settings are saved a few seconds after the last change, in storage that a
 power cut mid-save cannot corrupt.
 
-A setting that belongs to one function - a threshold or a tolerance on the
-volts screen, say - is remembered for that function alone, and keeps its
-own value across a power cycle. A setting that belongs to the whole meter
-(the backlight, the theme, the beep) still applies everywhere, as before.
+A setting that belongs to one function or screen - a threshold on the volts
+screen, say - is remembered for that function or screen alone, and keeps its
+own value across a power cycle (the alarm's STEP is the exception: it is a
+per-session control and resets to its default). A setting that belongs to
+the whole meter (the backlight, the theme, the beep) still applies
+everywhere, as before.
 [settings-record.md](settings-record.md) explains how this is
 stored, and why the record grew when it did.
 

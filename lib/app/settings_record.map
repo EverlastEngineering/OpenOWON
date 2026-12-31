@@ -1,0 +1,37 @@
+# The settings record map: one line per shared field.
+#
+# Bytes 0..55 are the legacy preferences (lib/app/settings.c) and never move.
+# Byte 56 onwards is shared storage, allocated here.  The firmware reads and
+# writes it through app_t.extra and the generated accessors in
+# lib/app/settings_record_map.h.  No per-function shelves exist: allocate only
+# what a feature needs, as bits for booleans and byte-aligned fields for
+# numbers.
+#
+# Tools (stdlib only, never on the meter):
+#   python3 scripts/record-map.py --add NAME --type T --count N --align A \
+#           --default D --scope S --desc "..."   allocate and sync the header
+#   python3 scripts/record-map.py --check        overlaps, bounds, header sync
+#   python3 scripts/record-map.py --emit         regenerate the C header
+#   python3 scripts/record-map.py --render       regenerate the table in docs
+#
+# Columns:
+#   name        lowercase C identifier (macros become REC_<NAME>_*)
+#   type        bool (1 bit), u8/i8, u16/i16, u32/i32
+#   bits        width of one element (must match the type)
+#   count       elements; stride equals bits.  A function field needs 11
+#               (MEAS_NFUNC); a screen field states its own count (9 for alarm)
+#   align       bit, byte, word or dword
+#   at          byte.bit from the start of the record
+#   default     value written when the record is absent (fits the type)
+#   scope       meter, function (one per function, rows index by a->fn),
+#               screen (one per alarm/display screen)
+#   description why the field exists (one line, no '|')
+#
+# The record stops at 231 bytes: 0.2.6-rc1 reads 232 bytes or more as its old
+# eight-shelf layout, so the allocator caps SETTINGS_FULL_LEN at 231.
+#
+# name | type | bits | count | align | at | default | scope | description
+alarm_th       | u16  | 16 |  9 | byte  | 56.0    |     0 | screen   | alarm threshold per screen: 3-digit mantissa and exponent in counts
+alarm_armed    | bool |  1 |  9 | bit   | 74.0    |     0 | screen   | threshold alarm armed, one bit per alarm screen
+alarm_sign     | bool |  1 |  3 | bit   | 75.1    |     0 | meter    | either-sign alarm on DCV, DCI and temperature (3 bipolar screens)
+alarm_powerup  | bool |  1 |  1 | bit   | 75.4    |     1 | meter    | alarm stays armed across power cycles

@@ -132,4 +132,13 @@ void alarm_sound(struct app *a);
 /* The alarm's defaults, per screen. */
 void alarm_defaults(struct app *a);
 
+/* Validate the alarm fields after a settings record is applied (malformed
+ * thresholds fall back to defaults; a zero threshold disarms; power-up off
+ * disarms for this boot). */
+void alarm_validate(struct app *a);
+
+/* The power-up preference (the armed state survives a power cycle). */
+bool alarm_powerup_get(const struct app *a);
+void alarm_powerup_set(struct app *a, bool on);
+
 #endif

@@ -90,8 +90,10 @@ static void      b_power_off(bool off) { pwr_calls++; pwr_req = off; if (off && 
 
 static uint32_t key_at, key_gap;     /* issue #78: the longest wait between scans */
 uint32_t sim_board_key_gap(void) { uint32_t g = key_gap; key_gap = 0; return g; }
+static void compose_time(void);
 static app_key_t b_key(void)
 {
+    compose_time();
     if (now_ms - key_at > key_gap && key_at) key_gap = now_ms - key_at;
     key_at = now_ms;
     if (kq_head == kq_tail) return KEY_NONE;
@@ -130,9 +132,21 @@ static void tick(void)
     sim_hy3131_tick_ms();
 }
 void sim_board_set_tick_hook(void (*f)(uint32_t now)) { tick_hook = f; }
+/* Composing a band, before it is sent: charged at the first key scan after a
+ * band went out, which is in the gap before the next one is composed. */
+static unsigned compose_ms;
+static bool     compose_due;
+static void compose_time(void)
+{
+    if (!compose_due) return;
+    compose_due = false;
+    for (unsigned i = 0; i < compose_ms; i++) tick();
+}
+void sim_board_set_compose_cost(unsigned ms_per_band) { compose_ms = ms_per_band; compose_due = false; }
 static void b_lcd_wr(uint8_t v)
 {
     sim_lcd_io.wr_byte(v);
+    compose_due = compose_ms != 0;
     if (panel_bpm && ++panel_bytes >= panel_bpm) {
         panel_bytes = 0;
         tick();
@@ -141,6 +155,21 @@ static void b_lcd_wr(uint8_t v)
 static void b_lcd_dc(bool d) { sim_lcd_io.dc(d); }
 static lcd_io_t timed_lcd = { .wr_byte = b_lcd_wr, .dc = b_lcd_dc };
 void sim_board_set_panel_cost(unsigned bytes_per_ms) { panel_bpm = bytes_per_ms; panel_bytes = 0; }
+
+/* The same for reading the log back from flash. */
+static unsigned log_rpm, log_reads;
+static void b_log_read(uint32_t addr, void *buf, size_t n)
+{
+    sim_flash_io.read(addr, buf, n);
+    if (log_rpm && ++log_reads >= log_rpm) {
+        log_reads = 0;
+        tick();
+    }
+}
+static int b_log_erase(uint32_t page) { return sim_flash_io.erase_page(page); }
+static int b_log_program(uint32_t addr, uint32_t v) { return sim_flash_io.program_word(addr, v); }
+static const store_io_t timed_log = { .read = b_log_read, .erase_page = b_log_erase, .program_word = b_log_program };
+void sim_board_set_log_cost(unsigned reads_per_ms) { log_rpm = reads_per_ms; log_reads = 0; }
 
 static const platform_t board = {
     .range_avail = b_range_avail,
@@ -163,7 +192,7 @@ static const platform_t board = {
     .power_off = b_power_off,
     .model = model,
     .store = &sim_flash_io,
-    .log_flash = &sim_flash_io,
+    .log_flash = &timed_log,
     .ucal_flash = &sim_flash_io,
     .save_flash = &sim_flash_io,
     .serial_read = b_serial_read,

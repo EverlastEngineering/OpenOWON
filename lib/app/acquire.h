@@ -5,7 +5,9 @@
  * Data-ready flags follow stock (stock_hy_data_ready 0x08008C86): INTF is read
  * as a whole and every flag is latched, because reading INTF is assumed to
  * clear it - stock never writes INTF. AD1-based functions wait for AD1F, AC
- * for AD2F (stock checks the AD2 flag for RMS), counters for CTF.
+ * for AD2F (stock checks the AD2 flag for RMS), counters for CTF. A flag
+ * raised while INTF is being read is lost, so INTF is read when the chip's
+ * interrupt line shows a flag (acquire.c, ready).
  */
 #ifndef APP_ACQUIRE_H
 #define APP_ACQUIRE_H
@@ -36,6 +38,7 @@
  * in SYSCLK ticks: 246 ms at 4 MHz, 200 ms at 4.9152 MHz, both measured
  * (docs/measurement.md). */
 #define ACQ_CAP_CONV_TICKS (30u * 32768u)
+#define ACQ_LINE_MS      300u       /* AD1 and RMS take 246 ms at most: later, the interrupt line has missed one */
 /* Capacitance counter ranges: a capacitor far above the range never ends
  * a charge cycle (on our meter, 2026-11-15: 1000 uF on 5 uF gave no reading
  * at all), so after this long the reading is over-range and autoranging
@@ -53,6 +56,14 @@ static const uint16_t acq_ct_short_ms[5] = { 2000u, 2000u, 3000u, 3000u, 6000u }
 #define ACQ_CAP_MIN_PTS   3
 #define ACQ_CAP_FIT_MAX_V 0.60      /* above, the rise flattens toward AD1's clip (on our meter,
                                        1000 uF: 0.079 a conversion below, 0.072 at 0.64) */
+#define ACQ_CAP_BEND      0.10      /* 5 / 50 mF: the steps between a charge's points differ by more than this
+                                       share of their mean (at most 4.2% on 470 to 1570 uF, on an XDM1241), ... */
+#define ACQ_CAP_BEND_V    0.006     /* ... and by this (at most 0.005 there; 22.4 ohm: 0.003, the first point still
+                                       holds some of the rest level): a part connected or taken off during it.
+                                       Charge again, ... */
+#define ACQ_CAP_BEND_ALIKE 0.30     /* ... until two in a row bend by the same share of their mean step, within this: a leaky
+                                       part (1 kohm across 1000 uF: 115%, and 101% when the first point is missing), or ... */
+#define ACQ_CAP_BENDS     2         /* ... this many didn't: an exchange spoils one */
 #define ACQ_CAP_START_V   0.35      /* charge only from below this (meas_cap_volts units) */
 #define ACQ_CAP_REST_MAX_MS 20000u  /* ... or after resting this long (50 mF: tau ~12 s) */
 
@@ -93,6 +104,8 @@ typedef struct {
     acq_state_t st;
     uint32_t    t0;
     uint8_t     flags;          /* latched INTF bits */
+    bool        line_ok;        /* the interrupt line showed the last AD1 or RMS conversion */
+    uint32_t    ready_at;       /* the last conversion, or the last configuration */
     uint8_t     discard;        /* samples still to drop after configuring */
     float       ac_prev;        /* AC: the last reading in full scales, dropped or not (#61) */
     uint32_t    ct_check_at;    /* capacitance: last check that the counters stopped */
@@ -128,6 +141,10 @@ typedef struct {
     double      cap_rest_v;     /* the last reading while resting (phase A) */
     uint32_t    cap_t0;         /* the charge's first fitted conversion */
     int         cap_n;
+    float       cap_pk, cap_pv;   /* the point before ... */
+    float       cap_smin, cap_smax;   /* ... and the smallest and largest step per conversion */
+    float       cap_shape;      /* the charge before: largest step less smallest, over their mean; 0: none yet */
+    int         cap_bends;      /* bent ones not shown, in a row */
     double      cap_sk, cap_sv, cap_skk, cap_skv;   /* sums for the line fit */
 } acq_t;
 

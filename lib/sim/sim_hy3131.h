@@ -35,6 +35,7 @@ typedef struct {
     double ohm;             /* ohm (also continuity) */
     double diode;           /* V forward drop */
     double cap;             /* F */
+    double cap_leak_ohm;    /* ... with this across it, on 5 / 50 mF; 0: none */
     double freq, duty;      /* Hz, % */
     double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts and
                              * the 5 / 50 mF charge converts on): 0 is 4 MHz. Meters differ:
@@ -73,6 +74,19 @@ void sim_hy3131_set_ad1_fill(unsigned n, double frac);
 /* Advance the model by one millisecond. */
 void sim_hy3131_tick_ms(void);
 
+/* The chip's INTF race: reading INTF clears it, and a flag raised during the
+ * read is lost. A conversion that ends while the firmware is polling INTF
+ * (it read it within the last ms) loses its flag with this chance; the data
+ * registers have the result all the same. On an XDM1241 ~0.03 with INTF read on
+ * every pass: a read wipes for ~10 us, 3000 to 4000 reads a second.
+ * sim_hy3131_wiped(): flags lost so far.
+ * Reset: 0, no race. Host only: not in the copy of the model xdm1241-ui runs. */
+void sim_hy3131_set_intf_race(double share);
+uint32_t sim_hy3131_wiped(void);
+/* While INTF is polled, a flag that rises between the firmware's look at the
+ * interrupt line and its read of INTF is read without the line having shown
+ * it: this share of them, if INTF was read within the last ms. */
+void sim_hy3131_set_line_race(double share);
 /* Cold-junction G the model should use (must match the calibration the app
  * is given; meas_cj_gain(cal.cj_g)). */
 void sim_hy3131_set_cj_gain(double g);
@@ -83,5 +97,8 @@ extern const hy3131_io_t sim_hy3131_io;
 /* Inspection for tests. */
 uint8_t sim_hy3131_reg(uint8_t reg);
 uint32_t sim_hy3131_transactions(void);
+/* Another part on the leads, with its own charge (meas_cap_volts() units): world.cap alone
+ * hands the new part the old one's voltage, which no exchange does. */
+void sim_hy3131_cap_part(double farad, double volts);
 
 #endif

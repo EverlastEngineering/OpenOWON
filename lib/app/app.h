@@ -32,6 +32,8 @@
 
 #define APP_DISPLAY_MS   200u    /* display update period */
 #define APP_NPEND          4u    /* samples read during one frame (~150 ms; 16/s at SPEED F) */
+#define APP_NPEND_REC      24u   /* the same at 15 ms recording: one comes every 13.3 ms on a
+                                    4.9152 MHz front end, and the record screen takes up to 265 ms to draw */
 #define APP_CLICK_MS      30u    /* key click (sound.c): stock beeps on every key press */
 #define APP_DIODE_TH_MIN    1     /* diode threshold, 0.1 V steps: 0.1 .. 3.0 V */
 #define APP_DIODE_TH_MAX   30
@@ -51,7 +53,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_HIGH_A           7.0
 #define APP_HIGH_A_ON_MS     30000u
 #define APP_HIGH_A_REST_MS   30000u
-#define APP_ALARM_EVERY_MS   1000u
+#define APP_HIGH_A_BEEP_MS   1000u   /* the high-current warning beep */
 /* Auto-hold (B15): freeze the display on a stable reading and beep. */
 #define APP_AH_STABLE_N     5     /* display updates in tolerance (~1 s at 200 ms) */
 #define APP_AH_STABLE_SLOW_N 2    /* ... at VLO and ULO: each is a 1-2 s mean (issue #70) */
@@ -94,7 +96,7 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.6-rc1"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.6-rc2"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
@@ -117,7 +119,7 @@ typedef struct {
     char sub[80];             /* secondary line: stats, duty, cold junction, dBm, dual */
     char sub2[128];           /* a second line (power: energy, charge, time) */
     char key_label[UI_NKEYS][12];
-    char key_value[UI_NKEYS][12];
+    char key_value[UI_NKEYS][16];
     uint8_t key_off;                  /* bit i: soft key i does nothing now (drawn greyed) */
     uint8_t key_sel;                  /* bit i: soft key i is under the cursor */
     bool overload;
@@ -138,8 +140,7 @@ typedef struct app {
     acq_t          acq;
     /* A sample completed while a frame was drawing (acquisition keeps
      * running between bands); handled at the start of the next step. */
-    acq_sample_t   pend[APP_NPEND];   /* read between bands of a frame */
-    uint8_t        npend;
+    uint8_t        npend;             /* how many, in pend[] below */
     meas_filter_t  filt;
 
     meas_fn_t fn;
@@ -172,7 +173,7 @@ typedef struct app {
     uint32_t  high_a_since;
     uint32_t  high_a_off_at;          /* when it last dropped below (rest timer) */
     bool      high_a_rest;            /* resting after a long high-current run */
-    uint32_t  alarm_at;
+    uint32_t  high_a_beep_at;          /* the last high-current warning beep */
     bool      overload;
     bool      sample_over;            /* a conversion flagged over-range since the last update */
     uint8_t   rate_set;               /* SPEED last given to the board, +1 (0: never) */
@@ -318,15 +319,15 @@ typedef struct app {
     uint8_t   panel_sel;              /* the row under the cursor */
     uint8_t   panel_pick;             /* 0: none; else the row + 1 that opened the picker */
     app_key_t panel_owner;            /* the key that opened the picker: it cycles the choices */
-    /* The threshold alarm, per screen: the threshold in the screen's own
-     * base unit, the ladder's index, and the armed and sign bits. */
-    int32_t   alarm_th[ALARM_NSCREEN];
+    /* The threshold alarm's ladder step is RAM only (the threshold and
+     * armed/sign/power-up state live in app_t.extra via the record map). */
     uint8_t   alarm_step[ALARM_NSCREEN];
-    uint16_t  alarm_armed_bits;
-    uint16_t  alarm_sign_bits;
     bool      alarm_sounding;         /* the alarm is on: its hysteresis latch */
-    bool      alarm_powerup;          /* the armed state survives a power cycle */
-    int16_t   pset[MEAS_NFUNC][PANEL_NSLOT];   /* the functions' own settings */
+    /* Shared settings-record bytes after the 56 preferences, allocated in
+     * lib/app/settings_record.map (SETTINGS_EXTRA_BYTES).  At least 4 bytes
+     * always, so the array is standard C and tests can exercise the field
+     * accessors against it even when the map is empty or smaller. */
+    uint8_t   extra[SETTINGS_EXTRA_BYTES > 4u ? SETTINGS_EXTRA_BYTES : 4u];
     uint8_t   cal_sel;
 
     /* graph */
@@ -382,6 +383,7 @@ typedef struct app {
     uint32_t  samples;                /* statistics: samples taken (B11: SPEED on the meter) */
 
     app_view_t view;
+    acq_sample_t   pend[APP_NPEND_REC];   /* read between bands of a frame; last, as it is long: the code to reach what follows would grow */
 } app_t;
 
 extern const theme_t *const app_themes[APP_NTHEMES];

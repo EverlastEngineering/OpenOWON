@@ -100,11 +100,12 @@ Rendering only happens when something changed, at three levels:
   blit. The frame is 17 pieces: rows 0-47 in three bands, five strips,
   then nine bands.
 - **Strips back to back (owner, 2026-12-15):** at SPEED MID and HIGH the
-  front end is polled between pieces (each poll reads INTF, ~6 ms on the
-  meter). Those polls skip the gaps between the reading's strips, so the
-  whole number goes out in one run. A sample (61 ms apart at HIGH) waits
-  for the run (~40 ms) and is not lost. Three cases keep their polls
-  between strips: ranging, 15 ms recording, and continuity. Without them a
+  front end is polled between pieces (a poll reads INTF only once the
+  interrupt line shows a flag). Those polls skip the gaps between the
+  reading's strips, so the whole number goes out in one run. A sample
+  (61 ms apart at HIGH) waits for the run (~40 ms) and is not lost. Three
+  cases keep their polls between strips: ranging, 15 ms recording, and
+  continuity. Without them a
   probe touched again while "Open" is drawn beeped 29 ms late in the
   simulator, over issue #2's 25 ms; with them, 10 ms. The keys are still
   scanned between strips: a scan takes ~20 us, and skipping it left the
@@ -119,11 +120,11 @@ Rendering only happens when something changed, at three levels:
   to 43 ms before, 10 ms now; the whole reading 44 ms before, 29 ms now; a
   full frame 151 ms before, 150 ms now. The simulator charges no time for a
   poll, so skipping the polls does not change those figures; on the meter
-  it removes up to four INTF reads (~6 ms each) from the run. `test_app`
-  checks it with panel snapshots between blits and AFE transactions
-  counted between strips (`sim_lcd_set_hooks`). No tearing-effect line
-  is known to be wired, so the panel's own scan can still catch a strip
-  half written; that tear lasts one strip, ~10 ms.
+  it removed up to four INTF reads from the run, while every poll still
+  read INTF. `test_app` checks it with panel snapshots between blits and
+  AFE transactions counted between strips (`sim_lcd_set_hooks`). No
+  tearing-effect line is known to be wired, so the panel's own scan can
+  still catch a strip half written; that tear lasts one strip, ~10 ms.
 - **Digit:** when the only change is digits of the big reading (same
   length, the point, sign and letters where they were, nothing else on the
   screen changed), each changed digit's cell is composed on its own, by the
@@ -142,6 +143,12 @@ Rendering only happens when something changed, at three levels:
   without the strips) with DIGITS FIXED: filmed in slow motion, the digits change whole;
   with the reading changing the heartbeat shows about 10 `cells=` a second
   and `bands=` near 0.
+- **Readings taken during a frame** wait in a queue until it is drawn: up
+  to 4 (`APP_NPEND`), or 24 while recording at 15 ms (`APP_NPEND_REC`),
+  because the record screen takes up to 265 ms on an XDM1241, 20
+  conversions. Composing and sending one band can take longer than a
+  conversion, and so can reading the plot back from flash, so the front end
+  is polled in the middle of both.
 
 - **Bar (issue #38):** the bar graph follows every conversion (the last
   sample on the range shown, REL applied), while the digits keep SPEED's
@@ -418,7 +425,17 @@ fast reading.
 The simulator embodies these. Each is wrong in a way the tests would expose
 once real captures exist.
 
-- **Reading INTF clears it.** Stock never writes INTF, which suggests this.
+- **Reading INTF clears it.** Stock never writes INTF, which suggests this,
+  and the datasheet says so (10.2). A flag raised during a read is wiped
+  unseen: on an XDM1241 at rest, reading INTF on every pass of the main loop
+  lost 288 of 8,804 conversions, and reading it only once the chip's
+  interrupt line showed the flag lost 2 (counted by the clock, to about one
+  in each of five runs). So `acquire.c` (`ready`) waits
+  for the line (DO with CS high, INTE set to the function's flag). It trusts
+  the line once it has shown a conversion. If no flag shows for 0.3 s, INTF
+  is read on every pass again, until the line shows the next one. The
+  simulator models a line that is always low or high (`irq`) and the races
+  (`sim_hy3131_set_intf_race`, `sim_hy3131_set_line_race`).
 - **Which ready flag per function.** AD1F for DC/Ω/diode/temperature, AD2F
   for AC (stock checks the AD2 flag for RMS), CTF for counters.
 - **Counter semantics.** CTA + 2²⁰ is the gate in SYSCLK ticks (4 MHz, or
@@ -433,18 +450,22 @@ once real captures exist.
 ## Settings persistence
 
 The plain-language version of this section is
-[settings-record.md](settings-record.md): what a settings record is, why it
-grew from 56 to 194 bytes, and what it costs.
+[settings-record.md](settings-record.md): what a settings record is, how it
+is laid out, and what it costs; the shared-field design and tooling are
+[settings-record-map.md](settings-record-map.md).
 
 `lib/store` keeps power-on settings (function, ranges per function,
 autorange, period mode, dBm reference, continuity threshold, beeper,
 backlight, theme, every Utility menu row, the recording mode and interval,
-and the threshold alarm's thresholds, steps, armed state, sign and
-at-power-up flag) in two 2 KB pages at 0x0803B800, with append-only
-256-byte records (the record itself is 194 bytes; it grew for the
-functions' own settings, `app_t.pset`, and then for the alarm). Bytes
-194..239 are free for new settings, appended the same way (issue #74).
-Each record has a sequence number and CRC32, and the magic word is
+and the threshold alarm's thresholds and armed/sign/power-up state; the
+alarm's step is RAM only) in two 2 KB pages at 0x0803B800, with append-only
+256-byte records. The record itself is the 56 legacy preference bytes plus
+the shared fields allocated in `lib/app/settings_record.map` (the alarm
+allocates 20 bytes: nine compact u16 thresholds, nine armed bits, three sign
+bits and the power-up bit; the written record is 76 bytes with 155 bytes of
+new-format space free; the new format stops at 231 bytes so 0.2.6-rc1 never
+reads it as shelves, and the old per-function shelves `app_t.pset` are
+gone). Each record has a sequence number and CRC32, and the magic word is
 written last.
 
 - **Power cuts.** `test_store` cuts power at every operation of a save, at
@@ -454,33 +475,36 @@ written last.
 - **Wear.** Saves wait until settings have been stable for 3 s
   (`SETTINGS_SAVE_DELAY_MS`), and one page erase serves 8 saves - it was 16
   with the old 128-byte records, because half as many fit on a 2 KB page.
-  A failed save is retried 3 s later.
+  A failed save is retried 3 s later. An erase stops the CPU for about 30 ms;
+  serial bytes that arrive meanwhile are kept (DMA, `lib/hal/hal.c`).
 - **Two address guards.** `lib/store` touches only its own two pages; the HAL
   rechecks independently and never goes near 0x0803D800.
 - **On the meter it is off** until `HAL_STORE_ENABLED` is set
   (`lib/hal/hal_pins.h`), after the v3 dump shows those pages are unused.
 
-The record grows by appending (`settings.c` lists the layout). An older,
-shorter record loads, and fields it lacks keep their defaults. The length is
-what tells the layouts apart, not the version number, so the record can grow
-again without a migration: a record one field shorter is still the newest
-one and still wins. The per-function shelves were halved from 8 to 4 slots
-on 2026-12-29 (232 to 144 bytes) to leave room for shared settings (issue
-#74); the shelves were empty, so nothing on a meter's card changed. The
-threshold alarm later appended its 50-byte block at 144..193 (194 bytes in
-all). A card shorter than 194 bytes leaves the alarm at its defaults, and
-the old 232-byte 0.2.6-rc1 card is skipped for both the shelves and the
-alarm block by its length, so old shelf bytes are never read as either.
+The record only ever grows (`settings.c` lists the legacy bytes 0..55;
+`settings_record.map` lists the shared fields, with the alarm's 20 bytes
+first). An older, shorter record loads, and fields it lacks keep their
+defaults. The length is what tells the layouts apart, not the version
+number, so the record can grow again without a migration: a record one
+field shorter is still the newest one and still wins. The old 232-byte
+eight-shelf card (0.2.6-rc1) is skipped for the shared region by length
+(`SETTINGS_OLD_SHELF_LEN`), so its shelf bytes are never read as map
+fields; preferences 0..55 still load. A card shorter than the alarm's
+fields leaves the alarm at its defaults.
 
-A record written by the firmware before the shelves (0.2.5 and earlier) sits
-in a 128-byte slot, so the boot reads that layout first and the 256-byte
-layout after it - reading the old one first matters, because the new
-layout's scan can still see an old record that happens to sit on a 256-byte
-boundary, and that one is not the newest. Going back to 0.2.5 or earlier
-loses the settings: its 128-byte scan does not find a 256-byte record. Going
-back one version (0.2.6-rc1, the 232-byte card in the same 256-byte slot)
-keeps the preferences. The calibration is in a different part of the flash
-and is not touched.
+A record written by the firmware before the 256-byte layout sits in a
+128-byte slot, so the boot reads that layout first and the 256-byte layout
+after it - reading the old one first matters, because the new layout's
+scan can still see an old record that happens to sit on a 256-byte
+boundary, and that one is not the newest. If the card is still there, a
+pre-shelf firmware keeps the preferences while the record fits its 112-byte
+payload (a 256-byte slot starts on a 128-byte boundary; the current 76-byte
+record still fits); once the map grows past 112 bytes its 128-byte scan
+rejects it. The 232-byte shelf firmware (0.2.6-rc1) loads the 56 preference
+bytes but none of the map fields. This only matters if the card is still
+there: every install clears it ([install.md](install.md)). The calibration
+is in a different part of the flash and is not touched.
 
 ## Not yet built
 

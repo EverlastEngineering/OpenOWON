@@ -17,6 +17,8 @@
 static app_t app;
 static const panel_page_t *prod_pages;      /* the pages that ship */
 static uint8_t prod_npages;
+static const settings_field_t *prod_fields;
+static uint8_t prod_nfields;
 
 void setUp(void)
 {
@@ -24,12 +26,16 @@ void setUp(void)
     app_init(&app, sim_board_platform());
     prod_pages = panel_pages;
     prod_npages = panel_npages;
+    prod_fields = panel_fields;
+    prod_nfields = panel_nfields;
 }
 /* A test that offers pages of its own puts them back afterwards. */
 void tearDown(void)
 {
     panel_pages = prod_pages;
     panel_npages = prod_npages;
+    panel_fields = prod_fields;
+    panel_nfields = prod_nfields;
 }
 
 /* ---- pages of our own ------------------------------------------------------ */
@@ -38,30 +44,56 @@ static const panel_choice_t onoff[] = { { "OFF", 0 }, { "ON", 1 }, { NULL, 0 } }
 static const panel_choice_t sizes[] = { { "SMALL", 0 }, { "MEDIUM", 1 }, { "LARGE", 2 }, { NULL, 0 } };
 static const panel_choice_t levels[] = { { "1 mV", 1 }, { "10 mV", 10 }, { "100 mV", 100 }, { NULL, 0 } };
 
+/* The test field descriptors: these stand in for the map's fields in
+ * app_t.extra (use_test_pages clears the array so the alarm's defaults do
+ * not collide with the low bits). */
+enum { TF_ALARM, TF_SIZE, TF_LEVEL, TF_PICK, TF_PRESET, TF_NFIELDS };
+static const settings_field_t test_fields[TF_NFIELDS] = {
+    /* bit 0..10: OFF/ON, one per function */
+    { .bit = 0,  .bits = 1, .stride = 1, .count = MEAS_NFUNC, .flags = SETTINGS_FIELD_PER_FN },
+    /* bit 11..12: SIZE (0..2) */
+    { .bit = 11, .bits = 2, .stride = 2, .count = 1, .flags = 0 },
+    /* bit 13..19: LEVEL (0..100) */
+    { .bit = 13, .bits = 7, .stride = 7, .count = 1, .flags = 0 },
+    /* bit 20..21: PICK (0..2) */
+    { .bit = 20, .bits = 2, .stride = 2, .count = 1, .flags = 0 },
+    /* bit 22..28: PRESET (0..100) */
+    { .bit = 22, .bits = 7, .stride = 7, .count = 1, .flags = 0 },
+};
+
+static int tf_get(int field, int elem)
+{
+    const settings_field_t *f = &test_fields[field];
+    uint8_t idx = (f->flags & SETTINGS_FIELD_PER_FN) ? (uint8_t)app.fn : (uint8_t)elem;
+    return (int)((f->flags & SETTINGS_FIELD_SIGNED)
+                 ? settings_field_get_signed(app.extra, f, idx)
+                 : (int32_t)settings_field_get(app.extra, f, idx));
+}
+
 static const panel_row_t rows_a[] = {
-    { "ALARM", onoff, PANEL_CHOICE, 0, 0, 0, 0, 0, 0 },
-    { "SIZE", sizes, PANEL_CHOICE, 1, 0, 0, 0, 0, 0 },
-    { "LEVEL", NULL, PANEL_NUM, 2, 0, 100, 5, 0, 0},
-    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, 2, 0},
+    { "ALARM", onoff, PANEL_CHOICE, 0, 0, 0, 0, 0, 0, TF_ALARM, 0 },
+    { "SIZE", sizes, PANEL_CHOICE, 0, 0, 0, 0, 0, 0, TF_SIZE, 0 },
+    { "LEVEL", NULL, PANEL_NUM, 0, 0, 100, 5, 0, 0, TF_LEVEL, 0 },
+    { "MORE", NULL, PANEL_PAGE, 0, 0, 0, 0, 2, 0, 0, 0 },
 };
 static const panel_row_t rows_b[] = {
-    { "BACK PAGE", NULL, PANEL_PAGE, 0, 0, 0, 0, 1, 0},
+    { "BACK PAGE", NULL, PANEL_PAGE, 0, 0, 0, 0, 1, 0, 0, 0 },
 };
 static const panel_row_t rows_pick[] = {
-    { "PICK", sizes, PANEL_CHOICE, 3, 0, 0, 0, 0, 0 },
+    { "PICK", sizes, PANEL_CHOICE, 0, 0, 0, 0, 0, 0, TF_PICK, 0 },
 };
 
 static const panel_row_t rows_preset[] = {
-    { "PRESET", levels, PANEL_NUM, 2, 0, 100, 5, 0, 0},
+    { "PRESET", levels, PANEL_NUM, 0, 0, 100, 5, 0, 0, TF_PRESET, 0 },
 };
 
 /* A page whose rows name Utility settings: the value, the text and the
  * step all come from the settings table (uivalue.h), so a setting on a
  * page costs a row and no code. */
 static const panel_row_t rows_setting[] = {
-    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 static const panel_page_t test_pages[] = {
@@ -77,6 +109,9 @@ static void use_test_pages(void)
 {
     panel_pages = test_pages;
     panel_npages = (uint8_t)(sizeof(test_pages) / sizeof(test_pages[0]));
+    panel_fields = test_fields;
+    panel_nfields = (uint8_t)TF_NFIELDS;
+    memset(app.extra, 0, sizeof app.extra);   /* the test fields own the array */
 }
 
 /* ---- the engine ------------------------------------------------------------ */
@@ -120,9 +155,9 @@ static void test_a_choice_row_opens_the_modal_and_the_modal_moves_the_value(void
     panel_pick_name(&app, 0, name, sizeof name);
     TEST_ASSERT_EQUAL_STRING("OFF", name);
     panel_key(&app, KEY_DOWN);                     /* ON */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));
     panel_key(&app, KEY_UP);                       /* back to OFF */
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_ALARM, 0));
     panel_key(&app, KEY_F5);                       /* the modal closes */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
@@ -136,11 +171,11 @@ static void test_the_arrows_step_a_choice_row_without_the_modal(void)
     panel_key(&app, KEY_F3);                       /* RIGHT: the modal opens */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
     panel_key(&app, KEY_DOWN);                     /* ON */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));
     panel_key(&app, KEY_F5);                       /* close the modal */
     panel_key(&app, KEY_F4);                       /* LEFT: one step back, OFF */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);    /* no modal */
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_ALARM, 0));
 }
 
 static void test_a_number_row_steps_and_stops_at_its_ends(void)
@@ -151,12 +186,12 @@ static void test_a_number_row_steps_and_stops_at_its_ends(void)
     panel_key(&app, KEY_DOWN);
     panel_key(&app, KEY_DOWN);                     /* LEVEL */
     panel_key(&app, KEY_F3);
-    TEST_ASSERT_EQUAL_INT16(5, app.pset[MEAS_DCV][2]);
+    TEST_ASSERT_EQUAL_INT16(5, tf_get(TF_LEVEL, 0));
     panel_key(&app, KEY_F4);
     panel_key(&app, KEY_F4);
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][2]);   /* the bottom */
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_LEVEL, 0));   /* the bottom */
     for (int i = 0; i < 40; i++) panel_key(&app, KEY_F3);
-    TEST_ASSERT_EQUAL_INT16(100, app.pset[MEAS_DCV][2]); /* the top */
+    TEST_ASSERT_EQUAL_INT16(100, tf_get(TF_LEVEL, 0)); /* the top */
 }
 
 static void test_a_row_opens_a_page_and_f5_comes_back(void)
@@ -188,7 +223,7 @@ static void test_a_row_with_presets_shows_them_in_the_modal(void)
     panel_pick_name(&app, 0, name, sizeof name);
     TEST_ASSERT_EQUAL_STRING("SMALL", name);
     panel_key(&app, KEY_DOWN);                     /* MEDIUM */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_CAP][3]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_PICK, 0));
     panel_key(&app, KEY_F5);                       /* the picker closes */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
@@ -207,7 +242,7 @@ static void test_a_number_row_with_presets(void)
     TEST_ASSERT_EQUAL_STRING("100 mV", name);
     panel_key(&app, KEY_DOWN);
     panel_key(&app, KEY_DOWN);                     /* 100 mV */
-    TEST_ASSERT_EQUAL_INT16(100, app.pset[MEAS_CAP][2]);
+    TEST_ASSERT_EQUAL_INT16(100, tf_get(TF_PRESET, 0));
 }
 
 static void test_a_setting_is_the_functions_own(void)
@@ -218,11 +253,11 @@ static void test_a_setting_is_the_functions_own(void)
     panel_key(&app, KEY_F3);                       /* ALARM: the modal */
     panel_key(&app, KEY_DOWN);                     /* ON */
     panel_key(&app, KEY_F5);                       /* close it */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));
     app_select(&app, MEAS_CAP);
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_CAP][0]);   /* and off in capacitance */
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_ALARM, 0));   /* and off in capacitance */
     app_select(&app, MEAS_DCV);
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);   /* still on */
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));   /* still on */
 }
 
 static void test_another_key_closes_the_panel_and_is_handled(void)
@@ -331,13 +366,13 @@ static void test_the_owner_key_cycles_and_the_arrows_wrap(void)
     panel_key(&app, KEY_F3);                       /* the modal opens */
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_pick);
     panel_key(&app, KEY_F3);                       /* the same key: it cycles */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);   /* OFF -> ON */
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));   /* OFF -> ON */
     panel_key(&app, KEY_F3);
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);   /* and on round */
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_ALARM, 0));   /* and on round */
     panel_key(&app, KEY_UP);                       /* back: it wraps to ON */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));
     panel_key(&app, KEY_DOWN);                     /* and on round again */
-    TEST_ASSERT_EQUAL_INT16(0, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(0, tf_get(TF_ALARM, 0));
 }
 
 /* The Range key takes the highlighted choice and closes the modal. */
@@ -351,7 +386,7 @@ static void test_the_range_key_takes_the_choice_and_closes(void)
     panel_key(&app, KEY_LEFT);                     /* the Range key: take it */
     TEST_ASSERT_EQUAL_UINT8(0, app.panel_pick);
     TEST_ASSERT_EQUAL_UINT8(1, app.panel_level);   /* the page is still open */
-    TEST_ASSERT_EQUAL_INT16(1, app.pset[MEAS_DCV][0]);
+    TEST_ASSERT_EQUAL_INT16(1, tf_get(TF_ALARM, 0));
 }
 
 /* A row that names a setting shows the setting's own value and text, and

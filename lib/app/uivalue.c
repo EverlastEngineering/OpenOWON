@@ -170,6 +170,9 @@ static int uv_hook_adjust(app_t *a, uint8_t hook, int dir, uint8_t aux)
     case UVH_ALARM_SIGN:
         alarm_set_either_sign(a, dir > 0);
         return 1;
+    case UVH_ALARM_PWR:
+        alarm_powerup_set(a, dir > 0);
+        return 1;
     default:
         return 0;
     }
@@ -184,19 +187,21 @@ static int uv_alarm_get(const app_t *a, uint8_t hook)
     case UVH_ALARM_TH:    return (int)alarm_threshold(a);
     case UVH_ALARM_STEP:  return alarm_step_index(a);
     case UVH_ALARM_SIGN:  return alarm_either_sign(a) ? 1 : 0;
+    case UVH_ALARM_PWR:   return alarm_powerup_get(a) ? 1 : 0;
     default:              return -1;
     }
 }
 
 static bool uv_is_alarm(uv_hook_t hook)
 {
-    return hook >= UVH_ALARM_ARMED && hook <= UVH_ALARM_SIGN;
+    return hook >= UVH_ALARM_ARMED && hook <= UVH_ALARM_PWR;
 }
 
 /* Set an alarm row from a number (SCPI): 0, or the SCPI error. */
 static int uv_alarm_set(app_t *a, uint8_t hook, int v)
 {
-    if (!alarm_has(a)) return SCPI_E_SETTINGS;
+    /* the per-screen rows need a screen with an alarm; power-up is overall */
+    if (hook != UVH_ALARM_PWR && !alarm_has(a)) return SCPI_E_SETTINGS;
     switch (hook) {
     case UVH_ALARM_ARMED:
         if (v < 0 || v > 1) return SCPI_E_RANGE;
@@ -214,6 +219,10 @@ static int uv_alarm_set(app_t *a, uint8_t hook, int v)
     case UVH_ALARM_SIGN:
         if (!alarm_bipolar(a) || v < 0 || v > 1) return SCPI_E_RANGE;
         alarm_set_either_sign(a, v != 0);
+        return 0;
+    case UVH_ALARM_PWR:
+        if (v < 0 || v > 1) return SCPI_E_RANGE;
+        alarm_powerup_set(a, v != 0);
         return 0;
     default:
         return SCPI_E_SETTINGS;
@@ -383,10 +392,10 @@ const uivalue_t uivalues[MI_COUNT] = {
                         .min = 0, .max = 1, .type = UV_ENUM, .fmt = UVF_NAMES,
                         .mode = UVM_SPECIAL, .hook = UVH_ALARM_SIGN, .width = 1, .ntab = 2,
                         .item = MI_ALARM_SIGN },
-    [MI_ALARM_PWR] = { .name = "alarm_powerup", .tab = uv_onoff,
-                       .off = offsetof(app_t, alarm_powerup), .press = 1, .min = 0, .max = 1,
-                       .type = UV_BOOL, .fmt = UVF_NAMES, .mode = UVM_TOGGLE, .width = 1,
-                       .ntab = 2, .item = MI_ALARM_PWR },
+    [MI_ALARM_PWR] = { .name = "alarm_powerup", .tab = uv_onoff, .press = 1,
+                       .min = 0, .max = 1, .type = UV_BOOL, .fmt = UVF_NAMES,
+                       .mode = UVM_SPECIAL, .hook = UVH_ALARM_PWR, .width = 1, .ntab = 2,
+                       .item = MI_ALARM_PWR },
 };
 
 /* ---- the value -------------------------------------------------------------- */

@@ -83,10 +83,13 @@ size: $(FONTS_H)                ## the image's size: used, free in the 18-pack r
 flash-budget: $(FONTS_H)       ## fail if the image outgrew the app region (the cap in scripts/flash-size.py)
 	python3 scripts/flash-size.py
 
+record-map:          ## check the settings record map and its generated header
+	python3 scripts/record-map.py --check
+
 test-scripts:        ## tests for the analysis and bench scripts
 	@for t in scripts/test_*.py; do python3 $$t || exit 1; done
 
-check: test fw-all test-scripts sim portable link-web-test flash-budget  ## everything that runs without hardware
+check: record-map test fw-all test-scripts sim portable link-web-test flash-budget  ## everything that runs without hardware
 
 fw: $(FONTS_H)                  ## build the target firmware
 	pio run
@@ -105,7 +108,7 @@ installer: $(FONTS_H)           ## build the installer app for this machine (bui
 clean:               ## remove build artefacts
 	rm -rf build .pio
 
-.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all fw flash-budget size check triage probe clean installer
+.PHONY: link-release help ui sim screens storyboard reel record-map test test-scripts portable fw-all fw flash-budget size check triage probe clean installer
 
 # ---- OpenOWON Link: the ESP32-C3 front end (docs/link.md) -------------------
 link-bundle:                    ## gzip the page into esp32/data/web.bin

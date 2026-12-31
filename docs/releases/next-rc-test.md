@@ -22,6 +22,21 @@ with fixes). `make check` passes (588 host tests). Not yet on a meter.
 - Link: `link-0.2.6-rc1`. Optional: its page drops the F5 key row (#76); an
   older Link shows that row with nothing behind it.
 
+## RC2: 0.2.6-rc2 (built 2026-12-31, public pre-release)
+
+RC1 plus #85 (EverlastEngineering: six fixes to the panel framework from
+its first hands-on run), #95, #96, #98, #100, #101 (bobbillybrown) and two
+with no change on the meter: #93 (aurelj: a compiler warning) and #88
+(EverlastEngineering: the 10 A warning's names). `make check` passes (620
+host tests). RC1 never went on our meter; RC2 replaces it on the bench, and
+the whole card (R1-R16) is played on RC2. Not yet on a meter.
+
+- Meter: `OpenOWON-0.2.6-rc2-xdm1241.bin` 124,336 B (**13 packs**, 59,984 B
+  free), SHA-256 `4b3633a9…44d5afd09`; `*IDN?` reports `OpenOWON-0.2.6-rc2`.
+- Link: `link-0.2.6-rc2` (only the version string changed since RC1).
+- Not in RC2: #89 (aurelj: autoranging in HOLD), waiting for
+  bobbillybrown's three fixes to be added to it.
+
 ## Setup (once, ~5 min)
 
 1. Meter on the Link, running `OpenOWON-0.2.5`. `*IDN?` first.
@@ -46,9 +61,17 @@ with fixes). `make check` passes (588 host tests). Not yet on a meter.
 | R7 | HOLD / A-HOLD in red while the digits show a held value; A-HOLD green while waiting, a one-reading green flash at each new hold; a close value is a new hold once the probes have been away (aurelj) | [#84](https://github.com/halucinatedhex/OpenOWON/pull/84) ([#79](https://github.com/halucinatedhex/OpenOWON/pull/79)) | | GitHub | in RC; #79 tested on aurelj's XDM1041 |
 | R8 | Capacitance up to 500 µF reads like OWON's V4.9.1: the chip is left alone while it counts (reading it shortened the charge cycles: 0.7 % low at 10 nF, 2.6 % at 100 µF); a user calibration of those ranges made on 0.2.5 or earlier has to be redone (bobbillybrown) | [#81](https://github.com/halucinatedhex/OpenOWON/pull/81) | | GitHub | in RC; pass on bobbillybrown's XDM1241 (PR, five parts) |
 | R9 | 5 mF and 50 mF on meters whose HY3131 runs at 4.9152 MHz: the charge fit takes its point spacing from the clock (200 ms there, 246 ms at 4 MHz), so the value no longer jumps (470 µF read 632, now 516); no change at 4 MHz, our meter (bobbillybrown) | [#82](https://github.com/halucinatedhex/OpenOWON/pull/82) | | GitHub | in RC; pass on bobbillybrown's XDM1241 (4.9152 MHz); ours can't show it |
-| R10 | The panel framework: **F5 is More** on every function (the reading stays on and updating): the current functions' page has the mA/A INPUT, every other function the common page (SPEED, BEEPER, THEME, dBm reference). **Gone:** Utility → F5 KEY and SAVE KEY (save is RECORD twice, then F1). One table of settings for Utility, the pages and SCPI; per-function settings kept over a power cycle (settings record 56 → 232 bytes); the firmware's own float printing and maths (no newlib printf float, no libm) (EverlastEngineering) | [#76](https://github.com/halucinatedhex/OpenOWON/pull/76) ([#75](https://github.com/halucinatedhex/OpenOWON/pull/75)) | [#74](https://github.com/halucinatedhex/OpenOWON/issues/74) | GitHub | in RC; simulator only |
+| R10 | The panel framework: **F5 is More** on every function (the reading stays on and updating): the current functions' page has the mA/A INPUT, every other function the common page (SPEED, BEEPER, THEME, dBm reference). **Gone:** Utility → F5 KEY and SAVE KEY (save is RECORD twice, then F1). One table of settings for Utility, the pages and SCPI; per-function settings kept over a power cycle through the settings record map (no fixed shelves; record 56 bytes plus shared fields, 175 bytes free then; 76 bytes with 155 free once the alarm allocates its 20); the firmware's own float printing and maths (no newlib printf float, no libm) (EverlastEngineering) | [#76](https://github.com/halucinatedhex/OpenOWON/pull/76) ([#75](https://github.com/halucinatedhex/OpenOWON/pull/75)) | [#74](https://github.com/halucinatedhex/OpenOWON/issues/74) | GitHub | in RC; simulator only |
+| R11 | SCPI numbers of 20 digits or more keep their size (`CALC:NULL:OFFS 500.00000000000000000` set 50, not 500; Python prints `1.0/300` that long); a fault of RC1's own parser (#53), 0.2.5 was right (bobbillybrown) | [#95](https://github.com/halucinatedhex/OpenOWON/pull/95) | | GitHub | in RC2; pass on bobbillybrown's XDM1241 (PR) |
+| R12 | No reading lost to the front end's flag: INTF is read only once the chip's interrupt line shows a flag (reading it cleared a flag raised meanwhile). A 470 µF capacitor no longer vanishes for ~15 s on AUTO; ~3 % of readings in every function no longer go missing; if the line shows nothing for 0.3 s, INTF is read as before (bobbillybrown) | [#96](https://github.com/halucinatedhex/OpenOWON/pull/96) | | GitHub | in RC2; pass on bobbillybrown's XDM1241 (4.9152 MHz) |
+| R13 | A 15 ms recording with the record screen open keeps its readings (RC1 lost ~30 %): 24 can wait while the screen draws (bobbillybrown) | [#98](https://github.com/halucinatedhex/OpenOWON/pull/98) | | GitHub | in RC2; pass on bobbillybrown's XDM1241 |
+| R14 | 5 mF and 50 mF: a capacitor connected or swapped during a charge no longer shows a first value up to 3× too high; a bent charge is taken again (a leaky part's first value: 5.7 s, was 2.5 s) (bobbillybrown) | [#100](https://github.com/halucinatedhex/OpenOWON/pull/100) | | GitHub | in RC2; pass on bobbillybrown's XDM1241 (0 of 300 swaps) |
+| R15 | Serial received by DMA: a flash erase (recording, a settings save) no longer loses a query; the receive buffer is 2 KB (bobbillybrown) | [#101](https://github.com/halucinatedhex/OpenOWON/pull/101) | | GitHub | in RC2; pass on bobbillybrown's XDM1241, Link mode and installing over it included |
+| R16 | The panel framework's six fixes: the modal's own key cycles it, any other soft key closes it; RANGE opens a row's box and carries out BACK; SPEED listed HIGH, MID, LOW, VLO, ULO; the dBm reference only on volts screens, its box with every impedance; a highlight colour of their own in five themes (dark, amber, synthwave, studio, phosphor) (EverlastEngineering) | [#85](https://github.com/halucinatedhex/OpenOWON/pull/85) | | GitHub | in RC2; host tests (the defects came from a hands-on run) |
 
-## Tests (in order of play; ~45 min)
+## Tests (in order of play; ~45 min for R1-R10, ~30 min more for R11-R16)
+
+On RC2, play R15's install first: it is the setup's install done twice.
 
 ### R1: calibration in use (~2 min, no setup)
 
@@ -104,7 +127,7 @@ DC volts, autorange. REL on the 4 V source, then short the leads.
    through #76's settings table).
 6. **SCPI and the Link page:** `SYST:SETT speed,2` sets SPEED high (the
    More page shows it); the Link page's settings drawer lists the settings
-   (no F5 key row with `link-0.2.6-rc1`) and changing Speed there moves the
+   (no F5 key row with `link-0.2.6-rc1` or later) and changing Speed there moves the
    meter. **Pass:** no errors, the meter follows.
 
 ### R8: capacitance against 0.2.5's figures (~5 min, a few parts)
@@ -134,6 +157,56 @@ DC volts, BAR GRAPH ON.
 5. Continuity, BAR GRAPH ON: touch and lift the leads quickly. **Pass:**
    the beeper is as prompt as with the bar OFF.
 6. Graph and histogram in HOLD: the title's status is red there too.
+
+### R15: installing over RC2, and queries during erases (~8 min, the Link)
+
+1. **Install over it:** right after the setup's install of RC2, install
+   RC2 again through the Link (`/api/image`, then `/api/install`). **Pass:**
+   the install completes and `*IDN?` answers `OpenOWON-0.2.6-rc2`: the new
+   serial receive hands the meter to the bootloader as before.
+2. **Queries during a recording (optional):** bobbillybrown's
+   [lost-queries](https://github.com/bobbillybrown/OpenOWON/tree/meter-tests/lost-queries)
+   script over the USB cable (read it before running it). **Pass:** 0
+   unanswered.
+
+### R11: long numbers over SCPI (~2 min, nothing connected)
+
+`CALC:NULL:OFFS 500.00000000000000000` (20 digits), then `CALC:NULL:OFFS?`.
+**Pass:** 500.00 (RC1: 50.00). `CALC:STAT OFF` after.
+
+### R12 and R13: readings kept (~10 min, leads shorted; a 470 µF part)
+
+1. **Every function at its pace (R12):** each function key, leads shorted
+   or open as fits. **Pass:** readings come at the usual pace (DC volts at
+   SPEED HIGH visibly fast), never a pause of a second or more; continuity
+   still beeps at once.
+2. **470 µF on AUTO (R12):** capacitance, AUTO, a 470 µF part for 3 min.
+   **Pass:** the value never disappears (RC1 lost it ~5 times in 3 min on
+   bobbillybrown's meter).
+3. **Counting (R12, R13, and #99):** bobbillybrown's
+   [count-readings](https://github.com/bobbillybrown/OpenOWON/tree/meter-tests/count-readings)
+   script, leads shorted (~3 min; read it first; **it overwrites the
+   stored recording**). **Pass:** the record-screen and measuring-screen
+   recordings store about as many readings. Its time per reading answers
+   [#99](https://github.com/halucinatedhex/OpenOWON/pull/99) (16.3 or
+   15.4 ms on our 4 MHz HY3131): post it there.
+
+### R14: 5 mF with a part connected mid-charge (~5 min, a 1000 µF part)
+
+5 mF range by hand, nothing connected. Connect the discharged part, read
+the first value, take it off, discharge it; 8 times. **Pass:** no first
+value more than 2.5 % off the settled one (RC1: 1 in 8 about 1.6× too high).
+
+### R16: the panel framework's fixes (~5 min, no setup)
+
+1. DC volts, F5, then SPEED's key: the box opens. **Pass:** that key steps
+   the choice, another soft key closes the box; the list reads HIGH, MID,
+   LOW, VLO, ULO.
+2. RANGE on a row opens its box; on BACK it goes back. **Pass:** both.
+3. **Pass:** the dBm reference shows on DC/AC volts only (its key blank
+   elsewhere), and its box lists every impedance.
+4. THEME through dark, amber, synthwave, studio, phosphor. **Pass:** the
+   current item stands out from the soft key labels in each.
 
 ### R4: start-up with the Link talking (~3 min)
 

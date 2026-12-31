@@ -57,6 +57,13 @@ void panel_hook_set(app_t *a, uint8_t hook, int16_t value)
     }
 }
 
+/* ---- the field descriptors ------------------------------------------------ */
+
+/* The settings record map's fields (settings_record_map.h).  A test can
+ * replace the table, the same way it replaces panel_pages. */
+const settings_field_t *panel_fields = settings_fields;
+uint8_t panel_nfields = (uint8_t)SETTINGS_NFIELDS;
+
 /* ---- the pages ------------------------------------------------------------- */
 
 /* The page ids, in default_pages[]'s order. */
@@ -79,11 +86,11 @@ enum {
  * moved to this rail's second level (PAGE_CURRENT2) to make room for the
  * jack: five keys hold the jack, two of the shared rows, MORE and BACK. */
 static const panel_row_t current_rows[] = {
-    { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_CURRENT2, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+    { "INPUT", NULL, PANEL_HOOK, PANEL_H_INPUT, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0, 0, 0 },
+    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_CURRENT2, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common page: what Options (F5) opens on every screen. The rows name
@@ -91,41 +98,41 @@ static const panel_row_t current_rows[] = {
  * this page is one row of the table and no code at all. Three rows, MORE
  * and BACK: the rest of the settings are on PAGE_MORE2. */
 static const panel_row_t common_rows[] = {
-    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
-    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0 },
-    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_MORE2, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_SPEED, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_THEME, 0, 0, 0, 0, 0, 0, 0 },
+    { "MORE", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_MORE, 0, 0, 0, PAGE_MORE2, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The common rail's second level: the dBm reference (volts only: the row
  * is not offered on other screens), the threshold alarm, and BACK. The
  * alarm's power-up row is an overall preference in the Utility menu. */
 static const panel_row_t more_rows[] = {
-    { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS },
-    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+    { "dBm REF", NULL, PANEL_SETTING, MI_DBM_REF, 0, 0, 0, 0, PANEL_NEED_VOLTS, 0, 0 },
+    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The current rail's second level: the beeper, the alarm and BACK. The
  * dBm reference is not offered here (the dBm maths is volts). */
 static const panel_row_t current_more_rows[] = {
-    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0 },
-    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM },
-    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0 },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+    { NULL, NULL, PANEL_SETTING, MI_BEEPER, 0, 0, 0, 0, 0, 0, 0 },
+    { "ALARM", NULL, PANEL_PAGE, PANEL_PAGE_VALUE_ALARM, 0, 0, 0, PAGE_ALARM, PANEL_NEED_ALARM, 0, 0 },
+    { "", NULL, PANEL_INFO, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 /* The threshold alarm's own rail: the alarm, its threshold, the increment
  * and the sign (on the screens that read negative). The reading stays on
  * screen while the alarm is set up - which is the point of it. */
 static const panel_row_t alarm_rows[] = {
-    { "ALARM", NULL, PANEL_SETTING, MI_ALARM_ARMED, 0, 0, 0, 0, PANEL_NEED_ALARM },
-    { "THRES", NULL, PANEL_SETTING, MI_ALARM_THRESH, 0, 0, 0, 0, PANEL_NEED_ALARM },
-    { "STEP", NULL, PANEL_SETTING, MI_ALARM_STEP, 0, 0, 0, 0, PANEL_NEED_ALARM },
-    { "SIGN", NULL, PANEL_SETTING, MI_ALARM_SIGN, 0, 0, 0, 0, PANEL_NEED_BIPOLAR },
-    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0 },
+    { "ALARM", NULL, PANEL_SETTING, MI_ALARM_ARMED, 0, 0, 0, 0, PANEL_NEED_ALARM, 0, 0 },
+    { "THRES", NULL, PANEL_SETTING, MI_ALARM_THRESH, 0, 0, 0, 0, PANEL_NEED_ALARM, 0, 0 },
+    { "STEP", NULL, PANEL_SETTING, MI_ALARM_STEP, 0, 0, 0, 0, PANEL_NEED_ALARM, 0, 0 },
+    { "SIGN", NULL, PANEL_SETTING, MI_ALARM_SIGN, 0, 0, 0, 0, PANEL_NEED_BIPOLAR, 0, 0 },
+    { "BACK", NULL, PANEL_BACK, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 static const panel_page_t default_pages[] = {
@@ -253,26 +260,51 @@ static const panel_choice_t *row_choices(const app_t *a, const panel_row_t *row)
     return row->kind == PANEL_HOOK ? panel_hook_choices(row->slot) : row->choices;
 }
 
+/* The record-map field a row names, or NULL (an empty map, or a bad index
+ * in a table). */
+static const settings_field_t *row_field(const panel_row_t *row)
+{
+    if (!panel_fields || row->field >= panel_nfields) return NULL;
+    return &panel_fields[row->field];
+}
+
+/* A per-function field is indexed by the function being measured; any other
+ * field by the row's own element index. */
+static uint8_t row_field_index(const app_t *a, const settings_field_t *f,
+                               const panel_row_t *row)
+{
+    return (f->flags & SETTINGS_FIELD_PER_FN) ? (uint8_t)a->fn : row->elem;
+}
+
 static int16_t row_value(const app_t *a, const panel_row_t *row)
 {
     if (row->kind == PANEL_HOOK) return panel_hook_value(a, row->slot);
     if (row->kind == PANEL_SETTING) return (int16_t)uivalue_get(a, row->slot);
-    if (row->slot >= PANEL_NSLOT) return 0;
-    int16_t v = a->pset[a->fn][row->slot];
-    /* a slot's value is a number the row gave a range for: a record from
+    const settings_field_t *f = row_field(row);
+    if (!f) return 0;
+    uint8_t idx = row_field_index(a, f, row);
+    int32_t v = (f->flags & SETTINGS_FIELD_SIGNED)
+              ? settings_field_get_signed(a->extra, f, idx)
+              : (int32_t)settings_field_get(a->extra, f, idx);
+    /* a field's value is a number the row gave a range for: a record from
      * the flash can hold anything, so it is clamped here */
     if (row->kind == PANEL_NUM) {
         if (v < row->min) v = row->min;
         if (v > row->max) v = row->max;
     }
-    return v;
+    return (int16_t)v;
 }
 
 static void row_set(app_t *a, const panel_row_t *row, int16_t v)
 {
-    if (row->kind == PANEL_HOOK) panel_hook_set(a, row->slot, v);
-    else if (row->kind == PANEL_SETTING) uivalue_set(a, row->slot, v);
-    else if (row->slot < PANEL_NSLOT) a->pset[a->fn][row->slot] = v;
+    if (row->kind == PANEL_HOOK) {
+        panel_hook_set(a, row->slot, v);
+    } else if (row->kind == PANEL_SETTING) {
+        uivalue_set(a, row->slot, v);
+    } else {
+        const settings_field_t *f = row_field(row);
+        if (f) settings_field_set(a->extra, f, row_field_index(a, f, row), (uint32_t)(int32_t)v);
+    }
 }
 
 /* A row's label: its own, or (a setting row) the Utility menu's. */
